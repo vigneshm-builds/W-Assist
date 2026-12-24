@@ -10,3 +10,4 @@ export 'src/lexicon.dart';
 export 'src/matcher.dart';
 export 'src/merge.dart';
 export 'src/model.dart';
+export 'src/replay.dart';

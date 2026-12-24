@@ -307,6 +307,14 @@ class Question {
   String toString() => 'Question($id, ${kind.name}, $proposed)';
 }
 
+/// Something the student did to the list. Kept apart from the messages, so
+/// importing again never loses it.
+sealed class StudentEdit {
+  final DateTime madeAt;
+
+  const StudentEdit({required this.madeAt});
+}
+
 /// Everything the engine knows after reading the messages.
 class ReplayResult {
   final List<Deadline> deadlines;
