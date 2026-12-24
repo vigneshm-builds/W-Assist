@@ -33,7 +33,6 @@ final _trailingMarks = unicodeRegExp(r'[^\p{L}\p{N}]+$');
 
 /// A word, with its apostrophe: "don't".
 final _written = unicodeRegExp(r"[\p{L}\p{M}\p{N}']+");
-final _stop = RegExp(r'[,.:;!()\-–—]');
 final _opensBracket = unicodeRegExp(r'\([ \t]*$');
 
 class ActionReader {
@@ -48,7 +47,8 @@ class ActionReader {
       _statements,
       _postponing,
       _new,
-      _passing;
+      _passing,
+      _extending;
   final RegExp _mention, _negation, _negationAfter, _negatedVerb, _absent;
   final RegExp _weak,
       _noTo,
@@ -67,7 +67,7 @@ class ActionReader {
       _noneBefore,
       _illaEnd,
       _otherDay;
-  final RegExp _kindNumber, _reason, _teacher;
+  final RegExp _kindNumber, _reason, _objectAfter, _newStart;
 
   ActionReader(Lexicon lexicon, this._topics, this._splitter)
     : _lexicon = lexicon,
@@ -91,12 +91,21 @@ class ActionReader {
           'ownWord',
           'beforeDay',
           'onlyWord',
-          'vocative',
+          'dayCount',
+          'dayWord',
           'also',
           'moveFiller',
         ]),
       }.expand((w) => w.split(' ')).toSet(),
-      _teacher = wholeWord(lexicon.words('teacher')),
+      _extending = lexicon.words('extend').toSet(),
+      _objectAfter = unicodeRegExp(
+        '^[ \\t]+${anyOf(wordsOf(lexicon, ['taskPronoun', 'article']))}'
+        '$notBeforeWord',
+      ),
+      _newStart = unicodeRegExp(
+        '[,.:;!()\\-–—]|$notAfterWord${anyOf(lexicon.words('conjunction'))}'
+        '$notBeforeWord',
+      ),
       _reason = wholeWord(lexicon.words('reasonWord')),
       _mention = wholeWord(
         wordsOf(lexicon, [
@@ -354,16 +363,23 @@ class ActionReader {
   }
 
   /// Whether what changes in [piece] is a thing that is neither a task nor any
-  /// known word, as in "seminar moved to friday": nothing but it stands before
-  /// the change word. "Sir finally extended to friday" is about the task.
+  /// known word: the word nearest before the change decides. "Seminar moved to
+  /// friday" is about the seminar; in "sir finally moved to friday" and "Priya
+  /// moved it to friday" someone moves the task.
   bool isOfAnother(Piece piece) {
     final text = piece.normalised;
     final change = _mention.firstMatch(text);
-    if (change == null) return false;
+    // Only what has a deadline is extended.
+    if (change == null || _extending.contains(change[0])) return false;
     var before = text.substring(0, change.start);
-    // "Due to rain postponed to friday", "Ramesh sir moved it to friday".
-    if (_reason.hasMatch(before) || _teacher.hasMatch(before)) return false;
+    // "Due to rain postponed to friday".
+    if (_reason.hasMatch(before)) return false;
     if (_ofOther(text, change.start, change.end)) return true;
+    // "No further extensions", "moved it".
+    if (isNoun(change[0]!) ||
+        _objectAfter.hasMatch(text.substring(change.end))) {
+      return false;
+    }
     for (final date in piece.dates.reversed) {
       if (date.end <= change.start) {
         before = before.replaceRange(date.start, date.end, ' ');
@@ -372,11 +388,12 @@ class ActionReader {
     for (final name in _topics.subjectsIn(piece)) {
       before = before.replaceAll(name, ' ');
     }
-    final words = _written
-        .allMatches(before.substring(before.lastIndexOf(_stop) + 1))
+    final nearest = _written
+        .allMatches(before.split(_newStart).last)
         .map((m) => m[0]!)
-        .where((w) => !_passing.contains(w) && !w.endsWith('ly'));
-    return words.isNotEmpty && words.length <= 3 && !words.any(_lexicon.knows);
+        .where((w) => !_passing.contains(w) && !w.endsWith('ly'))
+        .lastOrNull;
+    return nearest != null && !_lexicon.knows(nearest);
   }
 
   /// "OS class cancelled quiz on friday": the class is off, not the quiz.

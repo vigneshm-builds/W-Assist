@@ -52,8 +52,9 @@ class ClauseReader {
     '^[^\\p{L}\\p{N}]*${anyOf(_lexicon.words('reasonWord'))}$notBeforeWord',
   );
   late final _described = unicodeRegExp(
-    '$notAfterWord(?:${anyOf(_lexicon.words('finishedWord'))}'
-    '|^[ \\t]+${anyOf(_lexicon.words('linkingWord'))}[ \\t]+\\p{L}+)'
+    '$notAfterWord(?:(?<!be[ \\t]+)${anyOf(_lexicon.words('finishedWord'))}'
+    '|^[ \\t]+${anyOf(_lexicon.words('linkingWord'))}[ \\t]+'
+    '(?!${anyOf(_lexicon.words('stillDue'))}$notBeforeWord)\\p{L}+)'
     '(?:[^\\p{L}\\p{N}]|${anyOf(_lexicon.words('vocative'))}$notBeforeWord)*\$',
   );
   late final _closingTag = unicodeRegExp(

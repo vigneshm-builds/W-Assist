@@ -1350,6 +1350,15 @@ void main() {
       'newDeadline DBMS quiz - 8 -',
       'newDeadline OS record - 8 -',
     ],
+    'Friday:\nDBMS quiz is there\nOS record is compulsory': [
+      'newDeadline DBMS quiz - 8 -',
+      'newDeadline OS record - 8 -',
+    ],
+    'Friday:\nOS record to be submitted': ['newDeadline OS record - 8 -'],
+    'DBMS quiz friday, OS record should be completed': [
+      'newDeadline DBMS quiz - 8 -',
+      'newDeadline OS record - 8 -',
+    ],
     'DBMS quiz moved to friday, OS record submission to mam': [
       'change DBMS quiz - 8 -',
     ],
@@ -1386,6 +1395,27 @@ void main() {
       'change DBMS assignment - 8 -',
     ],
     'DBMS assignment due thursday, kandipa friday ku maathitanga': [
+      'newDeadline DBMS assignment - 7 -',
+      'change DBMS assignment - 8 -',
+    ],
+    'DBMS record due thursday, sir said seminar moved to friday': [
+      'newDeadline DBMS record - 7 -',
+    ],
+    'DBMS record due thursday. Seminar this week moved to friday': [
+      'newDeadline DBMS record - 7 -',
+    ],
+    'DBMS record due thursday. Sports day moved to friday': [
+      'newDeadline DBMS record - 7 -',
+    ],
+    'DBMS assignment due thursday. Priya preponed it to wednesday': [
+      'newDeadline DBMS assignment - 7 -',
+      'change DBMS assignment - 6 -',
+    ],
+    'DBMS assignment due thursday, management extended to friday': [
+      'newDeadline DBMS assignment - 7 -',
+      'change DBMS assignment - 8 -',
+    ],
+    'DBMS assignment due thursday. We have hackathon so moved to friday': [
       'newDeadline DBMS assignment - 7 -',
       'change DBMS assignment - 8 -',
     ],
@@ -1434,8 +1464,14 @@ void main() {
       'hearsay DBMS quiz - 8 -',
     ],
     'Sir is planning to postpone DBMS quiz to friday': [
-      'change DBMS quiz - 8 -',
+      'hearsay DBMS quiz - 8 -',
     ],
+    'Hope sir postpones DBMS quiz to friday': ['hearsay DBMS quiz - 8 -'],
+    'Hope sir cancels DBMS quiz': ['hearsay DBMS quiz - - -'],
+    'Hope mam extends DBMS assignment to friday': [
+      'hearsay DBMS assignment - 8 -',
+    ],
+    'Hope sir changes DBMS quiz to friday': ['hearsay DBMS quiz - 8 -'],
     'Vote for postponing DBMS quiz to friday': ['hearsay DBMS quiz - 8 -'],
   });
 
