@@ -2,5 +2,6 @@
 library;
 
 export 'src/export_parser.dart' hide isDeletedPlaceholder;
+export 'src/lexicon.dart';
 export 'src/merge.dart';
 export 'src/model.dart';

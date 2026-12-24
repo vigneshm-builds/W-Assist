@@ -1,0 +1,150 @@
+/// Loads the word list and normalises message text.
+library;
+
+import 'dart:convert';
+
+import 'model.dart';
+
+/// A letter, mark or digit: what a word is made of, in any script.
+const _wordChar = r'[\p{L}\p{M}\p{N}]';
+
+/// Question words that only ask when they end the text.
+const _finalOnly = {'ah', 'aa'};
+
+const _months = {
+  'jan': 'january',
+  'feb': 'february',
+  'mar': 'march',
+  'apr': 'april',
+  'jun': 'june',
+  'jul': 'july',
+  'aug': 'august',
+  'sep': 'september',
+  'sept': 'september',
+  'oct': 'october',
+  'nov': 'november',
+  'dec': 'december',
+};
+
+const _weekend = {'sat': 'saturday', 'sun': 'sunday'};
+
+RegExp _regExp(String pattern) => RegExp(pattern, unicode: true);
+
+/// Matches any of [phrases] as whole words, longest first, within one line.
+String _wholeWords(Iterable<String> phrases) {
+  if (phrases.isEmpty) return r'(?!)';
+  final longestFirst = phrases.toList()
+    ..sort((a, b) => b.length.compareTo(a.length));
+  final any = longestFirst
+      .map((p) => RegExp.escape(p).replaceAll(' ', r'[ \t]+'))
+      .join('|');
+  return '(?<!$_wordChar)(?:$any)(?!$_wordChar)';
+}
+
+final _longRun = _regExp(r'(\p{L})\1{2,}');
+
+/// "sat" or "sun", only after by/on/this/next or before "ku".
+final _weekendDay = () {
+  final day = _wholeWords(_weekend.keys);
+  final cue = '(?<!$_wordChar)(?:by|on|this|next)[ \\t]+';
+  return _regExp('(?<=$cue)$day|$day(?=[ \\t]+ku(?!$_wordChar))');
+}();
+
+/// A short month with a day or year number just before or after it.
+final _shortMonth = () {
+  const number = r'\d+(?:st|nd|rd|th)?';
+  const gap = r'[ \t]*(?:[-/.][ \t]*)?';
+  final month =
+      '(?<![\\p{L}\\p{M}])(?:${_months.keys.join('|')})'
+      r'(?![\p{L}\p{M}])';
+  final before = '(?<=(?<!$_wordChar)$number$gap)';
+  final after = '(?=$gap$number(?!$_wordChar))';
+  return _regExp('$before$month|$month$after');
+}();
+
+/// English and Tanglish words that the readers look for.
+class Lexicon {
+  final Map<String, String> _variants;
+  final Map<String, TaskKind> _kinds;
+  final Map<String, RegExp> _categories;
+  final RegExp _variant;
+
+  Lexicon._(this._variants, this._kinds, this._categories)
+    : _variant = _regExp(_wholeWords(_variants.keys));
+
+  /// Reads the text of `lexicon.json`. Throws [FormatException] when it is
+  /// not valid JSON or a section is missing or has the wrong shape.
+  factory Lexicon.fromJson(String json) {
+    final Object? root;
+    try {
+      root = jsonDecode(json);
+    } on FormatException catch (e) {
+      throw FormatException('lexicon is not valid JSON: ${e.message}');
+    }
+    if (root is! Map<String, dynamic>) {
+      throw const FormatException('lexicon must be a JSON object');
+    }
+    return Lexicon._(
+      _section(root, 'variants', _string),
+      _section(root, 'kinds', _kind),
+      _section(root, 'categories', _category),
+    );
+  }
+
+  /// Lower case, runs of three or more of a letter cut to one, and variant
+  /// spellings replaced. Punctuation, digits and line breaks are kept.
+  String normalise(String text) => text
+      .toLowerCase()
+      .replaceAllMapped(_longRun, (m) => m[1]!)
+      .replaceAllMapped(
+        _variant,
+        (m) => _variants[m[0]!.replaceAll(RegExp(r'[ \t]+'), ' ')]!,
+      )
+      .replaceAllMapped(_weekendDay, (m) => _weekend[m[0]]!)
+      .replaceAllMapped(_shortMonth, (m) => _months[m[0]]!);
+
+  /// Whether [normalisedText] holds a word or phrase of [category].
+  bool has(String category, String normalisedText) =>
+      _categories[category]?.hasMatch(normalisedText) ?? false;
+
+  /// The kind of work a normalised word or phrase names, or null.
+  TaskKind? kindOf(String word) => _kinds[word];
+}
+
+Map<String, T> _section<T>(
+  Map<String, dynamic> root,
+  String name,
+  T Function(String key, Object? value) read,
+) {
+  final section = root[name];
+  if (section is! Map<String, dynamic>) {
+    throw FormatException(
+      'lexicon section "$name" is missing or not an object',
+    );
+  }
+  return {
+    for (final MapEntry(:key, :value) in section.entries) key: read(key, value),
+  };
+}
+
+String _string(String key, Object? value) {
+  if (key.isEmpty || value is! String || value.isEmpty) {
+    throw FormatException('lexicon variants: "$key" needs a non-empty word');
+  }
+  return value;
+}
+
+TaskKind _kind(String key, Object? value) =>
+    TaskKind.values.asNameMap()[value] ??
+    (throw FormatException('lexicon kinds: "$key" has unknown kind "$value"'));
+
+RegExp _category(String name, Object? value) {
+  if (value is! List || !value.every((w) => w is String && w.isNotEmpty)) {
+    throw FormatException('lexicon category "$name" must be a list of words');
+  }
+  final words = value.cast<String>();
+  // Emoji and punctuation may follow a final word; letters and digits may not.
+  final anywhere = _wholeWords(words.where((w) => !_finalOnly.contains(w)));
+  final atEnd = _wholeWords(words.where(_finalOnly.contains));
+  return _regExp('$anywhere|$atEnd(?=[^\\p{L}\\p{N}]*\$)');
+}
