@@ -146,8 +146,13 @@ void main() {
       expect(counts(s), [0, 0, 0, 1, 1, 0]);
     });
 
-    test('a missing time is later than the labelled time', () {
+    test('a missing time on the right day is wrong but not later', () {
       final s = score([deadline('a', on(8))], [label(on(8, 1020))]);
+      expect(counts(s), [0, 0, 0, 1, 0, 0]);
+    });
+
+    test('a later day is later even without a time', () {
+      final s = score([deadline('a', on(9))], [label(on(8, 1020))]);
       expect(counts(s), [0, 0, 0, 1, 1, 0]);
     });
   });
@@ -279,6 +284,50 @@ void main() {
     });
   });
 
+  group('questions without an open deadline', () {
+    test('each count once', () {
+      final s = score(
+        [
+          deadline('a', on(8), status: DeadlineStatus.cancelled),
+          deadline('b', on(9), status: DeadlineStatus.dismissed),
+        ],
+        [],
+        [
+          question('q1', ['a', 'b']),
+          question('q2', ['gone']),
+        ],
+      );
+      expect(counts(s), [0, 0, 0, 0, 0, 2]);
+    });
+
+    test('are not added when one named deadline is open', () {
+      final s = score(
+        [deadline('a', on(8))],
+        [],
+        [
+          question('q', ['gone', 'a']),
+        ],
+      );
+      expect(counts(s), [0, 0, 0, 0, 0, 1]);
+    });
+  });
+
+  test(
+    'on equal closeness the deadline without a question takes the label',
+    () {
+      for (final asked in ['a', 'b']) {
+        final s = score(
+          [deadline('a', on(8)), deadline('b', on(8))],
+          [label(on(8))],
+          [
+            question('q', [asked]),
+          ],
+        );
+        expect(counts(s), [1, 0, 0, 0, 0, 1], reason: asked);
+      }
+    },
+  );
+
   group('parseLabels', () {
     test('reads subjects and deadlines', () {
       final labels = parseLabels('''
@@ -317,6 +366,22 @@ void main() {
         '{"subjects": [], "deadlines": '
         '[{"kind": "fee", "due": "2027-01-08"}, $entry]}';
 
+    rejects(
+      'an unknown key at the top',
+      '{"subjects": [], "deadlines": [], "deadline": []}',
+      'labels: unknown key "deadline"',
+    );
+    rejects(
+      'an unknown key in a subject',
+      '{"subjects": [{"name": "OS", "aliases": [], "alias": []}], '
+          '"deadlines": []}',
+      'subjects[0]: unknown key "alias"',
+    );
+    rejects(
+      'an unknown key in a deadline',
+      withDeadline('{"kind": "fee", "due": "2027-01-08", "tiem": "17:00"}'),
+      'deadlines[1]: unknown key "tiem"',
+    );
     rejects('text that is not JSON', 'nope', 'labels');
     rejects('a list at the top', '[]', 'labels');
     rejects('missing subjects', '{"deadlines": []}', 'subjects');

@@ -48,10 +48,14 @@ labels made by hand. The command that runs it on a chat export comes with
 | `subject` | Optional: the subject's `name`. |
 | `number` | Optional: as in "assignment 2". |
 
+Any other key, at the top or in an entry, is an error, so a mistyped key cannot
+be skipped silently.
+
 ### What is counted
 
 Only open deadlines are scored. A deadline is paired with a label of the same
-subject (ignoring case), kind and number, the closest date first.
+subject (ignoring case), kind and number, the closest date first. When two are
+equally close, the one without a question is paired.
 
 | Count | Meaning |
 | --- | --- |
@@ -59,8 +63,8 @@ subject (ignoring case), kind and number, the closest date first.
 | missed | A label with no deadline. |
 | false deadlines | A deadline with no label. |
 | wrong dates | Paired, but another day or time. |
-| wrong dates that are later | The part of wrong dates that would remind too late. The target is zero. |
-| questions | Deadlines with an open question, which count nowhere else, plus questions naming no deadline. |
+| wrong dates that are later | The part of wrong dates on a later day, or at a later time on the right day. A missing time is not later. The target is zero. |
+| questions | Deadlines with an open question, which count nowhere else, plus questions naming no open deadline. |
 
 ### Method
 

@@ -35,10 +35,11 @@ class Score {
   /// Deadlines on another day, or at another time than the labelled one.
   final int wrongDates;
 
-  /// The part of [wrongDates] where the engine's date is later.
+  /// The part of [wrongDates] where the engine's day is later, or its time on
+  /// the right day. A missing time is not later.
   final int wrongLaterDates;
 
-  /// Deadlines with an open question, plus questions naming no deadline.
+  /// Deadlines with an open question, plus questions naming no open deadline.
   final int questions;
 
   const Score({
@@ -69,13 +70,16 @@ Score evaluate(ReplayResult result, List<Expected> expected) {
       if (deadline.status == DeadlineStatus.open) deadline,
   ];
   final asked = {for (final q in result.questions) ...q.deadlineIds};
-  final pairs = _pair(open, expected);
+  final pairs = _pair(open, expected, asked);
 
   var correct = 0;
   var falseDeadlines = 0;
   var wrongDates = 0;
   var wrongLaterDates = 0;
-  var questions = result.questions.where((q) => q.deadlineIds.isEmpty).length;
+  final openIds = {for (final deadline in open) deadline.id};
+  var questions = result.questions
+      .where((q) => !q.deadlineIds.any(openIds.contains))
+      .length;
 
   for (var i = 0; i < open.length; i++) {
     final label = pairs[i];
@@ -87,7 +91,7 @@ Score evaluate(ReplayResult result, List<Expected> expected) {
       correct++;
     } else {
       wrongDates++;
-      if (open[i].due.compareTo(label.due) > 0) wrongLaterDates++;
+      if (_isLater(open[i].due, label.due)) wrongLaterDates++;
     }
   }
 
@@ -107,9 +111,23 @@ bool _sameDue(DueDate actual, DueDate label) =>
     actual.day == label.day &&
     (label.minuteOfDay == null || actual.minuteOfDay == label.minuteOfDay);
 
+/// Whether [actual] would remind too late: a later day, or a later time on
+/// the same day when both have one.
+bool _isLater(DueDate actual, DueDate label) {
+  if (actual.day != label.day) return actual.day.isAfter(label.day);
+  final time = actual.minuteOfDay;
+  final labelled = label.minuteOfDay;
+  return time != null && labelled != null && time > labelled;
+}
+
 /// Pairs deadlines with labels on the same topic, closest dates first.
+/// Among equally close ones, a deadline that is not in [asked] goes first.
 /// The keys are indexes into [deadlines].
-Map<int, Expected> _pair(List<Deadline> deadlines, List<Expected> expected) {
+Map<int, Expected> _pair(
+  List<Deadline> deadlines,
+  List<Expected> expected,
+  Set<String> asked,
+) {
   final candidates = [
     for (var d = 0; d < deadlines.length; d++)
       for (var e = 0; e < expected.length; e++)
@@ -125,7 +143,11 @@ Map<int, Expected> _pair(List<Deadline> deadlines, List<Expected> expected) {
       final order = a.distance[i].compareTo(b.distance[i]);
       if (order != 0) return order;
     }
-    // Ties keep the order of the input.
+    final aAsked = asked.contains(deadlines[a.deadline].id);
+    if (aAsked != asked.contains(deadlines[b.deadline].id)) {
+      return aAsked ? 1 : -1;
+    }
+    // Remaining ties keep the order of the input.
     final byDeadline = a.deadline.compareTo(b.deadline);
     return byDeadline != 0 ? byDeadline : a.label.compareTo(b.label);
   });
@@ -172,7 +194,7 @@ Labels parseLabels(String json) {
   } on FormatException catch (e) {
     throw FormatException('labels: not valid JSON, ${e.message}');
   }
-  final labels = _object(root, 'labels');
+  final labels = _object(root, 'labels', const {'subjects', 'deadlines'});
 
   return Labels(
     subjects: [
@@ -187,7 +209,7 @@ Labels parseLabels(String json) {
 }
 
 Subject _subject(Object? entry, String at) {
-  final map = _object(entry, at);
+  final map = _object(entry, at, const {'name', 'aliases'});
   return Subject(
     name: _text(map['name'], '$at.name'),
     aliases: [
@@ -198,7 +220,13 @@ Subject _subject(Object? entry, String at) {
 }
 
 Expected _expected(Object? entry, String at) {
-  final map = _object(entry, at);
+  final map = _object(entry, at, const {
+    'subject',
+    'kind',
+    'number',
+    'due',
+    'time',
+  });
   final subject = map['subject'];
   final number = map['number'];
   if (number != null && number is! int) {
@@ -225,10 +253,18 @@ Expected _expected(Object? entry, String at) {
   );
 }
 
-Map<String, Object?> _object(Object? value, String at) =>
-    value is Map<String, Object?>
-    ? value
-    : throw FormatException('$at: expected an object');
+/// [value] as an object holding no other keys than [keys].
+Map<String, Object?> _object(Object? value, String at, Set<String> keys) {
+  if (value is! Map<String, Object?>) {
+    throw FormatException('$at: expected an object');
+  }
+  for (final key in value.keys) {
+    if (!keys.contains(key)) {
+      throw FormatException('$at: unknown key "$key"');
+    }
+  }
+  return value;
+}
 
 List<Object?> _list(Object? value, String at) => value is List<Object?>
     ? value
