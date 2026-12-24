@@ -173,6 +173,24 @@ void main() {
     }
   });
 
+  test('a refused extension never changes a date', () {
+    for (final text in [
+      'quiz will not be extended, submit by Friday',
+      'record not extended, Friday only',
+      'record will not be extended by 2 days',
+      "record won't be extended, submit Friday",
+      'record won\u2019t be postponed, submit Friday',
+      'record wont be changed, submit Friday',
+      'submit DBMS assignment by Friday, no more extension',
+      'submit record by Friday, no further extensions',
+      'no extensions, record Friday',
+    ]) {
+      final c = one(text);
+      expect(c.type, MessageClass.confirmation, reason: text);
+      expect(c.extendByDays, isNull, reason: text);
+    }
+  });
+
   group('questions and hearsay', () {
     test('"when" asks only at the start', () {
       expect(types('When is the DBMS quiz'), [MessageClass.question]);
@@ -271,6 +289,32 @@ void main() {
       expect(c.date!.due.day, DateTime(2027, 1, 8));
     });
 
+    test('after an abbreviation a new statement is still cut off', () {
+      for (final text in [
+        'dbms quiz 8 jan. os record due 7 jan',
+        'dbms quiz friday 5 p.m. os record due thursday',
+      ]) {
+        expect(read(text).map((c) => c.topic.subject), [
+          'DBMS',
+          'OS',
+        ], reason: text);
+      }
+    });
+
+    test('"Jan. 8" and "5 p.m. tomorrow" stay whole', () {
+      expect(one('record due Jan. 8').date!.due, jan(8));
+      expect(one('record submit by 5 p.m. tomorrow').date!.due.day.day, 5);
+    });
+
+    test('a list number or emoji keeps the topic', () {
+      for (final filler in ['1. ', '\u{1F447}\n']) {
+        final c = one('DBMS assignment 2\n${filler}Submit by Friday');
+        expect(c.topic.subject, 'DBMS', reason: filler);
+        expect(c.topic.number, 2, reason: filler);
+      }
+      expect(one('DBMS quiz\n8/1').date!.due, jan(8));
+    });
+
     test('a topic carries only to the next clause', () {
       expect(types('DBMS assignment is tough. Thanks all. See you Friday'), []);
       expect(
@@ -309,6 +353,7 @@ void main() {
         'assignment 9/1',
         'assignment 9 jan',
         'quiz 10 am Friday',
+        'quiz 2 pm moved to Friday',
         'quiz 20 marks Friday',
         'assignment 2 days extended',
       ]) {

@@ -83,7 +83,7 @@
     "cancel": ["cancelled", "called off", "cancel aagiduchu"],
     "hearsay": ["i think", "maybe", "may be", "they may", "may postpone", "may get", "may move", "may change", "may extend", "might", "heard", "nenaikiren", "solranga"],
     "question": ["irukka", "eppo", "is it", "ah", "aa"],
-    "noExtension": ["no extension", "extension illa", "no change", "not cancelled", "cancelled illa", "not postponed", "not changed"],
+    "noExtension": ["no extension", "extension illa", "no change", "not cancelled", "cancelled illa", "not postponed", "not changed", "not extended", "not be extended", "not be postponed", "not be changed", "not be cancelled", "won't be extended", "won't be postponed", "won't be changed", "won't be cancelled", "won’t be extended", "won’t be postponed", "won’t be changed", "won’t be cancelled", "wont be extended", "wont be postponed", "wont be changed", "wont be cancelled", "no more extension", "no more extensions", "no further extension", "no further extensions", "no extensions"],
     "weekdays": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"],
     "months": ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"],
     "next": ["next"],
@@ -124,7 +124,9 @@
     "numberWord": ["no", "number"],
     "dayCount": ["day", "days"],
     "paperWord": ["sheet", "sheets", "paper", "papers", "size"],
-    "noSplitAfter": ["no", "a.m", "p.m", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec"],
+    "numberAbbreviation": ["no", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec"],
+    "clockAbbreviation": ["a.m", "p.m"],
+    "timeSuffix": ["am", "pm", "a.m", "p.m"],
     "capitalAlias": ["it", "is", "as", "or", "in", "on", "so", "us", "me", "we", "be", "do"],
     "notSubject": ["pdf", "hod", "cr", "ok", "note", "imp", "fyi", "ppt", "all", "the", "new", "our", "your", "this", "lab", "guys", "dear", "pls", "plz"]
   }

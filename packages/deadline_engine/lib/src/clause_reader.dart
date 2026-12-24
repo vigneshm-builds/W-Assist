@@ -22,8 +22,7 @@ final _leadingMarks = _regExp(r'^[^\p{L}\p{N}]+');
 final _anyLetter = _regExp(r'\p{L}');
 final _dashBefore = _regExp(r'[\-–—][ \t]*$');
 
-/// A digit or a lower case letter first.
-final _carriesOn = _regExp(r'^[\p{Ll}\p{N}]');
+final _digitFirst = _regExp(r'^\p{N}');
 final _capitals = _regExp('$_notAfterWord[A-Z]{2,6}$_notBeforeWord');
 
 /// A group matching any of [words], longest first.
@@ -61,8 +60,9 @@ class ClauseReader {
   /// Each subject name and alias with the pattern that finds it.
   final List<(RegExp, String)> _subjects;
 
-  final RegExp _closingTag, _conjunction, _noSplit, _illa;
+  final RegExp _closingTag, _conjunction, _illa;
   final RegExp _kindNumber, _aNumber, _notNumber, _paperAfter;
+  final RegExp _numberAbbreviation, _clockAbbreviation, _afterClock;
   final RegExp _groupBefore, _groupAfter, _questionStart, _changeStart;
   final RegExp _newDateCue, _oldDateCueBefore, _oldDateCueAfter;
 
@@ -90,9 +90,13 @@ class ClauseReader {
         ',|$_notAfterWord${_any(lexicon.words('conjunction'))}$_notBeforeWord',
         caseSensitive: false,
       ),
-      _noSplit = _regExp(
-        '$_notAfterWord${_any(lexicon.words('noSplitAfter'))}\\.\$',
-        caseSensitive: false,
+      _numberAbbreviation = _abbreviation(lexicon, 'numberAbbreviation'),
+      _clockAbbreviation = _abbreviation(lexicon, 'clockAbbreviation'),
+      _afterClock = _regExp(
+        '^(?:\\p{N}|${_any([
+          for (final c in ['dateLink', 'weekdays', 'today', 'tomorrow', 'dayAfter']) ...lexicon.words(c),
+        ])}'
+        '$_notBeforeWord)',
       ),
       _illa = _regExp('${_any(lexicon.words('illa'))}$_notBeforeWord'),
       _kindNumber = _regExp(
@@ -102,7 +106,9 @@ class ClauseReader {
       _aNumber = _regExp('${_notAfterWord}a(\\d{1,2})$_notBeforeWord'),
       _notNumber = _regExp(
         '^(?:[/.:\\-]\\p{N}|[ \\t]*'
-        '${_any([...lexicon.words('countNoun'), ...lexicon.words('dayCount')])}'
+        '${_any([
+          for (final c in ['countNoun', 'dayCount', 'clockWord', 'timeSuffix']) ...lexicon.words(c),
+        ])}'
         '$_notBeforeWord)',
       ),
       _paperAfter = _regExp(
@@ -123,6 +129,12 @@ class ClauseReader {
         '^[ \\t]+${_any([...lexicon.words('oldDateMarker'), ...lexicon.words('isNow')])}'
         '$_notBeforeWord',
       );
+
+  /// One of the [category] words and its full stop, at the end.
+  static RegExp _abbreviation(Lexicon lexicon, String category) => _regExp(
+    '$_notAfterWord${_any(lexicon.words(category))}\\.\$',
+    caseSensitive: false,
+  );
 
   static RegExp _aliasPattern(Lexicon lexicon, String alias) {
     final capitalsOnly = lexicon
@@ -151,6 +163,8 @@ class ClauseReader {
       final bare = sentence.replaceFirst(_closingTag, '').trim();
       if (bare.isEmpty) continue;
       final whole = _piece(bare, message.sentAt);
+      // A list number or an emoji says nothing, so the topic carries past it.
+      if (!_anyLetter.hasMatch(bare) && whole.dates.isEmpty) continue;
       // A doubt or a question covers the whole sentence, so it is not split.
       final doubt = _doubt(whole);
       final parts = doubt == null ? _split(whole, message.sentAt) : [whole];
@@ -173,17 +187,21 @@ class ClauseReader {
     for (final line in message.split('\n').map((l) => l.trim())) {
       var start = 0;
       for (final gap in _sentenceGap.allMatches(line)) {
-        // "no. 2" and "5 p.m. on" carry on past the full stop.
-        if (_noSplit.hasMatch(line.substring(0, gap.start)) &&
-            _carriesOn.hasMatch(line.substring(gap.end))) {
-          continue;
-        }
+        final before = line.substring(0, gap.start);
+        if (_carriesOn(before, line.substring(gap.end))) continue;
         yield line.substring(start, gap.start);
         start = gap.end;
       }
       if (start < line.length) yield line.substring(start);
     }
   }
+
+  /// Whether the full stop ending [before] only shortens a word, as in "no. 2"
+  /// or "5 p.m. on Friday".
+  bool _carriesOn(String before, String rest) =>
+      (_numberAbbreviation.hasMatch(before) && _digitFirst.hasMatch(rest)) ||
+      (_clockAbbreviation.hasMatch(before) &&
+          _afterClock.hasMatch(_lexicon.normalise(rest)));
 
   _Piece _piece(String text, DateTime sentAt) {
     final normalised = _lexicon.normalise(text).replaceAll(_spaces, ' ');
