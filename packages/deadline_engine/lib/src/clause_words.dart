@@ -54,6 +54,20 @@ RegExp kindNumber(Lexicon lexicon) => unicodeRegExp(
   '$notBeforeWord)[ \\t]*)*(\\d{1,2}|iii|ii)$notBeforeWord',
 );
 
+/// What may stand beside a date in a text that holds nothing else: links such
+/// as "on the", and the words of the [more] categories and [others].
+RegExp besideDay(
+  Lexicon lexicon, [
+  List<String> more = const [],
+  List<String> others = const [],
+]) {
+  final categories = ['dateLink', 'article', 'beforeDay', ...more];
+  return unicodeRegExp(
+    '^(?:[^\\p{L}\\p{N}]|'
+    '${anyOf([...wordsOf(lexicon, categories), ...others])}$notBeforeWord)*\$',
+  );
+}
+
 const noTopic = Topic(
   subject: null,
   kind: null,
