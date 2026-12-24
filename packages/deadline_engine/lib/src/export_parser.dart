@@ -223,7 +223,7 @@ ParsedExport parseExport(
         sentAt: sentAt,
         source: MessageSource.export,
         edited: text != body,
-        deleted: _deletedBody.hasMatch(bare),
+        deleted: isDeletedPlaceholder(text),
       ),
     );
   }
@@ -242,6 +242,10 @@ bool _readDayFirst(List<_Header?> headers, bool dayFirstProven, bool unclear) {
       headers.where((h) => h?.sentAt(dayFirst) != null).length;
   return valid(true) >= valid(false);
 }
+
+/// Whether [text] is only WhatsApp's note that a message was deleted.
+bool isDeletedPlaceholder(String text) =>
+    _deletedBody.hasMatch(text.replaceAll(_allMarks, '').trim());
 
 /// Id made from the minute a message was sent, its group and its text.
 String messageId(String groupId, DateTime sentAt, String text) {
