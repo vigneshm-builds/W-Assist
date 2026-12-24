@@ -174,6 +174,7 @@ class DateReader {
   final List<String> _weekdays, _months;
   final RegExp _numeric, _dayMonth, _monthDay, _ordinal;
   final RegExp _cueBefore, _cueAfter, _notAfterOrdinal, _verbAfterMay;
+  final RegExp _ordinalNounAfter, _clauseEnd;
   final RegExp _weekday, _time, _endOfDay, _notDateBefore, _scoreAfter;
   final RegExp _link, _sameDateLink, _punctuation, _partBefore, _partAfter;
   final RegExp _extension, _countAfter, _dateCueBefore;
@@ -284,11 +285,20 @@ class DateReader {
         '(?:${_any(_lexicon, ['article'])}[ \\t]+)?\$',
       ),
       _cueAfter = _leading(_lexicon, ['ordinalSuffixCue'], gap: r'[ \t]*'),
-      // An "ordinalNoun" does not make an hour a count: "morning 10 hall 2".
       _notAfterOrdinal = _regExp(
-        '^[ \\t]+(?!${_any(_lexicon, ['hallTicket'])})'
-        '${_any(_lexicon, ['notAfterOrdinal', 'ordinalNoun'])}(?:e?s)?'
+        '^[ \\t]+${_any(_lexicon, ['notAfterOrdinal'])}(?:e?s)?'
         '(?![\\p{L}\\p{N}])',
+      ),
+      // Unlike the words above, these may follow an hour, as in "morning 10
+      // hall 2", or a day, as in "by 10th term fees".
+      _ordinalNounAfter = _regExp(
+        '^[ \\t]+(?!${_any(_lexicon, ['hallTicket'])})'
+        '${_any(_lexicon, ['ordinalNoun'])}(?:e?s)?(?![\\p{L}\\p{N}])',
+      ),
+      _clauseEnd = _regExp(
+        '^(?![$_dashes]\\p{L})[ \\t]*(?![&/][ \\t]*\\p{L})'
+        '(?:[^\\p{L}\\p{N} \\t]|\$'
+        '|${_any(_lexicon, ['closingWord'])}(?![\\p{L}\\p{N}]))',
       ),
       _verbAfterMay = _leading(_lexicon, ['verbAfterMay']),
       _weekday = _regExp(
@@ -580,6 +590,12 @@ class DateReader {
     }
     final old = last?.written;
     if (old == null) return null;
+    // "Exam on 10 february, assignment postponed to 12th" moves another task.
+    if (_regExp(r'\p{L}+')
+        .allMatches(text.substring(last!.end, change.start))
+        .any((word) => _lexicon.kindOf(word[0]!) != null)) {
+      return null;
+    }
     final earlier = _lexicon.words('movedEarlier').contains(change[1]);
     final moved = earlier
         ? _dayIn(old.year, day < old.day ? old.month : old.month - 1, day)
@@ -608,6 +624,10 @@ class DateReader {
     if (_notAfterOrdinal.hasMatch(after)) return false;
     final before = text.substring(0, ordinal.start);
     final cue = _cueBefore.firstMatch(before)?[1];
+    if (_ordinalNounAfter.hasMatch(after) &&
+        !_lexicon.words('ordinalNounCue').contains(cue)) {
+      return false;
+    }
     // "On 2nd assignment" numbers the assignment; "by 9th record" does not.
     if (_isKindNext(after) && !_lexicon.words('kindCue').contains(cue)) {
       return false;
@@ -701,9 +721,12 @@ class DateReader {
   }
 
   bool _numbersNoun(String after) =>
-      _notAfterOrdinal.hasMatch(after) || _countedAfter.hasMatch(after);
+      _notAfterOrdinal.hasMatch(after) ||
+      _ordinalNounAfter.hasMatch(after) ||
+      _countedAfter.hasMatch(after);
 
-  /// Whether no word or number but a time comes straight after [day]. In "2nd,
+  /// Whether no number, and no word but a time or a closing one such as "only"
+  /// or "so", comes straight after [day]. In "2nd,
   /// 3rd year", "2nd-year" and "2nd & final year" the clause goes on, but not
   /// in "10th, 2nd installment".
   bool _endsClause(int day, String after) {
@@ -713,10 +736,9 @@ class DateReader {
         _numbersNoun(after.substring(list.end))) {
       return false;
     }
-    return _regExp(
-      '^(?![$_dashes]\\p{L})[ \\t]*(?![&/][ \\t]*\\p{L})'
-      r'(?:[^\p{L}\p{N} \t]|$)',
-    ).hasMatch(after.split('\n').first.replaceAll(_linkedTimes, ' '));
+    return _clauseEnd.hasMatch(
+      after.split('\n').first.replaceAll(_linkedTimes, ' '),
+    );
   }
 
   /// Whether a kind of work, such as "assignment" or "slip test", comes next.

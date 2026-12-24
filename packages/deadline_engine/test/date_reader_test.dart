@@ -789,6 +789,27 @@ void main() {
       ]);
     }
     reads('exam friday, last date for fees 10th evening', [jan(8), jan(10)]);
+    for (final closing in [
+      'only',
+      'da',
+      'so pay fast',
+      'please pay',
+      'pls pay',
+      'pay fast',
+      'submit fast',
+      'sharp',
+    ]) {
+      reads('last date for fees 10th $closing, exam on friday', [
+        jan(10),
+        jan(8),
+      ]);
+    }
+    reads('last date for fees 10th 5 pm sharp, exam on friday', [
+      jan(10, 1020),
+      jan(8),
+    ]);
+    reads('last date - 10th pay before friday', [jan(10), jan(8)]);
+    reads('last date is 8 jan, 2nd only later', [jan(8)]);
 
     // It does hide an ordinal that may count something.
     reads('last date for fees, 2nd lot friday', [jan(8)]);
@@ -837,6 +858,17 @@ void main() {
     reads('exam on 15th march preponed to 28th', [day(3, 15), day(2, 28)]);
     reads('exam on 30th march preponed to 5th', [day(3, 30), day(3, 5)]);
     reads('exam on 10th feb. test postponed to 12th', [day(2, 10), jan(12)]);
+    reads('test on 10th feb, postponed to 12th', [day(2, 10), day(2, 12)]);
+    // Not when another task stands between.
+    reads('exam on 10 feb, assignment postponed to 12th', [
+      day(2, 10),
+      jan(12),
+    ]);
+    reads('exam on 10 feb, slip test postponed to 12th', [day(2, 10), jan(12)]);
+    reads('exam on 10 feb, record last date extended to 12th', [
+      day(2, 10),
+      jan(12),
+    ]);
     // Not a month that was only worked out, nor a day already gone.
     reads('last date was 3rd, extended to 12th', [day(2, 3), jan(12)]);
     reads('exam on 3rd feb preponed to 30th', [day(2, 3), jan(30)]);
@@ -858,6 +890,16 @@ void main() {
       reads('moved to 2nd $noun', []);
     }
     reads('on 10th hall tickets will be given', [jan(10)]);
+    // Straight after "by", "on" or "before" it is the day all the same.
+    for (final text in [
+      'pay by 10th term fees',
+      'by 10th draft submission',
+      'before the 10th copy the record',
+      'on 10th term fees must be paid',
+    ]) {
+      reads(text, [jan(10)]);
+    }
+    reads('last date for paying 2nd installment is friday', [jan(8)]);
     reads('exam friday morning 10 hall 2', [jan(8, 600)]);
 
     // "Upto" and "pushed".
