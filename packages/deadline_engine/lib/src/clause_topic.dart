@@ -1,0 +1,224 @@
+/// Reads what a clause is about: subject, kind of work and number.
+library;
+
+import 'clause_words.dart';
+import 'lexicon.dart';
+import 'model.dart';
+
+final _spaces = unicodeRegExp(r'[ \t\u00a0\u202f]+');
+final _word = unicodeRegExp(r'[\p{L}\p{M}\p{N}]+');
+final _anyLetter = unicodeRegExp(r'\p{L}');
+final _leadingMarks = unicodeRegExp(r'^[^\p{L}\p{N}]+');
+final _capitals = unicodeRegExp('$notAfterWord[A-Z]{2,6}$notBeforeWord');
+final _headerColon = unicodeRegExp(r'[:\-–—][ \t]*$');
+
+/// A capital word opening a line, then a dash or a colon.
+final _lineLabel = unicodeRegExp(r'^[^\p{L}\p{N}]*([A-Z]{2,6})[ \t]*[\-–—:]');
+
+/// Whether a clause says nothing about what it is about.
+bool isEmptyTopic(Topic t) =>
+    t.subject == null &&
+    t.kind == null &&
+    t.number == null &&
+    t.unknownSubject == null;
+
+class TopicReader {
+  final Lexicon _lexicon;
+  final SubjectPatterns _subjects;
+  final RegExp _changeStart, _kindNumber, _aNumber, _notNumber;
+  final RegExp _paperAfter, _groupBefore, _groupAfter, _linking;
+
+  TopicReader(Lexicon lexicon, this._subjects)
+    : _lexicon = lexicon,
+      _changeStart = unicodeRegExp(
+        '^${anyOf([...lexicon.words('change'), ...lexicon.words('postponed'), ...lexicon.words('extend'), ...lexicon.words('cancel')])}$notBeforeWord',
+      ),
+      _kindNumber = unicodeRegExp(
+        '^[ \\t]*(?:(?:[\\-#.]|${anyOf(lexicon.words('numberWord'))}'
+        '$notBeforeWord)[ \\t]*)*(\\d{1,2}|iii|ii)$notBeforeWord',
+      ),
+      _aNumber = unicodeRegExp('${notAfterWord}a(\\d{1,2})$notBeforeWord'),
+      _notNumber = unicodeRegExp(
+        '^(?:[/.:\\-]\\p{N}|[ \\t]*'
+        '${anyOf([
+          for (final c in ['countNoun', 'dayCount', 'clockWord', 'timeSuffix']) ...lexicon.words(c),
+        ])}'
+        '$notBeforeWord)',
+      ),
+      _paperAfter = unicodeRegExp(
+        '^[ \\t\\-]*${anyOf(lexicon.words('paperWord'))}$notBeforeWord',
+      ),
+      _groupBefore = unicodeRegExp(
+        '$notAfterWord${anyOf(lexicon.words('notDate'))}[ \\t\\-]*\$',
+      ),
+      _groupAfter = unicodeRegExp(
+        '^[ \\t\\-]*${anyOf(lexicon.words('notDate'))}$notBeforeWord',
+      ),
+      _linking = unicodeRegExp(
+        '^${anyOf(lexicon.words('linkingWord'))}$notBeforeWord[ \\t]*',
+      );
+
+  /// The topic of a line that only names one, such as "DBMS:", or null.
+  Topic? header(Piece piece) {
+    if (piece.dates.isNotEmpty) return null;
+    var rest = piece.text.replaceFirst(_headerColon, '');
+    final label = _lineLabel.firstMatch(piece.text);
+    final unknown =
+        label != null &&
+            label.end == piece.text.length &&
+            !_lexicon.knows(label[1]!)
+        ? label[1]
+        : null;
+    if (unknown != null) rest = rest.replaceFirst(unknown, '');
+    for (final (pattern, _) in _subjects) {
+      rest = rest.replaceAll(pattern, '');
+    }
+    final words = _word
+        .allMatches(_lexicon.normalise(rest))
+        .map((m) => m[0]!)
+        .where(
+          (w) => _lexicon.kindOf(w) == null && _aNumber.stringMatch(w) != w,
+        );
+    if (words.any(_anyLetter.hasMatch)) return null;
+    final own = topic(piece);
+    final heading = Topic(
+      subject: own.subject,
+      kind: own.kind,
+      number: own.number,
+      unknownSubject: unknown ?? own.unknownSubject,
+    );
+    return isEmptyTopic(heading) ? null : heading;
+  }
+
+  /// Every word or pair of words that names a kind of work, and where it ends.
+  Iterable<({TaskKind? kind, int end})> kindWords(String text) sync* {
+    final words = _word.allMatches(text).toList();
+    for (var i = 0; i < words.length; i++) {
+      if (i + 1 < words.length) {
+        final pair = _lexicon.kindOf('${words[i][0]} ${words[i + 1][0]}');
+        if (pair != null) {
+          yield (kind: pair, end: words[++i].end);
+          continue;
+        }
+      }
+      final kind = _lexicon.kindOf(words[i][0]!);
+      if (kind != null) yield (kind: kind, end: words[i].end);
+    }
+  }
+
+  Topic topic(Piece piece) {
+    final text = piece.normalised;
+    final kinds = kindWords(text).toList();
+    var kind = kinds.isEmpty ? null : kinds.first.kind;
+
+    int? number;
+    for (final word in kinds) {
+      final match = _kindNumber.firstMatch(text.substring(word.end));
+      if (match == null) continue;
+      final end = word.end + match.end;
+      number = _numberAt(piece, match[1]!, end - match[1]!.length, end);
+      if (number != null) break;
+    }
+    // "A2" is assignment 2, unless it is a paper size or a batch.
+    for (final match in _aNumber.allMatches(text)) {
+      final before = text.substring(0, match.start);
+      final after = text.substring(match.end);
+      if (_paperAfter.hasMatch(after) ||
+          _groupBefore.hasMatch(before) ||
+          _groupAfter.hasMatch(after)) {
+        continue;
+      }
+      final found = _numberAt(piece, match[1]!, match.start, match.end);
+      if (found == null) continue;
+      kind ??= TaskKind.assignment;
+      number ??= found;
+    }
+
+    final subject = _firstSubject(piece.text);
+    return Topic(
+      subject: subject,
+      kind: kind,
+      number: number,
+      unknownSubject: subject == null
+          ? _unknownSubject(piece.text) ?? _labelSubject(piece)
+          : null,
+    );
+  }
+
+  /// The number written at [start] to [end], unless it belongs to a date, a
+  /// time or a count.
+  int? _numberAt(Piece piece, String written, int start, int end) {
+    final inDate = piece.dates.any((d) => start < d.end && end > d.start);
+    if (inDate || _notNumber.hasMatch(piece.normalised.substring(end))) {
+      return null;
+    }
+    return switch (written) {
+      'ii' => 2,
+      'iii' => 3,
+      _ => int.parse(written),
+    };
+  }
+
+  /// The known subject named first; of two at one place, the longer.
+  String? _firstSubject(String text) {
+    Match? best;
+    String? name;
+    for (final (pattern, subject) in _subjects) {
+      final match = pattern.firstMatch(text);
+      if (match == null) continue;
+      if (best == null ||
+          match.start < best.start ||
+          (match.start == best.start && match.end > best.end)) {
+        best = match;
+        name = subject;
+      }
+    }
+    return name;
+  }
+
+  /// A word in capitals directly before a kind of work or a change word.
+  String? _unknownSubject(String text) {
+    for (final match in _capitals.allMatches(text)) {
+      final word = match[0]!;
+      if (_lexicon.knows(word)) continue;
+      final after = _lexicon
+          .normalise(text.substring(match.end))
+          .replaceAll(_spaces, ' ')
+          .replaceFirst(_leadingMarks, '');
+      if (_startsWithKindOrChange(after)) return word;
+    }
+    return null;
+  }
+
+  /// The unknown subject of a line such as "DSA - Friday".
+  String? _labelSubject(Piece piece) {
+    final label = _lineLabel.firstMatch(piece.text);
+    if (label == null || piece.dates.isEmpty || _lexicon.knows(label[1]!)) {
+      return null;
+    }
+    return label[1];
+  }
+
+  bool _startsWithKindOrChange(String text) {
+    final words = _word.allMatches(text).take(2).map((m) => m[0]!).toList();
+    if (words.isEmpty) return false;
+    if (_lexicon.kindOf(words.first) != null ||
+        _lexicon.kindOf(words.join(' ')) != null ||
+        _aNumber.matchAsPrefix(words.first) != null) {
+      return true;
+    }
+    // "DSA is moved", "DSA has been cancelled".
+    return _changeStart.hasMatch(text.replaceFirst(_linking, ''));
+  }
+
+  static RegExp aliasPattern(Lexicon lexicon, String alias) {
+    final capitalsOnly = lexicon
+        .words('capitalAlias')
+        .contains(alias.toLowerCase());
+    return unicodeRegExp(
+      '$notAfterWord${anyOf([capitalsOnly ? alias.toUpperCase() : alias])}'
+      '$notBeforeWord',
+      caseSensitive: capitalsOnly,
+    );
+  }
+}

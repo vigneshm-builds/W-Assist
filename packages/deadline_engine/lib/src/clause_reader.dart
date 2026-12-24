@@ -2,45 +2,26 @@
 library;
 
 import 'clause.dart';
+import 'clause_splitter.dart';
+import 'clause_topic.dart';
+import 'clause_words.dart';
 import 'date_reader.dart';
 import 'export_parser.dart';
 import 'lexicon.dart';
 import 'model.dart';
 
-/// No letter, mark or digit before, or after.
-const _notAfterWord = r'(?<![\p{L}\p{M}\p{N}])';
-const _notBeforeWord = r'(?![\p{L}\p{M}\p{N}])';
+final _word = unicodeRegExp(r'[\p{L}\p{M}\p{N}]+');
+final _spaces = unicodeRegExp(r'[ \t\u00a0\u202f]+');
+final _endsAsking = unicodeRegExp(r'\?[^\p{L}\p{N}]*$');
+final _leadingMarks = unicodeRegExp(r'^[^\p{L}\p{N}]+');
+final _anyLetter = unicodeRegExp(r'\p{L}');
+final _dashBefore = unicodeRegExp(r'[\-–—:][ \t]*$');
+final _trailingMarks = unicodeRegExp(r'[^\p{L}\p{N}]+$');
 
-RegExp _regExp(String pattern, {bool caseSensitive = true}) =>
-    RegExp(pattern, unicode: true, caseSensitive: caseSensitive);
+bool _hasSubject(Topic t) => t.subject != null || t.unknownSubject != null;
 
-final _word = _regExp(r'[\p{L}\p{M}\p{N}]+');
-final _spaces = _regExp(r'[ \t\u00a0\u202f]+');
-final _sentenceGap = _regExp(r'(?<=[.!?])[ \t\u00a0]+');
-final _endsAsking = _regExp(r'\?[^\p{L}\p{N}]*$');
-final _leadingMarks = _regExp(r'^[^\p{L}\p{N}]+');
-final _anyLetter = _regExp(r'\p{L}');
-final _dashBefore = _regExp(r'[\-–—][ \t]*$');
-
-final _digitFirst = _regExp(r'^\p{N}');
-final _capitals = _regExp('$_notAfterWord[A-Z]{2,6}$_notBeforeWord');
-
-/// A group matching any of [words], longest first.
-String _any(Iterable<String> words) {
-  if (words.isEmpty) return r'(?!)';
-  final longestFirst = words.toList()
-    ..sort((a, b) => b.length.compareTo(a.length));
-  final any = longestFirst
-      .map((w) => RegExp.escape(w).replaceAll(' ', r'[ \t]+'))
-      .join('|');
-  return '(?:$any)';
-}
-
-bool _isEmpty(Topic t) =>
-    t.subject == null &&
-    t.kind == null &&
-    t.number == null &&
-    t.unknownSubject == null;
+bool _sameSubject(Topic a, Topic b) =>
+    a.subject == b.subject && a.unknownSubject == b.unknownSubject;
 
 const _noTopic = Topic(
   subject: null,
@@ -49,108 +30,70 @@ const _noTopic = Topic(
   unknownSubject: null,
 );
 
-/// One clause as written, and as the lexicon and date reader see it.
-typedef _Piece = ({String text, String normalised, List<DateReading> dates});
-
 /// Reads the clauses of a message.
 class ClauseReader {
   final Lexicon _lexicon;
   final DateReader _dates;
 
-  /// Each subject name and alias with the pattern that finds it.
-  final List<(RegExp, String)> _subjects;
+  final SubjectPatterns _subjects;
+  final ClauseSplitter _splitter;
+  final TopicReader _topics;
 
-  final RegExp _closingTag, _conjunction, _illa;
-  final RegExp _kindNumber, _aNumber, _notNumber, _paperAfter;
-  final RegExp _numberAbbreviation, _clockAbbreviation, _afterClock;
-  final RegExp _groupBefore, _groupAfter, _questionStart, _changeStart;
+  final RegExp _closingTag, _illaEnd, _negation, _noBefore;
+  final RegExp _questionStart, _kindNumber, _aNumber;
   final RegExp _newDateCue, _oldDateCueBefore, _oldDateCueAfter;
 
   ClauseReader(Lexicon lexicon, List<Subject> subjects)
-    : _lexicon = lexicon,
-      _dates = DateReader(lexicon),
-      _subjects = [
+    : this._(lexicon, [
         for (final s in subjects)
           for (final alias in [s.name, ...s.aliases])
             if (alias.trim().isNotEmpty)
-              (_aliasPattern(lexicon, alias.trim()), s.name),
-      ],
-      _questionStart = _regExp(
-        '^${_any(lexicon.words('questionStart'))}$_notBeforeWord',
+              (TopicReader.aliasPattern(lexicon, alias.trim()), s.name),
+      ]);
+
+  ClauseReader._(Lexicon lexicon, this._subjects)
+    : _lexicon = lexicon,
+      _dates = DateReader(lexicon),
+      _splitter = ClauseSplitter(lexicon, _subjects),
+      _topics = TopicReader(lexicon, _subjects),
+      _questionStart = unicodeRegExp(
+        '^${anyOf(lexicon.words('questionStart'))}$notBeforeWord',
       ),
-      _changeStart = _regExp(
-        '^${_any([...lexicon.words('change'), ...lexicon.words('postponed'), ...lexicon.words('extend')])}$_notBeforeWord',
+      _kindNumber = unicodeRegExp(
+        '^[ \\t]*(?:(?:[\\-#.]|${anyOf(lexicon.words('numberWord'))}'
+        '$notBeforeWord)[ \\t]*)*(\\d{1,2}|iii|ii)$notBeforeWord',
       ),
-      _closingTag = _regExp(
-        '(?:[,;][ \\t]*|[ \\t]+|^)$_notAfterWord'
-        '${_any(lexicon.words('closingTag'))}[ \\t]*\\?+[^\\p{L}\\p{N}]*\$',
+      _aNumber = unicodeRegExp('${notAfterWord}a(\\d{1,2})$notBeforeWord'),
+      _closingTag = unicodeRegExp(
+        '(?:[,;][ \\t]*|[ \\t]+|^)$notAfterWord'
+        '${anyOf(lexicon.words('closingTag'))}[ \\t]*\\?+[^\\p{L}\\p{N}]*\$',
         caseSensitive: false,
       ),
-      _conjunction = _regExp(
-        ',|$_notAfterWord${_any(lexicon.words('conjunction'))}$_notBeforeWord',
-        caseSensitive: false,
+      _illaEnd = unicodeRegExp(
+        '$notAfterWord${anyOf(lexicon.words('illa'))}\$',
       ),
-      _numberAbbreviation = _abbreviation(lexicon, 'numberAbbreviation'),
-      _clockAbbreviation = _abbreviation(lexicon, 'clockAbbreviation'),
-      _afterClock = _regExp(
-        '^(?:\\p{N}|${_any([
-          for (final c in ['dateLink', 'weekdays', 'today', 'tomorrow', 'dayAfter']) ...lexicon.words(c),
-        ])}'
-        '$_notBeforeWord)',
+      // "no 2" is a number, not a refusal.
+      _negation = unicodeRegExp(
+        '$notAfterWord(?!${anyOf(lexicon.words('noWord'))}[ \\t]*\\.?[ \\t]*'
+        '(?:\\d|ii))${anyOf(lexicon.words('negation'))}$notBeforeWord',
       ),
-      _illa = _regExp('${_any(lexicon.words('illa'))}$_notBeforeWord'),
-      _kindNumber = _regExp(
-        '^[ \\t]*(?:(?:[\\-#.]|${_any(lexicon.words('numberWord'))}'
-        '$_notBeforeWord)[ \\t]*)*(\\d{1,2}|iii|ii)$_notBeforeWord',
-      ),
-      _aNumber = _regExp('${_notAfterWord}a(\\d{1,2})$_notBeforeWord'),
-      _notNumber = _regExp(
-        '^(?:[/.:\\-]\\p{N}|[ \\t]*'
-        '${_any([
-          for (final c in ['countNoun', 'dayCount', 'clockWord', 'timeSuffix']) ...lexicon.words(c),
-        ])}'
-        '$_notBeforeWord)',
-      ),
-      _paperAfter = _regExp(
-        '^[ \\t\\-]*${_any(lexicon.words('paperWord'))}$_notBeforeWord',
-      ),
-      _groupBefore = _regExp(
-        '$_notAfterWord${_any(lexicon.words('notDate'))}[ \\t\\-]*\$',
-      ),
-      _groupAfter = _regExp(
-        '^[ \\t\\-]*${_any(lexicon.words('notDate'))}$_notBeforeWord',
+      _noBefore = unicodeRegExp(
+        '$notAfterWord${anyOf(lexicon.words('noWord'))}[ \\t]+\$',
       ),
       _newDateCue = _dateCue(lexicon, [
         ...lexicon.words('rangeWord'),
         ...lexicon.words('isNow'),
       ]),
       _oldDateCueBefore = _dateCue(lexicon, lexicon.words('rangeStart')),
-      _oldDateCueAfter = _regExp(
-        '^[ \\t]+${_any([...lexicon.words('oldDateMarker'), ...lexicon.words('isNow')])}'
-        '$_notBeforeWord',
+      _oldDateCueAfter = unicodeRegExp(
+        '^[ \\t]+${anyOf([...lexicon.words('oldDateMarker'), ...lexicon.words('isNow')])}'
+        '$notBeforeWord',
       );
 
-  /// One of the [category] words and its full stop, at the end.
-  static RegExp _abbreviation(Lexicon lexicon, String category) => _regExp(
-    '$_notAfterWord${_any(lexicon.words(category))}\\.\$',
-    caseSensitive: false,
-  );
-
-  static RegExp _aliasPattern(Lexicon lexicon, String alias) {
-    final capitalsOnly = lexicon
-        .words('capitalAlias')
-        .contains(alias.toLowerCase());
-    return _regExp(
-      '$_notAfterWord${_any([capitalsOnly ? alias.toUpperCase() : alias])}'
-      '$_notBeforeWord',
-      caseSensitive: capitalsOnly,
-    );
-  }
-
   /// One of [words], then perhaps "the", right before a date.
-  static RegExp _dateCue(Lexicon lexicon, List<String> words) => _regExp(
-    '$_notAfterWord${_any(words)}[ \\t]+'
-    '(?:${_any(lexicon.words('article'))}[ \\t]+)?\$',
+  static RegExp _dateCue(Lexicon lexicon, List<String> words) => unicodeRegExp(
+    '$notAfterWord${anyOf(words)}[ \\t]+'
+    '(?:${anyOf(lexicon.words('article'))}[ \\t]+)?\$',
   );
 
   /// The clauses of [message] that say something about a deadline.
@@ -158,52 +101,153 @@ class ClauseReader {
     if (isDeletedPlaceholder(message.text)) return const [];
     final clauses = <Clause>[];
     var previous = _noTopic;
-    for (final sentence in _sentences(message.text)) {
+    var header = _noTopic;
+    for (final sentence in _splitter.sentences(message.text)) {
       // The tag only asks for a nod; the clause still keeps it in its text.
       final bare = sentence.replaceFirst(_closingTag, '').trim();
       if (bare.isEmpty) continue;
-      final whole = _piece(bare, message.sentAt);
+      final whole = _readPiece(bare, message.sentAt);
       // A list number or an emoji says nothing, so the topic carries past it.
       if (!_anyLetter.hasMatch(bare) && whole.dates.isEmpty) continue;
-      // A doubt or a question covers the whole sentence, so it is not split.
-      final doubt = _doubt(whole);
-      final parts = doubt == null ? _split(whole, message.sentAt) : [whole];
-      for (final part in parts) {
-        final own = _topic(part);
-        var topic = _isEmpty(own) ? previous : own;
-        final type = doubt ?? _classify(part, topic);
-        if (type == MessageClass.unrelated && part.dates.isEmpty) topic = own;
-        previous = topic;
-        if (type == MessageClass.unrelated) continue;
-        final text = parts.length == 1 ? sentence : part.text;
-        clauses.add(_clause(type, topic, part, text));
+      final heading = _topics.header(whole);
+      if (heading != null) {
+        header = previous = heading;
+        continue;
       }
+
+      final parts = _splitter.parts(
+        bare,
+        (text) => _readPiece(text, message.sentAt),
+        _traits,
+      );
+      final topics = [for (final part in parts) _topics.topic(part)];
+      if (_hasSubject(header) &&
+          topics.any((t) => _hasSubject(t) && !_sameSubject(t, header))) {
+        header = _noTopic;
+      }
+      _share(topics, header);
+
+      final types = <MessageClass>[];
+      for (var i = 0; i < parts.length; i++) {
+        // A topic from an earlier sentence needs something to happen to it.
+        if (isEmptyTopic(topics[i]) && _acts(parts[i])) topics[i] = previous;
+        types.add(_doubt(parts[i]) ?? _classify(parts[i], topics[i]));
+        previous = topics[i];
+      }
+
+      final found = <Clause>[];
+      for (var i = 0; i < parts.length; i++) {
+        var type = types[i];
+        var source = parts[i];
+        if (type == MessageClass.unrelated) {
+          final donor = _donor(parts, types, topics, i);
+          if (donor == null) continue;
+          type = types[donor];
+          source = parts[donor];
+        }
+        final text = parts.length == 1 ? sentence : parts[i].text;
+        final clause = _clause(type, topics[i], source, text);
+        if (!found.any((c) => _saysTheSame(c, clause))) found.add(clause);
+      }
+      clauses.addAll(found);
     }
     return clauses;
   }
 
-  /// The lines of [message], cut after each sentence.
-  Iterable<String> _sentences(String message) sync* {
-    for (final line in message.split('\n').map((l) => l.trim())) {
-      var start = 0;
-      for (final gap in _sentenceGap.allMatches(line)) {
-        final before = line.substring(0, gap.start);
-        if (_carriesOn(before, line.substring(gap.end))) continue;
-        yield line.substring(start, gap.start);
-        start = gap.end;
+  /// A part with no subject takes the one before; a part with a subject but no
+  /// kind takes the kind of the next. A [header] line fills what is missing.
+  void _share(List<Topic> topics, Topic header) {
+    for (var i = 0; i < topics.length; i++) {
+      final from = i == 0 ? header : topics[i - 1];
+      final t = topics[i];
+      if (isEmptyTopic(t)) {
+        topics[i] = from;
+        continue;
       }
-      if (start < line.length) yield line.substring(start);
+      topics[i] = Topic(
+        subject: _hasSubject(t) ? t.subject : from.subject,
+        kind: t.kind ?? header.kind,
+        number: t.number,
+        unknownSubject: _hasSubject(t) ? t.unknownSubject : from.unknownSubject,
+      );
+    }
+    for (var i = topics.length - 2; i >= 0; i--) {
+      final t = topics[i];
+      if (!_hasSubject(t) || t.kind != null) continue;
+      topics[i] = Topic(
+        subject: t.subject,
+        kind: topics[i + 1].kind,
+        number: t.number,
+        unknownSubject: t.unknownSubject,
+      );
     }
   }
 
-  /// Whether the full stop ending [before] only shortens a word, as in "no. 2"
-  /// or "5 p.m. on Friday".
-  bool _carriesOn(String before, String rest) =>
-      (_numberAbbreviation.hasMatch(before) && _digitFirst.hasMatch(rest)) ||
-      (_clockAbbreviation.hasMatch(before) &&
-          _afterClock.hasMatch(_lexicon.normalise(rest)));
+  /// The next part that says what becomes of part [i], which only names a
+  /// topic, as "DBMS" does in "DBMS and OS assignment friday".
+  int? _donor(
+    List<Piece> parts,
+    List<MessageClass> types,
+    List<Topic> topics,
+    int i,
+  ) {
+    final own = _topics.topic(parts[i]);
+    if (parts[i].dates.isNotEmpty || isEmptyTopic(own)) return null;
+    for (var j = i + 1; j < parts.length; j++) {
+      final question = types[j] == MessageClass.question;
+      if (types[j] == MessageClass.unrelated) continue;
+      if (question && parts[j].dates.isEmpty) continue;
+      return j;
+    }
+    return null;
+  }
 
-  _Piece _piece(String text, DateTime sentAt) {
+  bool _saysTheSame(Clause a, Clause b) =>
+      a.type == b.type &&
+      a.topic == b.topic &&
+      a.date?.due == b.date?.due &&
+      a.oldDate == b.oldDate &&
+      a.extendByDays == b.extendByDays;
+
+  PartTraits _traits(Piece piece) {
+    final text = piece.normalised;
+    final changes =
+        _changeWords(text) ||
+        _refuses(text) ||
+        _illaCancels(piece) ||
+        _noKind(text);
+    final topic = _topics.topic(piece);
+    final doubt = _doubt(piece);
+    var rest = piece.text;
+    for (final (pattern, _) in _subjects) {
+      rest = rest.replaceAll(pattern, '');
+    }
+    return (
+      topic: topic,
+      acts: changes || _lexicon.has('submit', text),
+      changes: changes,
+      negates: _negation.hasMatch(text),
+      asks: doubt == MessageClass.question && piece.dates.isEmpty,
+      doubts: _lexicon.has('hearsay', text),
+      onlySubject: _hasSubject(topic) && !_anyLetter.hasMatch(rest),
+    );
+  }
+
+  bool _acts(Piece piece) => _traits(piece).acts;
+
+  /// "Postpone panna mudiyathu", "no chance of extension".
+  bool _refuses(String text) =>
+      _lexicon.has('noExtension', text) ||
+      _negation.hasMatch(text) &&
+          (_changeWords(text) || _lexicon.has('refusable', text));
+
+  bool _changeWords(String text) =>
+      _lexicon.has('change', text) ||
+      _lexicon.has('postponed', text) ||
+      _lexicon.has('extend', text) ||
+      _lexicon.has('cancel', text);
+
+  Piece _readPiece(String text, DateTime sentAt) {
     final normalised = _lexicon.normalise(text).replaceAll(_spaces, ' ');
     return (
       text: text,
@@ -212,21 +256,8 @@ class ClauseReader {
     );
   }
 
-  /// Splits at commas and "and" only when every part names its own topic and
-  /// its own date.
-  List<_Piece> _split(_Piece sentence, DateTime sentAt) {
-    final parts = [
-      for (final part in sentence.text.split(_conjunction))
-        if (part.trim().isNotEmpty) _piece(part.trim(), sentAt),
-    ];
-    final complete = parts.every(
-      (p) => p.dates.isNotEmpty && !_isEmpty(_topic(p)),
-    );
-    return parts.length > 1 && complete ? parts : [sentence];
-  }
-
   /// [MessageClass.question] or [MessageClass.hearsay], or null for neither.
-  MessageClass? _doubt(_Piece piece) {
+  MessageClass? _doubt(Piece piece) {
     final text = piece.normalised;
     final start = text.replaceFirst(_leadingMarks, '');
     if (_questionStart.hasMatch(start) ||
@@ -237,16 +268,18 @@ class ClauseReader {
     return _lexicon.has('hearsay', text) ? MessageClass.hearsay : null;
   }
 
-  MessageClass _classify(_Piece piece, Topic topic) {
+  MessageClass _classify(Piece piece, Topic topic) {
     final text = piece.normalised;
-    if (_lexicon.has('noExtension', text)) return MessageClass.confirmation;
-    if (_lexicon.has('cancel', text) || _illaAfterKind(text)) {
-      return MessageClass.cancellation;
+    if (_refuses(text)) return MessageClass.confirmation;
+    // A class that moves or is off is not a task.
+    final onlyClass =
+        _lexicon.has('classWord', text) && _topics.kindWords(text).isEmpty;
+    if (_lexicon.has('cancel', text) || _illaCancels(piece) || _noKind(text)) {
+      return onlyClass ? MessageClass.unrelated : MessageClass.cancellation;
     }
     final postponed = _lexicon.has('postponed', text);
-    if (postponed ||
-        _lexicon.has('change', text) ||
-        _lexicon.has('extend', text)) {
+    if (_changeWords(text)) {
+      if (onlyClass) return MessageClass.unrelated;
       final dated =
           _newDate(piece) != null || _dates.extendByDays(text) != null;
       if (dated) return MessageClass.change;
@@ -255,12 +288,12 @@ class ClauseReader {
     if (piece.dates.isEmpty) return MessageClass.unrelated;
     return _lexicon.has('submit', text) ||
             topic.kind != null ||
-            _isTopicDashDate(piece)
+            _isTopicDashDate(piece, topic)
         ? MessageClass.newDeadline
         : MessageClass.unrelated;
   }
 
-  Clause _clause(MessageClass type, Topic topic, _Piece piece, String text) {
+  Clause _clause(MessageClass type, Topic topic, Piece piece, String text) {
     final dates = piece.dates;
     final first = dates.isEmpty ? null : dates.first;
     final (date, oldDate) = switch (type) {
@@ -281,13 +314,29 @@ class ClauseReader {
     );
   }
 
-  bool _isOld(_Piece piece, DateReading date) =>
+  bool _isOld(Piece piece, DateReading date) =>
       _oldDateCueBefore.hasMatch(piece.normalised.substring(0, date.start)) ||
-      _oldDateCueAfter.hasMatch(piece.normalised.substring(date.end));
+      _oldDateCueAfter.hasMatch(piece.normalised.substring(date.end)) ||
+      // "Friday quiz postponed": the only date names which quiz.
+      piece.dates.length == 1 &&
+          _startsTopic(piece.normalised.substring(date.end));
+
+  bool _startsTopic(String after) {
+    if (!after.startsWith(' ')) return false;
+    final text = after.trimLeft();
+    if (_subjects.any((s) => s.$1.matchAsPrefix(text) != null)) return true;
+    final words = _word.allMatches(text).take(2).map((m) => m[0]!).toList();
+    if (words.isEmpty) return false;
+    bool isKind(String w) =>
+        _lexicon.kindOf(w) != null || _aNumber.matchAsPrefix(w) != null;
+    // The second word allows for a subject not on the list, as in "DSA quiz".
+    return isKind(words.first) ||
+        words.length > 1 && !_lexicon.knows(words.first) && isKind(words[1]);
+  }
 
   /// The date a change moves to: the one after "to" or "is now", else the last
   /// that is not marked as the old one.
-  DateReading? _newDate(_Piece piece) {
+  DateReading? _newDate(Piece piece) {
     DateReading? last;
     for (final date in piece.dates) {
       if (_newDateCue.hasMatch(piece.normalised.substring(0, date.start))) {
@@ -298,7 +347,7 @@ class ClauseReader {
     return last;
   }
 
-  DueDate? _oldDate(_Piece piece) {
+  DueDate? _oldDate(Piece piece) {
     final chosen = _newDate(piece);
     for (final date in piece.dates) {
       if (date != chosen && _isOld(piece, date)) return date.due;
@@ -306,129 +355,44 @@ class ClauseReader {
     return null;
   }
 
-  /// "Quiz illa": "illa" right after a kind word. Elsewhere it only means "no".
-  bool _illaAfterKind(String text) {
-    for (final (:kind, :end) in _kindWords(text)) {
-      final rest = text.substring(end).trimLeft();
-      if (kind != null && _illa.matchAsPrefix(rest) != null) return true;
-    }
-    return false;
+  /// "Quiz illa", "assignment 2 illa", "quiz Friday illa": "illa" closing a
+  /// statement about a task. Elsewhere it only means "no".
+  bool _illaCancels(Piece piece) {
+    final text = piece.normalised.replaceFirst(_trailingMarks, '');
+    final illa = _illaEnd.firstMatch(text);
+    if (illa == null) return false;
+    final before = text.substring(0, illa.start).trimRight();
+    final kinds = _topics.kindWords(before).toList();
+    final numbered = _aNumber.allMatches(before).toList();
+    if (kinds.isEmpty && numbered.isEmpty) return false;
+    final last = _word.allMatches(before).lastOrNull;
+    if (last == null) return false;
+    return kinds.any((k) => k.end == before.length) ||
+        numbered.any((n) => n.end == before.length) ||
+        piece.dates.any((d) => d.end >= before.length) ||
+        _kindNumber.hasMatch(' ${last[0]}') && kinds.isNotEmpty;
   }
 
-  /// "DBMS - Friday": a topic, a dash and nothing but a date.
-  bool _isTopicDashDate(_Piece piece) => piece.dates.any((date) {
+  /// "No quiz tomorrow".
+  bool _noKind(String text) => _topics.kindWords(text).any((word) {
+    final upTo = text.substring(0, word.end);
+    return _word
+        .allMatches(upTo)
+        .toList()
+        .reversed
+        .take(2)
+        .any(
+          (start) =>
+              _lexicon.kindOf(upTo.substring(start.start)) != null &&
+              _noBefore.hasMatch(upTo.substring(0, start.start)),
+        );
+  });
+
+  /// "DBMS - Friday": a topic, a dash or colon and nothing but a date.
+  bool _isTopicDashDate(Piece piece, Topic topic) => piece.dates.any((date) {
     final before = piece.normalised.substring(0, date.start);
     return _dashBefore.hasMatch(before) &&
         !_anyLetter.hasMatch(piece.normalised.substring(date.end)) &&
-        !_isEmpty(_topic(piece));
+        !isEmptyTopic(topic);
   });
-
-  /// Every word or pair of words that names a kind of work, and where it ends.
-  Iterable<({TaskKind? kind, int end})> _kindWords(String text) sync* {
-    final words = _word.allMatches(text).toList();
-    for (var i = 0; i < words.length; i++) {
-      if (i + 1 < words.length) {
-        final pair = _lexicon.kindOf('${words[i][0]} ${words[i + 1][0]}');
-        if (pair != null) {
-          yield (kind: pair, end: words[++i].end);
-          continue;
-        }
-      }
-      final kind = _lexicon.kindOf(words[i][0]!);
-      if (kind != null) yield (kind: kind, end: words[i].end);
-    }
-  }
-
-  Topic _topic(_Piece piece) {
-    final text = piece.normalised;
-    final kinds = _kindWords(text).toList();
-    var kind = kinds.isEmpty ? null : kinds.first.kind;
-
-    int? number;
-    for (final word in kinds) {
-      final match = _kindNumber.firstMatch(text.substring(word.end));
-      if (match == null) continue;
-      final end = word.end + match.end;
-      number = _numberAt(piece, match[1]!, end - match[1]!.length, end);
-      if (number != null) break;
-    }
-    // "A2" is assignment 2, unless it is a paper size or a batch.
-    for (final match in _aNumber.allMatches(text)) {
-      final before = text.substring(0, match.start);
-      final after = text.substring(match.end);
-      if (_paperAfter.hasMatch(after) ||
-          _groupBefore.hasMatch(before) ||
-          _groupAfter.hasMatch(after)) {
-        continue;
-      }
-      final found = _numberAt(piece, match[1]!, match.start, match.end);
-      if (found == null) continue;
-      kind ??= TaskKind.assignment;
-      number ??= found;
-    }
-
-    final subject = _subject(piece.text);
-    return Topic(
-      subject: subject,
-      kind: kind,
-      number: number,
-      unknownSubject: subject == null ? _unknownSubject(piece.text) : null,
-    );
-  }
-
-  /// The number written at [start] to [end], unless it belongs to a date, a
-  /// time or a count.
-  int? _numberAt(_Piece piece, String written, int start, int end) {
-    final inDate = piece.dates.any((d) => start < d.end && end > d.start);
-    if (inDate || _notNumber.hasMatch(piece.normalised.substring(end))) {
-      return null;
-    }
-    return switch (written) {
-      'ii' => 2,
-      'iii' => 3,
-      _ => int.parse(written),
-    };
-  }
-
-  /// The known subject named first; of two at one place, the longer.
-  String? _subject(String text) {
-    Match? best;
-    String? name;
-    for (final (pattern, subject) in _subjects) {
-      final match = pattern.firstMatch(text);
-      if (match == null) continue;
-      if (best == null ||
-          match.start < best.start ||
-          (match.start == best.start && match.end > best.end)) {
-        best = match;
-        name = subject;
-      }
-    }
-    return name;
-  }
-
-  /// A word in capitals directly before a kind of work or a change word.
-  String? _unknownSubject(String text) {
-    for (final match in _capitals.allMatches(text)) {
-      final word = match[0]!;
-      if (_lexicon.knows(word)) continue;
-      final after = _lexicon
-          .normalise(text.substring(match.end))
-          .replaceAll(_spaces, ' ')
-          .replaceFirst(_leadingMarks, '');
-      if (_startsWithKindOrChange(after)) return word;
-    }
-    return null;
-  }
-
-  bool _startsWithKindOrChange(String text) {
-    final words = _word.allMatches(text).take(2).map((m) => m[0]!).toList();
-    if (words.isEmpty) return false;
-    if (_lexicon.kindOf(words.first) != null ||
-        _lexicon.kindOf(words.join(' ')) != null ||
-        _aNumber.matchAsPrefix(words.first) != null) {
-      return true;
-    }
-    return _changeStart.hasMatch(text);
-  }
 }

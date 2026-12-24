@@ -185,9 +185,18 @@ void main() {
       'submit record by Friday, no further extensions',
       'no extensions, record Friday',
     ]) {
-      final c = one(text);
-      expect(c.type, MessageClass.confirmation, reason: text);
-      expect(c.extendByDays, isNull, reason: text);
+      final clauses = read(text);
+      expect(
+        clauses.map((c) => c.type),
+        contains(MessageClass.confirmation),
+        reason: text,
+      );
+      expect(
+        clauses.map((c) => c.type),
+        isNot(contains(MessageClass.change)),
+        reason: text,
+      );
+      expect(clauses.map((c) => c.extendByDays).nonNulls, isEmpty);
     }
   });
 
@@ -210,10 +219,12 @@ void main() {
       }
     });
 
-    test('hearsay covers every part of its sentence', () {
+    test('each part is checked for hearsay on its own', () {
       expect(types('I think DBMS A2 friday, OS record thursday'), [
         MessageClass.hearsay,
+        MessageClass.newDeadline,
       ]);
+      expect(types('I think, quiz moved to friday'), [MessageClass.hearsay]);
     });
   });
 
@@ -276,8 +287,9 @@ void main() {
       }
     });
 
-    test('not when a part has no date of its own', () {
-      expect(one('DBMS and OS assignment friday').date!.due, jan(8));
+    test('not when what follows cannot stand alone', () {
+      expect(one('record submit by Friday, 5 pm').date!.due.day.day, 8);
+      expect(one('submit the record and get it signed Friday'), isNotNull);
     });
 
     test('not after "no." before a number', () {
@@ -403,6 +415,149 @@ void main() {
         expect(c.topic.unknownSubject, isNull, reason: word);
       }
     });
+  });
+
+  /// Each clause as one line: class, subject, kind, number, date, old date.
+  List<String> brief(String text) => [
+    for (final c in read(text))
+      [
+        c.type.name,
+        c.topic.subject ?? c.topic.unknownSubject ?? '-',
+        c.topic.kind?.name ?? '-',
+        c.topic.number ?? '-',
+        c.date?.due.day.day ?? '-',
+        c.oldDate?.day.day ?? '-',
+      ].join(' '),
+  ];
+
+  void table(String name, Map<String, List<String>> rows) {
+    group(name, () {
+      for (final MapEntry(key: text, value: expected) in rows.entries) {
+        test(text.replaceAll('\n', ' / '), () {
+          expect(brief(text), expected);
+        });
+      }
+    });
+  }
+
+  table('parts of one sentence', {
+    'quiz cancelled, assignment due friday': [
+      'cancellation - quiz - - -',
+      'newDeadline - assignment - 8 -',
+    ],
+    'DBMS and OS assignment friday': [
+      'newDeadline DBMS assignment - 8 -',
+      'newDeadline OS assignment - 8 -',
+    ],
+    'Submit DBMS assignment 2 and record 3 by friday': [
+      'newDeadline DBMS assignment 2 8 -',
+      'newDeadline DBMS record 3 8 -',
+    ],
+    'DBMS A2 friday, OS record thursday, lab fee soon': [
+      'newDeadline DBMS assignment 2 8 -',
+      'newDeadline OS record - 7 -',
+    ],
+    'DBMS A2 friday, anyone done?': [
+      'newDeadline DBMS assignment 2 8 -',
+      'question DBMS assignment 2 - -',
+    ],
+    'DBMS assignment, submit by friday': ['newDeadline DBMS assignment - 8 -'],
+    'Is DBMS quiz on friday, or monday?': ['question DBMS quiz - 8 -'],
+    'quiz not cancelled, moved to Friday': [
+      'confirmation - quiz - - -',
+      'change - quiz - 8 -',
+    ],
+    'DBMS quiz friday; OS record thursday': [
+      'newDeadline DBMS quiz - 8 -',
+      'newDeadline OS record - 7 -',
+    ],
+    'quiz cancelled but record due friday': [
+      'cancellation - quiz - - -',
+      'newDeadline - record - 8 -',
+    ],
+    'assignment due friday, DBMS': ['newDeadline DBMS assignment - 8 -'],
+    'Friday, DBMS quiz': ['newDeadline DBMS quiz - 8 -'],
+    'DBMS, assignment due friday': ['newDeadline DBMS assignment - 8 -'],
+    // Sent on a Monday evening, so "monday" is read as that day.
+    'Not friday, quiz moved to monday': ['change - quiz - 4 -'],
+  });
+
+  table('classes are not tasks', {
+    'OS class moved to Friday': [],
+    'class cancelled tomorrow': [],
+    'DBMS lab postponed': [],
+    'OS lab record moved to Friday': ['change OS record - 8 -'],
+  });
+
+  table('refusals', {
+    'extension not possible': ['confirmation - - - - -'],
+    'no chance of extension': ['confirmation - - - - -'],
+    'extension kidaiyathu': ['confirmation - - - - -'],
+    'extension kedaiyathu': ['confirmation - - - - -'],
+    'postpone panna mudiyathu': ['confirmation - - - - -'],
+    'deadline is not going to be extended': ['confirmation - - - - -'],
+    'assignment no 2 moved to Friday': ['change - assignment 2 8 -'],
+  });
+
+  table('cancelling', {
+    'assignment 2 illa': ['cancellation - assignment 2 - -'],
+    'quiz friday illa': ['cancellation - quiz - - 8'],
+    'naan pannala illa': [],
+    'no quiz tomorrow': ['cancellation - quiz - - 5'],
+    'DBMS test postpone pannitanga': ['postponedNoDate DBMS quiz - - -'],
+    'quiz cancel pannitanga': ['cancellation - quiz - - -'],
+    'quiz cancel pannitaanga': ['cancellation - quiz - - -'],
+    'quiz cancel panniyachu': ['cancellation - quiz - - -'],
+    'quiz cancel aayiduchu': ['cancellation - quiz - - -'],
+    'quiz cancel aachu': ['cancellation - quiz - - -'],
+    'quiz shift aagiduchu friday ku': ['change - quiz - 8 -'],
+    'quiz cancel': ['cancellation - quiz - - -'],
+    'they may cancel the quiz': ['hearsay - quiz - - -'],
+  });
+
+  table('a date directly before the topic is the old one', {
+    'Friday quiz postponed': ['postponedNoDate - quiz - - 8'],
+    'Friday DSA quiz postponed': ['postponedNoDate DSA quiz - - 8'],
+    'DBMS assgn Friday ku maathitanga': ['change DBMS assignment - 8 -'],
+    'quiz moved to Friday': ['change - quiz - 8 -'],
+  });
+
+  table('subject lines', {
+    'DBMS - Friday': ['newDeadline DBMS - - 8 -'],
+    'DBMS: Friday': ['newDeadline DBMS - - 8 -'],
+    'DSA - Friday': ['newDeadline DSA - - 8 -'],
+    'HOD: Friday': [],
+    'DBMS:\nassignment friday': ['newDeadline DBMS assignment - 8 -'],
+    'DBMS:\nassignment friday\nrecord thursday': [
+      'newDeadline DBMS assignment - 8 -',
+      'newDeadline DBMS record - 7 -',
+    ],
+    'DSA:\nrecord friday': ['newDeadline DSA record - 8 -'],
+  });
+
+  table('carrying a topic', {
+    'DBMS quiz friday. See you Monday': ['newDeadline DBMS quiz - 8 -'],
+  });
+
+  table('a full stop with no space', {
+    'Quiz done.Record due friday': ['newDeadline - record - 8 -'],
+    'DBMS quiz friday.Submit record monday': [
+      'newDeadline DBMS quiz - 8 -',
+      'newDeadline - record - 4 -',
+    ],
+    'fill https://forms.gle/abc by friday, form closes': [
+      'newDeadline - form - 8 -',
+    ],
+    'submit record.pdf by friday': ['newDeadline - record - 8 -'],
+  });
+
+  table('unknown subjects', {
+    'DSA is moved to Friday': ['change DSA - - 8 -'],
+    'DSA has been postponed': ['postponedNoDate DSA - - - -'],
+    'DSA CANCELLED': ['cancellation DSA - - - -'],
+    'FINAL record due friday': ['newDeadline - record - 8 -'],
+    'MINI project due friday': ['newDeadline - project - 8 -'],
+    'URGENT assignment due friday': ['newDeadline - assignment - 8 -'],
   });
 
   group('deleted messages', () {
