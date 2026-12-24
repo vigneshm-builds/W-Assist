@@ -82,8 +82,8 @@
     "postponed": ["postponed", "thalli vechutanga"],
     "cancel": ["cancelled", "called off", "cancel aagiduchu"],
     "hearsay": ["i think", "maybe", "may be", "they may", "may postpone", "may get", "may move", "may change", "may extend", "might", "heard", "nenaikiren", "solranga"],
-    "question": ["irukka", "eppo", "when", "is it", "ah", "aa"],
-    "noExtension": ["no extension", "extension illa", "no change"],
+    "question": ["irukka", "eppo", "is it", "ah", "aa"],
+    "noExtension": ["no extension", "extension illa", "no change", "not cancelled", "cancelled illa", "not postponed", "not changed"],
     "weekdays": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"],
     "months": ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"],
     "next": ["next"],
@@ -114,6 +114,18 @@
     "evening": ["afternoon", "evening", "saayandhiram"],
     "night": ["night"],
     "extend": ["extended", "extend", "extension"],
-    "extendFiller": ["by", "of", "for", "another", "more", "date"]
+    "extendFiller": ["by", "of", "for", "another", "more", "date"],
+    "questionStart": ["when"],
+    "closingTag": ["ok", "okay", "ok va", "right"],
+    "illa": ["illa"],
+    "conjunction": ["and"],
+    "oldDateMarker": ["one"],
+    "isNow": ["is now"],
+    "numberWord": ["no", "number"],
+    "dayCount": ["day", "days"],
+    "paperWord": ["sheet", "sheets", "paper", "papers", "size"],
+    "noSplitAfter": ["no", "a.m", "p.m", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec"],
+    "capitalAlias": ["it", "is", "as", "or", "in", "on", "so", "us", "me", "we", "be", "do"],
+    "notSubject": ["pdf", "hod", "cr", "ok", "note", "imp", "fyi", "ppt", "all", "the", "new", "our", "your", "this", "lab", "guys", "dear", "pls", "plz"]
   }
 }

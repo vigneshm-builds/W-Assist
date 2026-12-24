@@ -136,6 +136,19 @@ class Lexicon {
 
   /// The kind of work a normalised word or phrase names, or null.
   TaskKind? kindOf(String word) => _kinds[word];
+
+  /// Whether the file uses [word] anywhere, alone or inside a phrase.
+  bool knows(String word) => _known.contains(word.toLowerCase());
+
+  late final Set<String> _known = {
+    for (final phrase in [
+      ..._variants.keys,
+      ..._variants.values,
+      ..._kinds.keys,
+      for (final list in _words.values) ...list,
+    ])
+      ...phrase.split(' '),
+  };
 }
 
 Map<String, T> _section<T>(
