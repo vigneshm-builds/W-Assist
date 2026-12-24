@@ -108,3 +108,233 @@ class Topic {
   @override
   String toString() => 'Topic($subject, $kind, $number, $unknownSubject)';
 }
+
+/// A subject the student takes, with the short names used in chat.
+class Subject {
+  final String name;
+  final List<String> aliases;
+
+  const Subject({required this.name, required this.aliases});
+
+  @override
+  bool operator ==(Object other) =>
+      other is Subject &&
+      other.name == name &&
+      _sameList(other.aliases, aliases);
+
+  @override
+  int get hashCode => Object.hash(name, Object.hashAll(aliases));
+
+  @override
+  String toString() => 'Subject($name, $aliases)';
+}
+
+enum DeadlineStatus { open, cancelled, dismissed }
+
+enum DeadlineFlag { checkDate, postponedNoDate, sourceDeleted }
+
+/// One thing a message did to a deadline.
+class HistoryEntry {
+  final String messageId;
+  final String sender;
+  final DateTime at;
+
+  /// The due date before and after. Both equal for a confirmation, [from] null
+  /// for the first announcement, [to] null for a cancellation.
+  final DueDate? from;
+  final DueDate? to;
+
+  /// Why the message was matched to this deadline, in plain words.
+  final List<String> reasons;
+
+  const HistoryEntry({
+    required this.messageId,
+    required this.sender,
+    required this.at,
+    required this.from,
+    required this.to,
+    required this.reasons,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      other is HistoryEntry &&
+      other.messageId == messageId &&
+      other.sender == sender &&
+      other.at == at &&
+      other.from == from &&
+      other.to == to &&
+      _sameList(other.reasons, reasons);
+
+  @override
+  int get hashCode =>
+      Object.hash(messageId, sender, at, from, to, Object.hashAll(reasons));
+
+  @override
+  String toString() => 'HistoryEntry($messageId, $sender, $from -> $to)';
+}
+
+/// A deadline as the messages so far describe it.
+class Deadline {
+  final String id;
+  final String groupId;
+  final Topic topic;
+  final String title;
+  final DueDate due;
+  final DeadlineStatus status;
+  final bool ticked;
+  final Set<DeadlineFlag> flags;
+
+  /// Every date to remind for: [due] plus any unanswered proposal, in order.
+  final List<DueDate> reminderDates;
+  final List<HistoryEntry> history;
+
+  /// Every message that announced, confirmed or changed this deadline.
+  final Set<String> messageIds;
+
+  /// Rises with every change message and student edit.
+  final int revision;
+
+  const Deadline({
+    required this.id,
+    required this.groupId,
+    required this.topic,
+    required this.title,
+    required this.due,
+    required this.status,
+    required this.ticked,
+    required this.flags,
+    required this.reminderDates,
+    required this.history,
+    required this.messageIds,
+    required this.revision,
+  });
+
+  Deadline copyWith({
+    Topic? topic,
+    String? title,
+    DueDate? due,
+    DeadlineStatus? status,
+    bool? ticked,
+    Set<DeadlineFlag>? flags,
+    List<DueDate>? reminderDates,
+    List<HistoryEntry>? history,
+    Set<String>? messageIds,
+    int? revision,
+  }) => Deadline(
+    id: id,
+    groupId: groupId,
+    topic: topic ?? this.topic,
+    title: title ?? this.title,
+    due: due ?? this.due,
+    status: status ?? this.status,
+    ticked: ticked ?? this.ticked,
+    flags: flags ?? this.flags,
+    reminderDates: reminderDates ?? this.reminderDates,
+    history: history ?? this.history,
+    messageIds: messageIds ?? this.messageIds,
+    revision: revision ?? this.revision,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is Deadline &&
+      other.id == id &&
+      other.groupId == groupId &&
+      other.topic == topic &&
+      other.title == title &&
+      other.due == due &&
+      other.status == status &&
+      other.ticked == ticked &&
+      _sameSet(other.flags, flags) &&
+      _sameList(other.reminderDates, reminderDates) &&
+      _sameList(other.history, history) &&
+      _sameSet(other.messageIds, messageIds) &&
+      other.revision == revision;
+
+  @override
+  int get hashCode => Object.hash(id, groupId, topic, due, status, revision);
+
+  @override
+  String toString() => 'Deadline($id, $title, $due, ${status.name})';
+}
+
+enum QuestionKind {
+  whichDeadline,
+  whichDate,
+  newOrChange,
+  conflict,
+  lateExtension,
+  unknownSubject,
+  ownDateChanged,
+}
+
+/// Something only the student can settle.
+class Question {
+  final String id;
+  final QuestionKind kind;
+  final String messageId;
+  final List<String> deadlineIds;
+  final DueDate? proposed;
+  final DueDate? alternative;
+  final String? subjectWord;
+
+  const Question({
+    required this.id,
+    required this.kind,
+    required this.messageId,
+    required this.deadlineIds,
+    required this.proposed,
+    required this.alternative,
+    required this.subjectWord,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      other is Question &&
+      other.id == id &&
+      other.kind == kind &&
+      other.messageId == messageId &&
+      _sameList(other.deadlineIds, deadlineIds) &&
+      other.proposed == proposed &&
+      other.alternative == alternative &&
+      other.subjectWord == subjectWord;
+
+  @override
+  int get hashCode => Object.hash(id, kind, messageId, proposed, alternative);
+
+  @override
+  String toString() => 'Question($id, ${kind.name}, $proposed)';
+}
+
+/// Everything the engine knows after reading the messages.
+class ReplayResult {
+  final List<Deadline> deadlines;
+  final List<Question> questions;
+
+  const ReplayResult({required this.deadlines, required this.questions});
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReplayResult &&
+      _sameList(other.deadlines, deadlines) &&
+      _sameList(other.questions, questions);
+
+  @override
+  int get hashCode =>
+      Object.hash(Object.hashAll(deadlines), Object.hashAll(questions));
+
+  @override
+  String toString() => 'ReplayResult($deadlines, $questions)';
+}
+
+bool _sameList<T>(List<T> a, List<T> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+bool _sameSet<T>(Set<T> a, Set<T> b) =>
+    a.length == b.length && a.containsAll(b);
