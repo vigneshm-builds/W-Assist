@@ -52,10 +52,44 @@ void main() {
       expect(result.questions, isEmpty);
     });
 
-    test('from the same sender applies', () {
-      final result = run([a2, first, extended(at(7, 9), 'Priya')]);
-      expect(result.deadlines.single.due, jan(10));
+    test('from the same sender within an hour is a repeat', () {
+      final result = run([a2, first, extended(at(5, 10), 'Priya')]);
+      final d = result.deadlines.single;
+      expect(d.due, jan(8));
+      expect(d.reminderDates, [jan(8)]);
+      expect(d.history, hasLength(3));
+      expect(d.history.last.from, jan(8));
+      expect(d.history.last.to, jan(8));
+      expect(d.revision, 2);
       expect(result.questions, isEmpty);
+    });
+
+    test('from the same sender three times, each within an hour', () {
+      final result = run([
+        a2,
+        first,
+        extended(at(5, 9, 50), 'Priya'),
+        extended(at(5, 10, 40), 'Priya'),
+      ]);
+      expect(result.deadlines.single.due, jan(8));
+      expect(result.questions, isEmpty);
+    });
+
+    test('from the same sender after an hour applies', () {
+      for (final when in [at(5, 10, 1), at(7, 9)]) {
+        final result = run([a2, first, extended(when, 'Priya')]);
+        expect(result.deadlines.single.due, jan(10));
+        expect(result.questions, isEmpty);
+      }
+    });
+
+    test('by other days within an hour applies', () {
+      final result = run([
+        a2,
+        first,
+        say('DBMS assignment 2 extended by 3 days', at(5, 9, 10), by: 'Priya'),
+      ]);
+      expect(result.deadlines.single.due, jan(11));
     });
   });
 

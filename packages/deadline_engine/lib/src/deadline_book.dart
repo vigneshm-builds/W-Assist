@@ -64,6 +64,7 @@ class DeadlineBook {
       position,
       datedBy: message.id,
     );
+    _settleDenials(clause.topic, reading.due);
     if (alternative == null) {
       questions.settleNew(clause.topic, reading.due);
     } else {
@@ -74,6 +75,20 @@ class DeadlineBook {
         proposed: reading.due,
         alternative: alternative,
       );
+    }
+  }
+
+  /// Cancelled work that is announced again is no longer in doubt. With another
+  /// date the number must be the same, or it can be other work.
+  void _settleDenials(Topic topic, DueDate date) {
+    for (final MapEntry(key: id, value: known) in tracked.entries) {
+      final deadline = known.deadline;
+      if (deadline.status == DeadlineStatus.cancelled &&
+          sameWork(topic, deadline.topic) &&
+          (topic.number == deadline.topic.number ||
+              questions.offers(id, date))) {
+        questions.settle(id, date);
+      }
     }
   }
 

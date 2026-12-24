@@ -244,6 +244,10 @@ class GroupReplay {
       known.countChange(said.message);
       _book.askAbout(said, QuestionKind.whichDate, [known], reading);
     } else if (days != null) {
+      if (known.absorbRepeat(said.message, days)) {
+        _book.mention(known, said, reasons);
+        return known.countChange(said.message);
+      }
       final extended = addDays(deadline.due, days);
       if (!known.isEcho(said.message, days)) {
         return _book.setDate(known, said, extended, reasons, counted: true);

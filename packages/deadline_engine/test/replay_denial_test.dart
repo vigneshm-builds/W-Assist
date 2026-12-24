@@ -49,6 +49,46 @@ void main() {
     expect(q.proposed, jan(7));
   });
 
+  group('cancelled work announced again answers the denial', () {
+    final denial = [
+      say('DBMS quiz on 7 Jan', at(4)),
+      say('DBMS quiz cancelled', at(5, 9)),
+      say('DBMS quiz is not cancelled, it is on 7 Jan', at(5, 10), by: 'Bala'),
+    ];
+
+    test('on the date of the denial', () {
+      final result = run([...denial, say('DBMS quiz on 7 Jan', at(5, 11))]);
+      expect(
+        listed(result),
+        unorderedEquals(['DBMS quiz: 7 cancelled', 'DBMS quiz: 7']),
+      );
+      expect(result.questions, isEmpty);
+    });
+
+    test('on another date', () {
+      final result = run([...denial, say('DBMS quiz on 12 Jan', at(5, 11))]);
+      expect(listed(result), ['DBMS quiz: 7 cancelled', 'DBMS quiz: 12']);
+      expect(result.questions, isEmpty);
+    });
+
+    test('but not other work, nor work that may be other', () {
+      for (final other in [
+        'OS assignment 2 due 12 Jan',
+        'DBMS assignment 3 due 12 Jan',
+        'DBMS assignment due 12 Jan',
+      ]) {
+        final result = run([
+          a2,
+          say('DBMS assignment 2 cancelled', at(5, 9)),
+          say('DBMS assignment 2 is not cancelled', at(5, 10), by: 'Bala'),
+          say(other, at(5, 11)),
+        ]);
+        expect(result.deadlines, hasLength(2), reason: other);
+        expect(kinds(result), [QuestionKind.conflict], reason: other);
+      }
+    });
+  });
+
   test('a denied cancellation with another date adds that date', () {
     final result = run([
       say('DBMS quiz on 8 Jan', at(4)),

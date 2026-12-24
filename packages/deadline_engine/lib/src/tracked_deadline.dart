@@ -6,6 +6,7 @@ import 'model.dart';
 
 const _conflictWindow = Duration(hours: 6);
 const _echoWindow = Duration(hours: 24);
+const _repeatWindow = Duration(hours: 1);
 
 /// A new date someone gave, and the deadline as it was before.
 typedef StatedDate = ({ChatMessage message, Deadline before, DueDate date});
@@ -85,8 +86,25 @@ class TrackedDeadline {
     return move != null &&
         _isSoonAfter(move, message) &&
         move.message.sender != message.sender &&
-        addDays(move.before.due, days).day == deadline.due.day;
+        _movedBy(move, days);
   }
+
+  /// Takes in [message] if it is the last move, an extension by [days], said
+  /// again by its sender within the hour. The hour then starts anew.
+  bool absorbRepeat(ChatMessage message, int days) {
+    final move = lastMove;
+    if (move == null ||
+        move.message.sender != message.sender ||
+        message.sentAt.difference(move.message.sentAt) > _repeatWindow ||
+        !_movedBy(move, days)) {
+      return false;
+    }
+    lastMove = (message: message, before: move.before, date: move.date);
+    return true;
+  }
+
+  bool _movedBy(StatedDate move, int days) =>
+      addDays(move.before.due, days).day == deadline.due.day;
 
   bool _isSoonAfter(StatedDate move, ChatMessage message) =>
       message.sentAt.difference(move.message.sentAt) <= _echoWindow;
