@@ -40,7 +40,7 @@ class ClauseReader {
   );
   late final _besideGuess = unicodeRegExp(
     '^(?:[^\\p{L}\\p{N}]|or$notBeforeWord|'
-    '${anyOf(wordsOf(_lexicon, ['dateLink', 'article', 'beforeDay', 'vocative']))}'
+    '${anyOf(wordsOf(_lexicon, ['dateLink', 'article', 'beforeDay', 'vocative', 'closingTag']))}'
     '$notBeforeWord)*\$',
   );
   late final _besideNewDay = unicodeRegExp(
@@ -291,6 +291,14 @@ class ClauseReader {
         );
         continue;
       }
+      // "DBMS quiz tomorrow 10 am, changed to 2 pm".
+      if (_movesTime(part, types[i])) {
+        final from = _dayBefore(parts, types, i);
+        if (from != null) {
+          emit(MessageClass.change, i, _chooser.withTimeOf(part, from));
+          continue;
+        }
+      }
       if (types[i] != MessageClass.unrelated) {
         emit(types[i], i, part);
         continue;
@@ -453,6 +461,15 @@ class ClauseReader {
             .kindWords(text)
             .any((k) => _described.hasMatch(text.substring(k.end)));
   }
+
+  /// Whether [part], read as [type], moves a task to another time and names
+  /// no day.
+  bool _movesTime(Piece part, MessageClass type) =>
+      _chooser.hasOnlyTime(part) &&
+      _doubts.read(part) == null &&
+      (type == MessageClass.change ||
+          _actions.read(part).moves &&
+              !_lexicon.has('classWord', part.normalised));
 
   /// The last deadline before part [i] that names a day.
   Piece? _dayBefore(List<Piece> parts, List<MessageClass> types, int i) {

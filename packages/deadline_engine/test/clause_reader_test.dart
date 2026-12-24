@@ -1218,6 +1218,29 @@ void main() {
   });
 
   group('a time without a day', () {
+    for (final (text, minute) in [
+      ('DBMS quiz tomorrow 10 am, changed to 2 pm', 14 * 60),
+      ('DBMS quiz tomorrow 10 am, changed from 10 am to 8 pm', 20 * 60),
+    ]) {
+      test(text, () {
+        final clauses = read(text);
+        expect(clauses.map((c) => c.type), [
+          MessageClass.newDeadline,
+          MessageClass.change,
+        ]);
+        expect(
+          clauses.last.date!.due,
+          DueDate(day: DateTime(2027, 1, 5), minuteOfDay: minute),
+        );
+      });
+    }
+
+    test('not when a class moves', () {
+      expect(read('DBMS quiz tomorrow 10 am, class moved to 8 pm'), [
+        isA<Clause>().having((c) => c.date!.due.day, 'day', jan(5).day),
+      ]);
+    });
+
     test('a time without a day belongs to the day before it', () {
       final clauses = read('DBMS quiz tomorrow 10 am, OS quiz 2 pm');
       expect(clauses.map((c) => c.topic.subject), ['DBMS', 'OS']);
@@ -1270,6 +1293,7 @@ void main() {
       'newDeadline DBMS quiz - 5 -',
     ],
     'When is DBMS quiz, friday or monday': ['question DBMS quiz - 8 -'],
+    'Is DBMS quiz confirmed, friday right': ['question DBMS quiz - 8 -'],
     'Not sure, DBMS quiz is tomorrow': ['hearsay DBMS quiz - 5 -'],
     'I think, DBMS quiz is tomorrow': ['hearsay DBMS quiz - 5 -'],
     'Is it true, DBMS quiz moved to friday': [
@@ -1361,6 +1385,10 @@ void main() {
       'newDeadline DBMS assignment - 7 -',
       'change DBMS assignment - 8 -',
     ],
+    'DBMS assignment due thursday, kandipa friday ku maathitanga': [
+      'newDeadline DBMS assignment - 7 -',
+      'change DBMS assignment - 8 -',
+    ],
     'DBMS assignment due thursday, deadline moved to friday': [
       'newDeadline DBMS assignment - 7 -',
       'change DBMS assignment - 8 -',
@@ -1404,6 +1432,9 @@ void main() {
     'Trying to postpone DBMS quiz to friday': ['hearsay DBMS quiz - 8 -'],
     'Sir is thinking of postponing DBMS quiz to friday': [
       'hearsay DBMS quiz - 8 -',
+    ],
+    'Sir is planning to postpone DBMS quiz to friday': [
+      'change DBMS quiz - 8 -',
     ],
     'Vote for postponing DBMS quiz to friday': ['hearsay DBMS quiz - 8 -'],
   });

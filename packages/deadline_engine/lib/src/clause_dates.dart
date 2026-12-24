@@ -155,12 +155,15 @@ class DateChooser {
   int? _newTime(Piece piece, int turn) {
     final text = piece.normalised;
     final times = _reader.clockTimes(text).where((t) => t.start >= turn);
-    return (times
-                .where((t) => _newCue.hasMatch(text.substring(0, t.start)))
-                .firstOrNull ??
-            times.lastOrNull)
-        ?.minute;
+    return (_cued(text, times) ?? times.lastOrNull)?.minute;
   }
+
+  ({int start, int end, int minute})? _cued(
+    String text,
+    Iterable<({int start, int end, int minute})> times,
+  ) => times
+      .where((t) => _newCue.hasMatch(text.substring(0, t.start)))
+      .firstOrNull;
 
   static DateReading _at(DateReading date, int minute) {
     DueDate at(DueDate due) => DueDate(day: due.day, minuteOfDay: minute);
@@ -187,10 +190,17 @@ class DateChooser {
   Piece withTimeOf(Piece part, Piece day) {
     final date = first(day);
     if (date == null || !hasOnlyTime(part)) return day;
+    // "Quiz 10 am to 11 am" starts at ten; "changed from 10 am to 2 pm" does
+    // not.
+    final times = _reader.clockTimes(part.normalised);
+    final from = _fromBefore.hasMatch(
+      part.normalised.substring(0, times.first.start),
+    );
+    final time = from ? _cued(part.normalised, times) : null;
     return (
       text: day.text,
       normalised: day.normalised,
-      dates: [_at(date, _reader.clockTimes(part.normalised).first.minute)],
+      dates: [_at(date, (time ?? times.first).minute)],
     );
   }
 
