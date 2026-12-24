@@ -88,6 +88,8 @@
     "dateLink": ["at", "by", "before", "on", "due", "till", "within", "ku", "kku", "kulla", "morning", "afternoon", "evening", "night"],
     "notDate": ["unit", "units", "chapter", "chapters", "page", "pages", "marks", "mark", "module", "modules", "score", "scores"],
     "notAfterOrdinal": ["of", "next", "hour", "period", "year", "sem", "semester", "floor", "block", "unit", "units", "module", "chapter", "page", "batch", "class", "standard", "internal", "internals", "review", "time"],
+    "countNoun": ["marks", "mark", "units", "unit", "questions", "question", "hours", "hour", "mins", "minutes", "pages", "chapters", "programs", "sums"],
+    "rangeWord": ["to"],
     "extend": ["extended", "extend", "extension"],
     "extendFiller": ["by", "of", "for", "another", "more", "date"]
   }

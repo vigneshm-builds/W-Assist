@@ -277,6 +277,13 @@ void main() {
       expectDate('assignment 2 jan 9', jan(9));
     });
 
+    test('a count or range after a month is not the day', () {
+      expectDate('exam 9 jan 10 marks', jan(9));
+      expectDate('exam 9 jan 10-12', jan(9));
+      expectDate('exam 9 jan 10 to 12', jan(9));
+      expectDate('quiz 9 jan 2 units', jan(9));
+    });
+
     test('a number after a month that is a time is not the day', () {
       expectNothing('jan 9 manikku');
       expectDate('9 jan 5 pm', jan(9, 1020));

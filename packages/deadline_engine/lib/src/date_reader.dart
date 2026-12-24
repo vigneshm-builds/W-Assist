@@ -79,7 +79,7 @@ class DateReader {
   final RegExp _numeric, _dayMonth, _monthDay, _ordinal;
   final RegExp _cueBefore, _cueAfter, _notAfterOrdinal, _weekday;
   final RegExp _time, _endOfDay, _link, _punctuation, _notDateBefore;
-  final RegExp _extension;
+  final RegExp _extension, _countAfter;
 
   DateReader._(this._lexicon, {required String month, required String suffix})
     : _weekdays = _lexicon.words('weekdays'),
@@ -135,6 +135,10 @@ class DateReader {
       _notDateBefore = _regExp(
         '(?<![\\p{L}\\p{N}])${_any(_lexicon, 'notDate')}'
         r'[ \t.:#\-]*$',
+      ),
+      _countAfter = _regExp(
+        '^[ \\t]*(?:(?:[\\-–/]|${_any(_lexicon, 'rangeWord')}(?!\\p{L}))[ \\t]*\\p{N}'
+        '|${_any(_lexicon, 'countNoun')}(?![\\p{L}\\p{N}]))',
       ),
       _extension = _regExp(
         '(?<![\\p{L}\\p{N}])${_any(_lexicon, 'extend')}'
@@ -213,7 +217,12 @@ class DateReader {
       final month = _months.indexOf(m[2]!) + 1;
       final monthStart = text.indexOf(m[2]!, m.start);
       // In "assignment 2 january 9" the 2 numbers the assignment.
-      if (monthDays.any((other) => other.start == monthStart) &&
+      // Unless what follows shows the later number counts something else.
+      if (monthDays.any(
+            (other) =>
+                other.start == monthStart &&
+                !_countAfter.hasMatch(text.substring(other.end)),
+          ) &&
           _followsTaskWord(text, m.start)) {
         continue;
       }
