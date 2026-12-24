@@ -213,12 +213,50 @@ void main() {
     expect(merged.first.id, 'kept');
   });
 
+  for (final (name, stored) in [
+    ('edited', msg('Quiz Tuesday', at(18, 42), edited: true)),
+    ('deleted', msg('Quiz Monday', at(18, 42), deleted: true)),
+  ]) {
+    test('a live message after their $name one is added', () {
+      final live = msg(
+        'Bring the record',
+        at(18, 43, 10),
+        source: MessageSource.notification,
+      );
+      expect(mergeMessages([stored], [live]), [stored, live]);
+    });
+
+    test('an export copy after their $name one is dropped', () {
+      final copy = msg('Bring the record', at(18, 43));
+      expect(mergeMessages([stored], [copy]), [stored]);
+    });
+  }
+
+  test('a live message does not fill a deletion placeholder', () {
+    final stored = msg(placeholder, at(18, 42), deleted: true);
+    final live = msg(
+      'Bring the record',
+      at(18, 43, 10),
+      source: MessageSource.notification,
+    );
+    expect(mergeMessages([stored], [live]), [stored, live]);
+  });
+
+  test('placeholders from two senders stay two', () {
+    final priya = msg(placeholder, at(18, 42), deleted: true);
+    final arun = msg(placeholder, at(18, 42), sender: 'Arun', deleted: true);
+    final merged = mergeMessages(mergeMessages([], [priya]), [arun]);
+    expect([for (final m in merged) m.sender], ['Priya', 'Arun']);
+  });
+
   group('arrival order does not matter', () {
     final original = msg(
       'Quiz Monday',
       at(18, 42, 30),
       source: MessageSource.notification,
     );
+    // A late original counts as the older copy only when it is from an export.
+    final exported = msg('Quiz Monday', at(18, 42));
     ({String text, DateTime sentAt, bool edited, bool deleted}) state(
       ChatMessage m,
     ) => (text: m.text, sentAt: m.sentAt, edited: m.edited, deleted: m.deleted);
@@ -232,9 +270,14 @@ void main() {
         deleted: false,
       );
       final forward = mergeMessages([original], [edit]);
-      final backward = mergeMessages([edit], [original]);
+      final backward = mergeMessages([edit], [exported]);
       expect(state(forward.single), expected);
-      expect(state(backward.single), expected);
+      expect(state(backward.single), (
+        text: 'Quiz Tuesday',
+        sentAt: at(18, 42),
+        edited: true,
+        deleted: false,
+      ));
       expect(backward.single.id, edit.id);
     });
 
@@ -247,15 +290,20 @@ void main() {
         deleted: true,
       );
       final forward = mergeMessages([original], [deletion]);
-      final backward = mergeMessages([deletion], [original]);
+      final backward = mergeMessages([deletion], [exported]);
       expect(state(forward.single), expected);
-      expect(state(backward.single), expected);
+      expect(state(backward.single), (
+        text: 'Quiz Monday',
+        sentAt: at(18, 42),
+        edited: false,
+        deleted: true,
+      ));
       expect(backward.single.id, deletion.id);
     });
 
     test('for a deletion with a direction mark', () {
       final deletion = msg('\u200e$placeholder', at(18, 42), deleted: true);
-      final backward = mergeMessages([deletion], [original]);
+      final backward = mergeMessages([deletion], [exported]);
       expect(backward.single.text, 'Quiz Monday');
     });
   });

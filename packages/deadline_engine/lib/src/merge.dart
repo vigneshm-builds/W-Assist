@@ -41,7 +41,10 @@ void _pairByText(
   final index = _TimeIndex(stored, (m) => (m.groupId, _normalise(m.text)));
   final pairs = <({int other, Duration gap, int s, int i})>[];
   for (var i = 0; i < incoming.length; i++) {
+    final placeholder = isDeletedPlaceholder(incoming[i].text);
     for (final s in index.near(incoming[i])) {
+      // Every placeholder reads the same, so only the sender tells them apart.
+      if (placeholder && stored[s].sender != incoming[i].sender) continue;
       pairs.add((
         other: stored[s].sender == incoming[i].sender ? 0 : 1,
         gap: _rankGap(stored[s], incoming[i]),
@@ -67,6 +70,9 @@ void _pairByText(
 /// Matches what has no equal text: an edit or deletion to its original, and an
 /// original to the stored message that was already edited or deleted. Acts only
 /// when the sender has exactly one such message nearby.
+///
+/// Only export copies are matched here. A notification may well be a new
+/// message, and a live message must never be lost.
 void _matchChanges(
   List<ChatMessage> stored,
   List<ChatMessage> incoming,
@@ -85,7 +91,9 @@ void _matchChanges(
   // original when the sender wrote several messages.
   final order = <({int plain, Duration gap, int i})>[];
   for (var i = 0; i < incoming.length; i++) {
-    if (matched.contains(i)) continue;
+    if (matched.contains(i) || incoming[i].source != MessageSource.export) {
+      continue;
+    }
     final gaps = [
       for (final s in candidates(incoming[i])) _rankGap(stored[s], incoming[i]),
     ]..sort();
