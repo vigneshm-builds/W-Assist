@@ -1543,6 +1543,8 @@ void main() {
     'Is there DBMS quiz tomorrow and OS record submission',
     'Do we have DBMS quiz, OS quiz on friday',
     'What about OS record, tomorrow is last date',
+    'Can we submit DBMS assignment, OS record by friday',
+    'Do we have to submit DBMS assignment, OS record tomorrow',
     'Any news, DBMS quiz tomorrow',
     'Is monday ok, DBMS quiz on monday',
     'Is it confirmed & DBMS quiz is tomorrow',

@@ -38,8 +38,9 @@ class DoubtReader {
       _attempt,
       _truth,
       _fakeNews,
-      _wrong;
-  final Set<String> _hedgeWords, _asking;
+      _wrong,
+      _mayWe;
+  final Set<String> _hedgeWords, _asking, _submitWords;
 
   DoubtReader(Lexicon lexicon, this._topics, this._actions)
     : _lexicon = lexicon,
@@ -119,6 +120,8 @@ class DoubtReader {
         '${anyOf(lexicon.words('vocative'))}$notBeforeWord)*\$)',
       ),
       _truth = wholeWord(lexicon.words('truthWord')),
+      _submitWords = singleWords(lexicon, const ['submit', 'bringWord']),
+      _mayWe = _start(wordsOf(lexicon, ['askModal', 'mayWe'])),
       _asking = singleWords(lexicon, const [
         'questionStart',
         'askVerb',
@@ -162,6 +165,8 @@ class DoubtReader {
         '${anyOf(lexicon.words('askEnding'))}$notBeforeWord',
       ),
       _hedgeWords = lexicon.words('hedgeWord').toSet();
+
+  late final _askingToSubmit = {..._asking, ..._submitWords, 'to'};
 
   static RegExp _start(Iterable<String> words) =>
       unicodeRegExp('^${anyOf(words)}$notBeforeWord');
@@ -310,7 +315,11 @@ class DoubtReader {
   bool isAside(Piece piece) =>
       !_actions.mentionsChange(piece.normalised) &&
       !_truth.hasMatch(piece.normalised) &&
-      !_topics.namesOnly(piece, _asking);
+      !_topics.namesOnly(
+        piece,
+        // "Can we submit the assignment, the record by friday" is one list.
+        _mayWe.hasMatch(_opened(piece.normalised)) ? _askingToSubmit : _asking,
+      );
 
   bool _isHedge(String text) =>
       _hedge.hasMatch(text) &&
