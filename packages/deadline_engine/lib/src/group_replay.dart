@@ -92,8 +92,10 @@ class GroupReplay {
     final deadline = tracked.deadline;
     final maybeAnother =
         topic.number == null &&
-        reading.due.compareTo(deadline.due) > 0 &&
-        !deadline.flags.contains(DeadlineFlag.postponedNoDate);
+        // Two lines of one list, or a later date.
+        (deadline.history.first.messageId == said.message.id ||
+            reading.due.compareTo(deadline.due) > 0 &&
+                !deadline.flags.contains(DeadlineFlag.postponedNoDate));
     // With no subject the work may be another subject's.
     if (maybeAnother || !namesSubject(topic)) {
       _askAbout(said, QuestionKind.newOrChange, fits, reading);

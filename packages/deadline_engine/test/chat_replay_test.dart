@@ -125,6 +125,13 @@ void main() {
     expect([for (final d in result.deadlines) d.id], ['list#1', 'list#0']);
   });
 
+  test('two dates for the same work in one message are both kept', () {
+    final result = run([say('OS record - 14 Jan\nOS record - 12 Jan', at(4))]);
+    expect(listed(result), ['OS record: 14']);
+    expect(result.deadlines.single.reminderDates, [jan(12), jan(14)]);
+    expect(kinds(result), [QuestionKind.newOrChange]);
+  });
+
   test('twenty groups with the same chat each get the same list', () {
     final result = run([
       for (var group = 0; group < 20; group++)
