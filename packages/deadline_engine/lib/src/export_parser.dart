@@ -56,12 +56,14 @@ const _time = r'(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*([ap])\.?m\.?)?';
 final _androidHeader = RegExp(
   '^$_date,\\s+$_time\\s+-\\s(.*)\$',
   caseSensitive: false,
+  dotAll: true,
 );
 
 /// `[04/01/27, 6:42:05 PM] rest`
 final _iosHeader = RegExp(
   '^\\[$_date,\\s+$_time\\]\\s?(.*)\$',
   caseSensitive: false,
+  dotAll: true,
 );
 
 /// Byte order mark and direction marks that WhatsApp adds.
@@ -174,7 +176,10 @@ DateTime _sentAt(_Entry entry, bool dayFirst) {
   final validDate = date.month == month && date.day == day;
   final validHour = half == null ? hour <= 23 : hour >= 1 && hour <= 12;
   if (!validDate || !validHour || minute > 59 || second > 59) {
-    throw ExportFormatException('Impossible date or time: ${header[0]}');
+    // No chat text here: the message may end up on screen or in logs.
+    throw const ExportFormatException(
+      'The export holds an impossible date or time.',
+    );
   }
   if (half != null) hour = hour % 12 + (half == 'p' ? 12 : 0);
   return DateTime(year, month, day, hour, minute, second);

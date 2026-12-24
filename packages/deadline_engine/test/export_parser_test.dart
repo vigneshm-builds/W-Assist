@@ -71,6 +71,14 @@ void main() {
   });
 
   group('message body', () {
+    test('unicode line separators stay inside their message', () {
+      final result = parse('${header}one\n${header}two\u2028three\u2029four');
+      expect(result.messages.map((m) => m.text), [
+        'one',
+        'two\u2028three\u2029four',
+      ]);
+    });
+
     test('multi-line', () {
       expect(only('${header}Hi\nline two').text, 'Hi\nline two');
     });
@@ -204,6 +212,19 @@ void main() {
         throwsA(isA<ExportFormatException>()),
       );
     });
+  });
+
+  test('the error for a bad date holds no chat text', () {
+    expect(
+      () => parse('31/02/2027, 18:00 - Priya: secret'),
+      throwsA(
+        isA<ExportFormatException>().having(
+          (e) => e.message,
+          'message',
+          allOf(isNot(contains('Priya')), isNot(contains('secret'))),
+        ),
+      ),
+    );
   });
 
   test('not an export', () {
