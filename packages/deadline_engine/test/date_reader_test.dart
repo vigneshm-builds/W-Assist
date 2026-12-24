@@ -530,11 +530,30 @@ void main() {
       'persons',
       'pages',
       'questions',
-      'batch',
     ]) {
       reads('1/2 $word', []);
     }
     reads('submit 9/1', [jan(9)]);
+
+    // A cue, or an ordinary next word, makes "may" the month.
+    reads('exam 9 may', [day(5, 9)]);
+    reads('assignment 9 may', [day(5, 9)]);
+    reads('by 2 may submit the record', [day(5, 2)]);
+    for (final cue in ['on', 'before', 'till', 'due']) {
+      reads('$cue 2 may submit', [day(5, 2)]);
+    }
+    reads('2 may submit later', []);
+    reads('2 may not come', []);
+
+    // A kind of work after an ordinal blocks it only after "on".
+    reads('by 9th record submission', [jan(9)]);
+    reads('before 9th assignment submit pannunga', [jan(9)]);
+    reads('till 9th assignment', [jan(9)]);
+    reads('due 9th assignment', [jan(9)]);
+
+    // "Batch" after a date is not a count of it.
+    reads('submit before 9/1 batch 2', [jan(9)]);
+    reads('batch 1/2 lab friday', [jan(8)]);
     reads('9/1 submit', [jan(9)]);
   });
 

@@ -139,7 +139,7 @@ class DateReader {
   final RegExp _cueBefore, _cueAfter, _notAfterOrdinal, _verbAfterMay;
   final RegExp _weekday, _time, _endOfDay, _notDateBefore, _scoreAfter;
   final RegExp _link, _sameDateLink, _punctuation, _partBefore, _partAfter;
-  final RegExp _extension, _countAfter, _rangeAfter, _rangeEnd;
+  final RegExp _extension, _countAfter, _rangeAfter, _rangeEnd, _dateCueBefore;
 
   DateReader._(this._lexicon, {required String month, required String suffix})
     : _weekdays = _lexicon.words('weekdays'),
@@ -169,6 +169,7 @@ class DateReader {
         '(?<![\\p{L}\\p{N}])(${_any(_lexicon, ['ordinalCue'])})[ \\t]+'
         '(?:${_any(_lexicon, ['article'])}[ \\t]+)?\$',
       ),
+      _dateCueBefore = _regExp('${_word(_lexicon, ['dateCue'])}[ \\t]+\$'),
       _rangeAfter = _regExp(_word(_lexicon, ['rangeWord'])),
       _rangeEnd = _regExp(
         '${_word(_lexicon, ['rangeStart'])}[ \\t]+'
@@ -319,12 +320,10 @@ class DateReader {
           _followsTaskWord(text, m.start)) {
         continue;
       }
-      // "Assignment 2 may" and "2 may not" are the verb.
+      // "2 may not" is the verb, but "by 2 may submit" is the month.
       if (m[2] == 'may' &&
-          (_followsKind(text, m.start) ||
-              _verbAfterMay.hasMatch(
-                text.substring(monthStart + 'may'.length),
-              ))) {
+          _verbAfterMay.hasMatch(text.substring(monthStart + 'may'.length)) &&
+          !_dateCueBefore.hasMatch(text.substring(0, m.start))) {
         continue;
       }
       add(m.start, m.end, _calendarDay(int.parse(m[1]!), month, m[3], sentAt));
@@ -347,13 +346,16 @@ class DateReader {
   /// or "ku", or written beside a weekday. "By 1st hour" numbers the hour.
   bool _isDayOfMonth(String text, Match ordinal, List<_Date> weekdays) {
     final after = text.substring(ordinal.end);
-    if (_notAfterOrdinal.hasMatch(after) || _isKindNext(after)) return false;
-    if (_cueAfter.hasMatch(after)) return true;
-
+    if (_notAfterOrdinal.hasMatch(after)) return false;
     final before = text.substring(0, ordinal.start);
+    final cue = _cueBefore.firstMatch(before)?[1];
+    // "On 2nd assignment" numbers the assignment; "by 9th record" does not.
+    if (_isKindNext(after) && !_lexicon.words('kindCue').contains(cue)) {
+      return false;
+    }
+    if (_cueAfter.hasMatch(after)) return true;
     // The second day of "from 9th to 12th".
     if (_rangeEnd.hasMatch(before)) return true;
-    final cue = _cueBefore.firstMatch(before)?[1];
     // "From 3rd" is a date only as the start of a range.
     if (cue != null &&
         (!_lexicon.words('rangeStart').contains(cue) ||
@@ -379,13 +381,6 @@ class DateReader {
 
   String? _wordAfter(String text) =>
       _regExp(r'^[ \t]*(\p{L}+)').firstMatch(text)?[1];
-
-  /// Whether a kind of work is named directly before the number at [start].
-  bool _followsKind(String text, int start) {
-    final word = _regExp(r'(\p{L}+)[ \t]*#?[ \t]*$')
-        .firstMatch(text.substring(0, start))?[1];
-    return word != null && _lexicon.kindOf(word) != null;
-  }
 
   /// Whether the number at [start] belongs to the word before it, as in
   /// "unit 3" or "assignment 2".
