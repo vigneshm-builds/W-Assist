@@ -107,6 +107,9 @@ const _freshStart = r'(?<![\p{L}\p{N}]|\p{N}[/.:\-])';
 /// No letter follows, other than a joined "ku" or "kulla".
 const _noLetter = r'(?!(?!(?:k?ku|kulla)(?!\p{L}))\p{L})';
 
+/// Text within one sentence. The point in "2.1" or "rs.500" does not end it.
+const _sameSentence = r'(?:[^.!?\n]|\.(?=\p{N}))*';
+
 /// The number does not carry on.
 const _freshEnd = '(?!\\p{N}|[/.:\\-]\\p{N})$_noLetter';
 
@@ -138,6 +141,24 @@ RegExp _leading(
 String _weekdayAside(Lexicon lexicon) =>
     '(?:\\(?${_any(lexicon, ['weekdays'])}\\)?[ \\t,.]*)?';
 
+/// A clock time or "end of day".
+String _plainTime(Lexicon lexicon, String suffix) =>
+    '(?<![\\p{L}\\p{N}])(?:\\d{1,2}(?:[:.]\\d{2}[ \\t]*(?:$suffix)?'
+    '|[ \\t]*(?:$suffix))|${_any(lexicon, ['endOfDay'])})'
+    '(?![\\p{L}\\p{N}])';
+
+/// All that may stand between the first date of a range and "to": times, parts
+/// of day, the words that link them, and punctuation.
+String _rangeAside(Lexicon lexicon, String suffix) {
+  final part = _any(lexicon, _partsOfDay);
+  final number = '\\d{1,2}(?:[:.]\\d{2})?(?:[ \\t]*(?:$suffix))?';
+  return '${_plainTime(lexicon, suffix)}'
+      '|(?<![\\p{L}\\p{N}])(?:$part(?:[ \\t]*$number)?|$number[ \\t]*$part)'
+      '(?![\\p{L}\\p{N}])'
+      '|${_word(lexicon, ['timeLink'])}'
+      r'|[\-–—;:=>→()@]';
+}
+
 /// Reads English and Tanglish dates and times.
 class DateReader {
   final Lexicon _lexicon;
@@ -148,7 +169,7 @@ class DateReader {
   final RegExp _link, _sameDateLink, _punctuation, _partBefore, _partAfter;
   final RegExp _extension, _countAfter, _dateCueBefore;
   final RegExp _rangeAfter, _rangeGap, _fromBefore;
-  final RegExp _timeAside, _deadlineBefore;
+  final RegExp _timeAside, _rangeAsides, _moveBefore, _deadlineBefore;
 
   DateReader._(this._lexicon, {required String month, required String suffix})
     : _weekdays = _lexicon.words('weekdays'),
@@ -179,14 +200,16 @@ class DateReader {
         '(?:${_any(_lexicon, ['article'])}[ \\t]+)?\$',
       ),
       _dateCueBefore = _regExp('${_word(_lexicon, ['dateCue'])}[ \\t]+\$'),
-      _timeAside = _regExp(
-        '(?<![\\p{L}\\p{N}])(?:\\d{1,2}(?:[:.]\\d{2}[ \\t]*(?:$suffix)?'
-        '|[ \\t]*(?:$suffix))|${_any(_lexicon, ['endOfDay'])})'
-        '(?![\\p{L}\\p{N}])',
+      _timeAside = _regExp(_plainTime(_lexicon, suffix)),
+      _rangeAsides = _regExp(_rangeAside(_lexicon, suffix)),
+      _moveBefore = _regExp(
+        '${_word(_lexicon, ['rangeStart', 'change', 'postponed'])}'
+        '$_sameSentence\$',
       ),
       _deadlineBefore = _regExp(
         '${_word(_lexicon, ['deadlineCue'])}'
-        r'(?:[ \t]+\p{L}+){0,5}[ \t]*[:\-]?[ \t]*$',
+        '(?:$_sameSentence(?:${_word(_lexicon, ['deadlineLink'])}|[:,\\-–—]))?'
+        '[ \\t]*(?:${_any(_lexicon, ['article'])}[ \\t]+)?\$',
       ),
       _rangeAfter = _regExp(
         '^[ \\t,]*${_weekdayAside(_lexicon)}'
@@ -395,7 +418,7 @@ class DateReader {
     for (final date in dates) {
       if (date.isUnusable ||
           date.end > position ||
-          !_isRangeGap(text.substring(date.end, position))) {
+          !_isRangeGap(text, date.end, position)) {
         continue;
       }
       if (first == null || rank(date) > rank(first)) first = date;
@@ -406,13 +429,22 @@ class DateReader {
         _comingWeekday(first, null, sentAt).$1;
   }
 
-  /// Whether only "to" or "till" links the two sides of [gap], times apart.
-  bool _isRangeGap(String gap) =>
-      _rangeGap.hasMatch(gap.replaceAll(_timeAside, ''));
+  /// Whether only "to" or "till" lies between [start] and [end], times and
+  /// punctuation apart. Unless something is said to move, only a plain time may
+  /// intervene: "friday by 5 pm to 2nd group" names who gets the work.
+  bool _isRangeGap(String text, int start, int end) {
+    final gap = text.substring(start, end);
+    // Most dates of a long message are lines apart.
+    if (gap.contains('\n')) return false;
+    bool matches(RegExp asides) =>
+        _rangeGap.hasMatch(gap.replaceAll(asides, ' '));
+    return matches(_timeAside) ||
+        matches(_rangeAsides) && _moveBefore.hasMatch(text.substring(0, start));
+  }
 
-  /// Whether "to" or "till" comes next, perhaps after a time.
+  /// Whether "to" or "till" comes next after a day that follows "from".
   bool _toFollows(String after) =>
-      _rangeAfter.hasMatch(after.replaceAll(_timeAside, ''));
+      _rangeAfter.hasMatch(after.replaceAll(_rangeAsides, ' '));
 
   /// The first day of a range when it names no month: the month of the second
   /// if that names one. Otherwise the day nearest to sending, which may be up
@@ -428,7 +460,7 @@ class DateReader {
       final second = date.written;
       if (second != null &&
           date.start >= end &&
-          _isRangeGap(text.substring(end, date.start))) {
+          _isRangeGap(text, end, date.start)) {
         return _dayIn(second.year, second.month, day);
       }
     }
@@ -477,7 +509,8 @@ class DateReader {
       return false;
     }
     if (endsRange || _cueAfter.hasMatch(after)) return true;
-    // "Last date for fees is 10th".
+    // "Last date for 2nd sem fees is 10th": the 10th follows "is", but the 2nd
+    // follows "for" and so numbers what comes after it.
     if (_deadlineBefore.hasMatch(before)) return true;
     // "From 3rd" is a date only as the start of a range.
     if (cue != null &&

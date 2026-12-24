@@ -594,6 +594,25 @@ void main() {
     reads('from 9th jan 5 pm to 12th', [jan(9, 1020), jan(12)]);
     reads('from friday 5 pm to 12th 6 pm', [jan(8, 1020), jan(12, 1080)]);
     reads('from 9th 5 pm till 12th', [jan(9, 1020), jan(12)]);
+    reads('moved from 15th jan at 5pm to 12th', [jan(15, 1020), jan(12)]);
+    reads('from friday at 5 pm to 12th', [jan(8, 1020), jan(12)]);
+    reads('from 9th jan by 5 pm to 12th', [jan(9, 1020), jan(12)]);
+    reads('from 9th jan (5 pm) to 12th', [jan(9, 1020), jan(12)]);
+    reads('from 9th at 5 pm to 12th', [jan(9, 1020), jan(12)]);
+    reads('from 9th (5 pm) to 12th', [jan(9, 1020), jan(12)]);
+    reads('from 9th jan (by 5:30 pm) to 12th', [jan(9, 1050), jan(12)]);
+    reads('moved from friday evening to 12th', [jan(8), jan(12)]);
+    reads('from 9th jan morning 10 to 12th', [jan(9, 600), jan(12)]);
+
+    // Punctuation before "to".
+    for (final mark in ['-', '–', ';', ':', '->', '=>', '→']) {
+      reads('moved from 15/1 $mark to 12th', [jan(15), jan(12)]);
+      reads('moved from 15th $mark to 12th', [jan(15), jan(12)]);
+    }
+
+    // Without "from" or a word for a change, "to" may name who gets the work.
+    reads('submit friday by 5 pm to 2nd group leader', [jan(8, 1020)]);
+    reads('submit friday - to 2nd group leader', [jan(8)]);
 
     // An ordinal after "last date" and the like.
     reads('last date for fees is 10th', [jan(10)]);
@@ -604,6 +623,34 @@ void main() {
     reads('deadline for 2nd years is friday', [jan(8)]);
     reads('last date for 2nd assignment is friday', [jan(8)]);
     reads('last date over. 10th', []);
+    for (final text in [
+      'last date to submit the dbms lab record is 10th',
+      'last date to submit assignment 2 is 10th',
+      'deadline for assignment 1 is 10th',
+      'deadline for 3rd years is 10th',
+      'last date for 2nd sem fees is 10th',
+      'last date for fees, 10th',
+      'due date for 1st installment is 10th',
+      'deadline for the 2nd phase was the 10th',
+      'deadline :- 10th',
+      'last date for fees of rs.500 is 10th',
+      'last date for the unit 2.1 record is 10th',
+    ]) {
+      reads(text, [jan(10)]);
+    }
+
+    // An ordinal after any other word numbers the noun after it.
+    for (final text in [
+      'deadline for 2nd group is friday',
+      'deadline for 1st and 2nd year is friday',
+      'last date for 1st phase is friday',
+      'submission of 2nd draft friday',
+      'due date for 2nd term fees friday',
+    ]) {
+      reads(text, [jan(8)]);
+    }
+    reads('last date for fees is over! the 2nd group is ready', []);
+    reads('is the deadline over?\n2nd group is ready', []);
 
     // A comma between the weekday and the week.
     reads('friday, next week', [jan(15)]);

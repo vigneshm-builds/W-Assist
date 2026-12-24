@@ -105,6 +105,8 @@
     "article": ["the"],
     "rangeStart": ["from"],
     "deadlineCue": ["last date", "due date", "deadline", "submission"],
+    "deadlineLink": ["is", "was", "on", "by", "before"],
+    "timeLink": ["at", "by", "before", "on"],
     "dateCue": ["by", "on", "before", "till", "due"],
     "kindCue": ["by", "before", "till", "due"],
     "scoreWord": ["marks", "mark", "score", "scores"],
