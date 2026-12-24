@@ -121,7 +121,9 @@ bool _isLater(DueDate actual, DueDate label) {
 }
 
 /// Pairs deadlines with labels on the same topic, closest dates first.
-/// Among equally close ones, a deadline that is not in [asked] goes first.
+/// Among equally close pairs, a deadline that is not in [asked] goes first,
+/// then a pair where the deadline is late, so that a tie cannot hide lateness.
+/// The rest is ordered by date and id, never by the order of the input.
 /// The keys are indexes into [deadlines].
 Map<int, Expected> _pair(
   List<Deadline> deadlines,
@@ -143,13 +145,21 @@ Map<int, Expected> _pair(
       final order = a.distance[i].compareTo(b.distance[i]);
       if (order != 0) return order;
     }
-    final aAsked = asked.contains(deadlines[a.deadline].id);
-    if (aAsked != asked.contains(deadlines[b.deadline].id)) {
-      return aAsked ? 1 : -1;
+    final first = deadlines[a.deadline];
+    final second = deadlines[b.deadline];
+    final firstAsked = asked.contains(first.id);
+    if (firstAsked != asked.contains(second.id)) return firstAsked ? 1 : -1;
+    final firstLate = _isLater(first.due, expected[a.label].due);
+    if (firstLate != _isLater(second.due, expected[b.label].due)) {
+      return firstLate ? -1 : 1;
     }
-    // Remaining ties keep the order of the input.
-    final byDeadline = a.deadline.compareTo(b.deadline);
-    return byDeadline != 0 ? byDeadline : a.label.compareTo(b.label);
+    var order = first.due.compareTo(second.due);
+    if (order == 0) order = first.id.compareTo(second.id);
+    // Labels on one topic with one date are interchangeable.
+    if (order == 0) {
+      order = expected[a.label].due.compareTo(expected[b.label].due);
+    }
+    return order;
   });
 
   final pairs = <int, Expected>{};
@@ -171,9 +181,11 @@ String? _subjectKey(Topic topic) =>
     (topic.subject ?? topic.unknownSubject)?.toLowerCase();
 
 /// How far apart two dates are, compared part by part: an exact match with
-/// the labelled time, then any other match, then days, then minutes.
+/// a labelled time, then any other match, then days, then minutes. A label
+/// without a time does not rank times.
 List<int> _distance(DueDate actual, DueDate label) {
-  final exact = actual == label;
+  final timed = label.minuteOfDay;
+  final exact = timed != null && actual == label;
   // UTC, so that a clock change cannot shorten a day.
   int dayNumber(DateTime day) =>
       DateTime.utc(day.year, day.month, day.day).millisecondsSinceEpoch ~/
@@ -182,7 +194,7 @@ List<int> _distance(DueDate actual, DueDate label) {
     exact ? 0 : 1,
     _sameDue(actual, label) ? 0 : 1,
     (dayNumber(actual.day) - dayNumber(label.day)).abs(),
-    ((actual.minuteOfDay ?? 24 * 60) - (label.minuteOfDay ?? 24 * 60)).abs(),
+    timed == null ? 0 : ((actual.minuteOfDay ?? 24 * 60) - timed).abs(),
   ];
 }
 
@@ -196,14 +208,22 @@ Labels parseLabels(String json) {
   }
   final labels = _object(root, 'labels', const {'subjects', 'deadlines'});
 
+  final subjects = [
+    for (final (i, entry) in _list(labels['subjects'], 'subjects').indexed)
+      _subject(entry, 'subjects[$i]'),
+  ];
+  // Every name and alias in lower case, to the subject's name.
+  final names = {
+    for (final subject in subjects)
+      for (final word in [subject.name, ...subject.aliases])
+        word.toLowerCase(): subject.name,
+  };
+
   return Labels(
-    subjects: [
-      for (final (i, entry) in _list(labels['subjects'], 'subjects').indexed)
-        _subject(entry, 'subjects[$i]'),
-    ],
+    subjects: subjects,
     deadlines: [
       for (final (i, entry) in _list(labels['deadlines'], 'deadlines').indexed)
-        _expected(entry, 'deadlines[$i]'),
+        _expected(entry, 'deadlines[$i]', names),
     ],
   );
 }
@@ -219,7 +239,7 @@ Subject _subject(Object? entry, String at) {
   );
 }
 
-Expected _expected(Object? entry, String at) {
+Expected _expected(Object? entry, String at, Map<String, String> names) {
   final map = _object(entry, at, const {
     'subject',
     'kind',
@@ -233,13 +253,19 @@ Expected _expected(Object? entry, String at) {
     throw FormatException('$at.number: expected a whole number');
   }
   final kind = TaskKind.values.asNameMap()[map['kind']];
-  if (kind == null) {
-    final names = TaskKind.values.map((k) => k.name).join(', ');
-    throw FormatException('$at.kind: expected one of $names');
+  if (kind == null && map['kind'] != null) {
+    final kinds = TaskKind.values.map((k) => k.name).join(', ');
+    throw FormatException('$at.kind: expected one of $kinds');
+  }
+  final name = subject == null
+      ? null
+      : names[_text(subject, '$at.subject').toLowerCase()];
+  if (subject != null && name == null) {
+    throw FormatException('$at.subject: "$subject" is not in subjects');
   }
   return Expected(
     topic: Topic(
-      subject: subject == null ? null : _text(subject, '$at.subject'),
+      subject: name,
       kind: kind,
       number: number as int?,
       unknownSubject: null,

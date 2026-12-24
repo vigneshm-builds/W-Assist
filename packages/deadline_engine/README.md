@@ -42,10 +42,10 @@ labels made by hand. The command that runs it on a chat export comes with
 | --- | --- |
 | `subjects` | Required. Each has a `name` and a list of `aliases` used in chat. |
 | `deadlines` | Required. The deadlines that should still be open. |
-| `kind` | Required: `assignment`, `record`, `quiz`, `exam`, `project`, `fee`, `form` or `other`. |
+| `kind` | Optional: `assignment`, `record`, `quiz`, `exam`, `project`, `fee`, `form` or `other`. Leave it out when the chat names none ("DBMS submit by Friday"). |
 | `due` | Required: `yyyy-mm-dd`. |
 | `time` | Optional: `hh:mm`, 24-hour. Without it any time on that day is accepted. |
-| `subject` | Optional: the subject's `name`. |
+| `subject` | Optional: a `name` or alias listed in `subjects`, ignoring case. An alias means its subject. |
 | `number` | Optional: as in "assignment 2". |
 
 Any other key, at the top or in an entry, is an error, so a mistyped key cannot
@@ -54,8 +54,16 @@ be skipped silently.
 ### What is counted
 
 Only open deadlines are scored. A deadline is paired with a label of the same
-subject (ignoring case), kind and number, the closest date first. When two are
-equally close, the one without a question is paired.
+subject (ignoring case), kind and number. A missing subject, kind or number
+matches only a missing one. Each deadline and label pairs once, in this order:
+
+1. A label with a time and a deadline at exactly that date and time.
+2. Any other match: the same day, and the same time if the label has one.
+3. The closest day, then the closest time if the label has one.
+4. Among equally close pairs, a deadline without a question first, then a pair
+   where the deadline is late, so that a tie cannot hide lateness.
+
+The order of deadlines and labels in the input makes no difference.
 
 | Count | Meaning |
 | --- | --- |

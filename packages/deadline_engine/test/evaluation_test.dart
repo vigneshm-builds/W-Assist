@@ -245,6 +245,90 @@ void main() {
     });
   });
 
+  group('input order', () {
+    List<List<T>> orders<T>(List<T> items) => items.length < 2
+        ? [items]
+        : [
+            for (var i = 0; i < items.length; i++)
+              for (final rest in orders([...items]..removeAt(i)))
+                [items[i], ...rest],
+          ];
+
+    void same(
+      String name,
+      List<Deadline> deadlines,
+      List<Expected> expected,
+      List<int> result, [
+      List<Question> questions = const [],
+    ]) {
+      test(name, () {
+        for (final d in orders(deadlines)) {
+          for (final e in orders(expected)) {
+            expect(
+              counts(score(d, e, questions)),
+              result,
+              reason: '$d ${e.map((x) => x.due).toList()}',
+            );
+          }
+        }
+      });
+    }
+
+    same(
+      'the later of two equally near deadlines pairs',
+      [deadline('a', on(8)), deadline('b', on(12))],
+      [label(on(10))],
+      [0, 0, 1, 1, 1, 0],
+    );
+    same(
+      'the label the deadline is late for pairs',
+      [deadline('a', on(10))],
+      [label(on(8)), label(on(12))],
+      [0, 1, 0, 1, 1, 0],
+    );
+    same(
+      'the later of two equally near times pairs',
+      [deadline('a', on(8, 960)), deadline('b', on(8, 1080))],
+      [label(on(8, 1020))],
+      [0, 0, 1, 1, 1, 0],
+    );
+    same(
+      'several ties at once',
+      [deadline('a', on(8)), deadline('b', on(12)), deadline('c', on(12))],
+      [label(on(10)), label(on(10)), label(on(14))],
+      [0, 0, 0, 3, 2, 0],
+    );
+    same(
+      'an untimed and a timed label on one day',
+      [deadline('a', on(8, 960)), deadline('b', on(8, 1380))],
+      [label(on(8)), label(on(8, 1020))],
+      [1, 0, 0, 1, 1, 0],
+    );
+  });
+
+  group('a label without a time', () {
+    test('lets a deadline without a question pair, whatever its time', () {
+      for (final asked in [on(8, 1380), on(8)]) {
+        final s = score(
+          [deadline('a', on(8, 1020)), deadline('b', asked)],
+          [label(on(8))],
+          [
+            question('q', ['b']),
+          ],
+        );
+        expect(counts(s), [1, 0, 0, 0, 0, 1], reason: '$asked');
+      }
+    });
+
+    test('leaves an exact match to the timed label', () {
+      final s = score(
+        [deadline('a', on(8, 1020)), deadline('b', on(8, 1380))],
+        [label(on(8)), label(on(8, 1020))],
+      );
+      expect(counts(s), [2, 0, 0, 0, 0, 0]);
+    });
+  });
+
   group('open questions', () {
     test('a questioned deadline is only a question, and not missed', () {
       final s = score([deadline('a', on(9))], [label(on(8))], [
@@ -334,7 +418,8 @@ void main() {
 {"subjects": [{"name": "DBMS", "aliases": ["db"]}],
  "deadlines": [
    {"subject": "DBMS", "kind": "assignment", "number": 2, "due": "2027-01-08"},
-   {"kind": "fee", "due": "2027-01-09", "time": "17:05"}
+   {"kind": "fee", "due": "2027-01-09", "time": "17:05"},
+   {"subject": "Db", "due": "2027-01-10"}
  ]}''');
 
       expect(labels.subjects, [
@@ -343,8 +428,19 @@ void main() {
       expect(labels.deadlines.map((d) => d.topic), [
         about('DBMS', number: 2),
         about(null, kind: TaskKind.fee),
+        about('DBMS', kind: null),
       ]);
-      expect(labels.deadlines.map((d) => d.due), [on(8), on(9, 1025)]);
+      expect(labels.deadlines.map((d) => d.due), [on(8), on(9, 1025), on(10)]);
+    });
+
+    test('a label without a kind pairs only with a deadline without one', () {
+      final expected = parseLabels(
+        '{"subjects": [], "deadlines": [{"due": "2027-01-08"}]}',
+      ).deadlines;
+      final none = deadline('a', on(8), topic: about(null, kind: null));
+      final some = deadline('b', on(8), topic: about(null));
+      expect(counts(score([none], expected)), [1, 0, 0, 0, 0, 0]);
+      expect(counts(score([some], expected)), [0, 1, 1, 0, 0, 0]);
     });
 
     void rejects(String name, String json, String where) {
@@ -407,9 +503,9 @@ void main() {
       'deadlines[1]',
     );
     rejects(
-      'a missing kind',
-      withDeadline('{"due": "2027-01-08"}'),
-      'deadlines[1].kind',
+      'a subject that is not listed',
+      withDeadline('{"subject": "OS", "due": "2027-01-08"}'),
+      'deadlines[1].subject',
     );
     rejects(
       'an unknown kind',
