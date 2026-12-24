@@ -1394,6 +1394,20 @@ void main() {
     'Is DBMS quiz postponed? It is on friday': ['question DBMS quiz - - -'],
   });
 
+  table('wished for, not done', {
+    'Hope DBMS quiz is postponed to friday': ['hearsay DBMS quiz - 8 -'],
+    'Pray DBMS quiz gets cancelled': ['hearsay DBMS quiz - - -'],
+    'Wish DBMS quiz was moved to friday': ['hearsay DBMS quiz - 8 -'],
+    'Hope you all are ready for DBMS quiz tomorrow': [
+      'newDeadline DBMS quiz - 5 -',
+    ],
+    'Trying to postpone DBMS quiz to friday': ['hearsay DBMS quiz - 8 -'],
+    'Sir is thinking of postponing DBMS quiz to friday': [
+      'hearsay DBMS quiz - 8 -',
+    ],
+    'Vote for postponing DBMS quiz to friday': ['hearsay DBMS quiz - 8 -'],
+  });
+
   table('a day that is about something else', {
     'Today sir postponed DBMS quiz to friday': ['change DBMS quiz - 8 -'],
     'Tomorrow DBMS quiz is postponed to friday': ['change DBMS quiz - 8 5'],

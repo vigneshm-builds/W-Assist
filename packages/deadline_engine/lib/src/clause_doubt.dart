@@ -31,7 +31,7 @@ class DoubtReader {
       _teacherEnd,
       _if,
       _hedge;
-  final RegExp _order, _classOrder, _asksAfter;
+  final RegExp _order, _classOrder, _asksAfter, _wish, _attempt;
   final Set<String> _hedgeWords;
 
   DoubtReader(Lexicon lexicon, this._topics, this._actions)
@@ -97,6 +97,15 @@ class DoubtReader {
         '(?:${anyOf(wordsOf(lexicon, ['polite', 'also']))}[ \\t]+)*'
         '${anyOf(lexicon.words('submit'))}$notBeforeWord',
       ),
+      _wish = unicodeRegExp(
+        '$notAfterWord${anyOf(lexicon.words('wishWord'))}$notBeforeWord'
+        '(?![ \\t]+${anyOf(lexicon.words('classAddress'))}$notBeforeWord)',
+      ),
+      _attempt = unicodeRegExp(
+        '$notAfterWord${anyOf(lexicon.words('attemptWord'))}[ \\t]+'
+        '(?:${anyOf(lexicon.words('attemptLink'))}[ \\t]+)?'
+        '${anyOf(lexicon.words('refusable'))}$notBeforeWord',
+      ),
       _asksAfter = unicodeRegExp(
         '$notAfterWord(?:${anyOf(wordsOf(lexicon, ['refusable', 'extend']))}'
         '[ \\t]+(?!${anyOf(lexicon.words('vocative'))}$notBeforeWord)\\p{L}*'
@@ -121,7 +130,7 @@ class DoubtReader {
     if (_asks(piece)) {
       return (kind: DoubtKind.question, reach: DoubtReach.question);
     }
-    if (_isCondition(text)) {
+    if (_isCondition(text) || _isWish(text)) {
       return (kind: DoubtKind.hearsay, reach: DoubtReach.itself);
     }
     return _lexicon.has('hearsay', text) || _closesInHedge(piece)
@@ -204,6 +213,14 @@ class DoubtReader {
     if (cue == null) return false;
     return _actions.mentionsChange(text.substring(cue.end)) ||
         _actions.pendingVerb(text.substring(0, cue.start)) != null;
+  }
+
+  /// "Hope the quiz is postponed", "sir is thinking of postponing it": the
+  /// change is wished for or tried. "Hope you all know" tells the class.
+  bool _isWish(String text) {
+    final wish = _wish.firstMatch(text);
+    return _attempt.hasMatch(text) ||
+        wish != null && _actions.mentionsChange(text.substring(wish.end));
   }
 
   /// Whether the last part of a sentence ending in "?" asks something of its
