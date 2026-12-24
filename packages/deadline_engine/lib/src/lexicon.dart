@@ -41,7 +41,22 @@ String _wholeWords(Iterable<String> phrases) {
   return '(?<!$_wordChar)(?:$any)(?!$_wordChar)';
 }
 
-final _longRun = _regExp(r'(\p{L})\1{2,}');
+/// Three or more of a letter. A whole word "iii" (roman three) or a run of
+/// "a" (the question marker) is captured apart from other runs.
+final _longRun = _regExp(
+  '(?<!$_wordChar)(?:(iii)|(a)aa+)(?!$_wordChar)'
+  r'|(\p{L})\3{2,}',
+);
+
+String _shortenRun(Match m) => m[1] ?? (m[2] != null ? 'aa' : m[3]!);
+
+/// A weekday name with "ku" or "kku" joined to it.
+final _joinedKu = () {
+  const days =
+      'mon|monday|tue|tues|tuesday|wed|weds|wednesday|thu|thur|thurs|thursday|'
+      'fri|friday|sat|saturday|sun|sunday';
+  return _regExp('(?<!$_wordChar)($days)k?ku(?!$_wordChar)');
+}();
 
 /// "sat" or "sun", only after by/on/this/next or before "ku".
 final _weekendDay = () {
@@ -91,11 +106,13 @@ class Lexicon {
     );
   }
 
-  /// Lower case, runs of three or more of a letter cut to one, and variant
-  /// spellings replaced. Punctuation, digits and line breaks are kept.
+  /// Lower case, runs of three or more of a letter cut to one (see
+  /// [_longRun]), a joined "ku" split from a weekday, and variant spellings
+  /// replaced. Punctuation, digits and line breaks are kept.
   String normalise(String text) => text
       .toLowerCase()
-      .replaceAllMapped(_longRun, (m) => m[1]!)
+      .replaceAllMapped(_longRun, _shortenRun)
+      .replaceAllMapped(_joinedKu, (m) => '${m[1]} ku')
       .replaceAllMapped(
         _variant,
         (m) => _variants[m[0]!.replaceAll(RegExp(r'[ \t]+'), ' ')]!,

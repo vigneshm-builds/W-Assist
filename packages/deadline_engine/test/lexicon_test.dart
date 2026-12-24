@@ -86,7 +86,38 @@ void main() {
       expect(norm('standby sat'), 'standby sat');
       expect(norm('by\nsat'), 'by\nsat');
       expect(norm('sat kulla'), 'sat kulla');
-      expect(norm('satku'), 'satku');
+    });
+
+    test('splits a ku joined to a weekday', () {
+      const expected = {
+        'fridayku': 'friday ku',
+        'frikku': 'friday ku',
+        'satku': 'saturday ku',
+        'sunku': 'sunday ku',
+        'MondayKKU!': 'monday ku!',
+        'tuesku': 'tuesday ku',
+        'wedku': 'wednesday ku',
+        'thurskku': 'thursday ku',
+        'saturdayku': 'saturday ku',
+      };
+      expected.forEach((from, to) => expect(norm(from), to, reason: from));
+      for (final text in ['naalaiku', 'innaiku', 'friku2', 'standbysatku']) {
+        expect(norm(text), text);
+      }
+    });
+
+    test('keeps a standalone roman iii', () {
+      expect(norm('Assignment III.'), 'assignment iii.');
+      expect(norm('unit iii\nok'), 'unit iii\nok');
+      expect(norm('hiii'), 'hi');
+      expect(norm('iiii'), 'i');
+    });
+
+    test('keeps a standalone long a as the question marker', () {
+      expect(norm('friday aaa?'), 'friday aa?');
+      expect(norm('AAAAA'), 'aa');
+      expect(norm('daaa aaama'), 'da ama');
+      expect(lexicon.has('question', norm('friday aaa?')), isTrue);
     });
 
     test('maps short months only next to a number', () {
@@ -121,6 +152,7 @@ void main() {
         'DBMS A2 - Fri\nOS record - 09-Jan-2027 17:00?',
         'nalaikku thalli vechitanga ahhh',
         'May be moved to weds 🙏',
+        'frikku satku unit III aaaa?',
       ]) {
         final once = norm(text);
         expect(norm(once), once, reason: text);
