@@ -205,6 +205,45 @@ void main() {
       expect(result.messages.single.sentAt, DateTime(2027, 4, 1, 18));
     });
 
+    test('conflicting evidence: mostly month first', () {
+      final result = parse(
+        '01/13/2027, 18:00 - Priya: a\n'
+        '02/03/2027, 18:00 - Priya: b\n'
+        '25/12/2026, 10:00 - Ravi: x\n'
+        '01/14/2027, 18:00 - Priya: c',
+      );
+      expect(result.dayOrderUnclear, isTrue);
+      expect(result.messages.map((m) => m.sentAt), [
+        DateTime(2027, 1, 13, 18),
+        DateTime(2027, 2, 3, 18),
+        DateTime(2027, 1, 14, 18),
+      ]);
+    });
+
+    test('conflicting evidence: mostly day first', () {
+      final result = parse(
+        '13/01/2027, 18:00 - Priya: a\n'
+        '03/02/2027, 18:00 - Priya: b\n'
+        '12/25/2026, 10:00 - Ravi: x\n'
+        '14/01/2027, 18:00 - Priya: c',
+      );
+      expect(result.dayOrderUnclear, isTrue);
+      expect(result.messages.map((m) => m.sentAt), [
+        DateTime(2027, 1, 13, 18),
+        DateTime(2027, 2, 3, 18),
+        DateTime(2027, 1, 14, 18),
+      ]);
+    });
+
+    test('conflicting evidence: a tie reads day first', () {
+      final result = parse(
+        '13/01/2027, 18:00 - Priya: a\n'
+        '01/13/2027, 18:00 - Priya: b',
+      );
+      expect(result.dayOrderUnclear, isTrue);
+      expect(result.messages.single.sentAt, DateTime(2027, 1, 13, 18));
+    });
+
     test('caller decides the order', () {
       final result = parse('04/01/2027, 18:00 - Priya: Hi', dayFirst: false);
       expect(result.dayOrderUnclear, isFalse);

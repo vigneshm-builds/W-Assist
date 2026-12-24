@@ -178,7 +178,10 @@ ParsedExport parseExport(
 
   final dayFirstProven = headers.any((h) => h?.provesDayFirst ?? false);
   final monthFirstProven = headers.any((h) => h?.provesMonthFirst ?? false);
-  final useDayFirst = dayFirst ?? (dayFirstProven || !monthFirstProven);
+  // Evidence for both orders, or for neither, leaves the order in doubt.
+  final unclear = dayFirstProven == monthFirstProven;
+  final useDayFirst =
+      dayFirst ?? _readDayFirst(headers, dayFirstProven, unclear);
 
   final entries = <_Entry>[];
   for (var i = 0; i < lines.length; i++) {
@@ -227,8 +230,17 @@ ParsedExport parseExport(
 
   return ParsedExport(
     messages: messages,
-    dayOrderUnclear: dayFirst == null && !dayFirstProven && !monthFirstProven,
+    dayOrderUnclear: dayFirst == null && unclear,
   );
+}
+
+/// The order the file proves. In doubt, the one under which more headers are
+/// valid, and day first on a tie.
+bool _readDayFirst(List<_Header?> headers, bool dayFirstProven, bool unclear) {
+  if (!unclear) return dayFirstProven;
+  int valid(bool dayFirst) =>
+      headers.where((h) => h?.sentAt(dayFirst) != null).length;
+  return valid(true) >= valid(false);
 }
 
 /// Id made from the minute a message was sent, its group and its text.
