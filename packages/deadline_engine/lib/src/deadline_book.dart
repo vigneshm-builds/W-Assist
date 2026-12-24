@@ -118,14 +118,20 @@ class DeadlineBook {
     final isChange = to != before.due || clause.type == MessageClass.change;
     known.record(message, position, to, reasons);
     if (!isChange) {
-      known.deadline = _without(known.deadline, DeadlineFlag.checkDate);
+      known
+        ..confirmDate(message)
+        ..deadline = _without(known.deadline, DeadlineFlag.checkDate);
       return questions.confirm(before.id, to);
     }
     final stated = (message: message, before: before, date: to);
     known
       ..countChange(message)
       ..addStated(stated);
-    if (to != before.due) known.lastMove = stated;
+    if (to != before.due) {
+      known.moveTo(stated);
+    } else {
+      known.confirmDate(message);
+    }
     var after = _without(known.deadline, DeadlineFlag.postponedNoDate);
     // Two days after an unsure date is still unsure.
     final unsure = counted && before.flags.contains(DeadlineFlag.checkDate);

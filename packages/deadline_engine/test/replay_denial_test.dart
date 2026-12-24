@@ -453,6 +453,173 @@ void main() {
     });
   });
 
+  group('who gave the new date too', () {
+    ReplayResult after(List<ChatMessage> others) => run([a2, moved, ...others]);
+    final confirmed = say('DBMS assignment 2 due 8 Jan', at(5, 10));
+
+    void expectAsked(List<ChatMessage> others, List<DueDate> dates) {
+      final result = after(others);
+      final reason = others.map((m) => m.text).join(' / ');
+      expect(kinds(result), [QuestionKind.conflict], reason: reason);
+      expect(result.deadlines.single.reminderDates, dates, reason: reason);
+    }
+
+    for (final text in [
+      'DBMS assignment 2 due 8 Jan. No extension',
+      'Final date for DBMS assignment 2 is 8 Jan, no extension',
+      'DBMS assignment 2 extended to 8 Jan. No extension',
+    ]) {
+      test('does not deny it: $text', () {
+        final result = after([say(text, at(5, 10))]);
+        expect(result.questions, isEmpty);
+        expect(result.deadlines.single.reminderDates, [jan(8)]);
+      });
+    }
+
+    test('does not deny it two hours later', () {
+      final result = after([confirmed, say('No extension', at(5, 12))]);
+      expect(result.questions, isEmpty);
+      expect(result.deadlines.single.reminderDates, [jan(8)]);
+    });
+
+    test('is not someone who gave no date', () {
+      expectAsked([say('No extension guys', at(5, 10))], [jan(6), jan(8)]);
+      expectAsked(
+        [confirmed, say('No extension guys', at(5, 12), by: 'Bala')],
+        [jan(6), jan(8)],
+      );
+    });
+
+    test('is not someone who refused it', () {
+      for (final refusal in [
+        'DBMS assignment 2 is not moved to 8 Jan',
+        "Sir won't extend DBMS assignment 2 to 8 Jan",
+        'DBMS assignment 2 is not cancelled',
+        'No further extension for DBMS assignment 2',
+      ]) {
+        final dates = [jan(6), jan(8)];
+        expectAsked([say('$refusal. No extension', at(5, 10))], dates);
+        expectAsked([
+          say(refusal, at(5, 10)),
+          say('No extension', at(5, 12)),
+        ], dates);
+      }
+    });
+
+    test('can still deny a later move', () {
+      expectAsked(
+        [
+          confirmed,
+          say('DBMS assignment 2 moved to 11 Jan', at(5, 11), by: 'Priya'),
+          say('No extension', at(5, 12)),
+        ],
+        [jan(6), jan(11)],
+      );
+    });
+
+    test('can still deny it with the old date', () {
+      expectAsked(
+        [
+          confirmed,
+          say('DBMS assignment 2 is not moved, Wednesday only', at(5, 12)),
+        ],
+        [jan(6), jan(8)],
+      );
+    });
+  });
+
+  for (final text in [
+    'No extension after this',
+    'No extension after that',
+    'No extension from now on',
+  ]) {
+    test('refuses only more: $text', () {
+      final result = run([a2, moved, say(text, at(5, 10))]);
+      expect(result.questions, isEmpty);
+      expect(result.deadlines.single.reminderDates, [jan(8)]);
+    });
+  }
+
+  group('after "DBMS quiz cancelled"', () {
+    final quiz = say('DBMS quiz on 6 Jan', at(4));
+    ReplayResult after(String text) => run([
+      quiz,
+      say('DBMS quiz cancelled', at(5, 9), by: 'Priya'),
+      say(text, at(5, 10)),
+    ]);
+
+    for (final text in [
+      'Class is not cancelled, come on time',
+      'Lab is not cancelled',
+      'Class is not cancelled tomorrow',
+    ]) {
+      test('a message about a class is silent: $text', () {
+        final result = after(text);
+        expect(result.questions, isEmpty);
+        expect(listed(result), ['DBMS quiz: 6 cancelled']);
+      });
+    }
+
+    test('one that only mentions a class asks', () {
+      for (final text in [
+        'It is not cancelled',
+        'It is not cancelled, come to class',
+        'Not cancelled guys, it is in the lab',
+        'It is not cancelled, come in 1 hour',
+        'No change, Wednesday class only',
+        'Class test is not cancelled',
+      ]) {
+        expect(kinds(after(text)), [QuestionKind.conflict], reason: text);
+      }
+    });
+  });
+
+  group('a cancellation and a denial in one message', () {
+    ReplayResult saying(String text, [List<ChatMessage> others = const []]) =>
+        run([
+          say('DBMS quiz on 6 Jan', at(4)),
+          ...others,
+          say(text, at(5, 9), by: 'Priya'),
+        ]);
+
+    for (final text in [
+      'DBMS quiz is cancelled, not postponed',
+      'DBMS quiz cancelled. Class is not cancelled',
+    ]) {
+      test('is silent: $text', () {
+        final result = saying(text);
+        expect(result.questions, isEmpty);
+        expect(titled(result, 'DBMS quiz').status, DeadlineStatus.cancelled);
+      });
+    }
+
+    test('asks when the message takes the cancellation back', () {
+      for (final text in [
+        'DBMS quiz cancelled. Sorry, it is not cancelled',
+        'DBMS quiz is cancelled. DBMS quiz is not cancelled, it is on 6 Jan',
+        'DBMS quiz cancelled is fake, it is not cancelled',
+        'DBMS quiz cancelled. Class test is not cancelled',
+      ]) {
+        final result = saying(text);
+        expect(kinds(result), [QuestionKind.conflict], reason: text);
+        expect(result.questions.single.deadlineIds, [
+          titled(result, 'DBMS quiz').id,
+        ]);
+      }
+    });
+
+    test('asks about other cancelled work', () {
+      final result = saying('DBMS quiz cancelled. OS quiz is not cancelled', [
+        say('OS quiz on 7 Jan', at(4)),
+        say('OS quiz cancelled', at(5, 8), by: 'Priya'),
+      ]);
+      expect(kinds(result), [QuestionKind.conflict]);
+      expect(result.questions.single.deadlineIds, [
+        titled(result, 'OS quiz').id,
+      ]);
+    });
+  });
+
   test('a refused extension stays silent', () {
     for (final messages in [
       [a2],

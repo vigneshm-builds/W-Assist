@@ -412,16 +412,22 @@ class GroupReplay {
   /// just passed: a denial may bring a new one.
   ///
   /// When it names no work, only a recent cancellation counts, and only if the
-  /// text speaks of one or gives a date that no open deadline has.
+  /// text speaks of one or gives a date that no open deadline has. "Class is
+  /// not cancelled" is about no work, and "cancelled, not postponed" does not
+  /// deny its own cancellation.
   List<TrackedDeadline> _denied(Said said) {
+    final aboutClass = _deniesClassCancelled(said);
+    final takesBack = !aboutClass && _has('cancel', said);
     final cancelled = [
       for (final t in _book.tracked.values)
         if (t.deadline.status == DeadlineStatus.cancelled &&
             couldName(said.clause.topic, t.deadline.topic) &&
-            !isLongPast(t.deadline, said.message.sentAt))
+            !isLongPast(t.deadline, said.message.sentAt) &&
+            (takesBack || t.deadline.history.last.messageId != said.message.id))
           t,
     ];
     if (cancelled.isEmpty || !_namesNothing(said)) return cancelled;
+    if (aboutClass) return const [];
     final reading = said.clause.date;
     final isAbout = _has('cancel', said)
         ? (Deadline _) => true
@@ -433,6 +439,21 @@ class GroupReplay {
       for (final t in cancelled)
         if (t.wasJustCancelled(said.message) && isAbout(t.deadline)) t,
     ];
+  }
+
+  /// Whether [said] denies that a class is cancelled: it names one, and no
+  /// work, before the word itself. In "It is not cancelled, come to class" the
+  /// class is only the place.
+  bool _deniesClassCancelled(Said said) {
+    final text = _lexicon.normalise(said.clause.text);
+    final starts = [
+      for (final word in _lexicon.words('cancel'))
+        if (text.indexOf(word) case final at when at >= 0) at,
+    ]..sort();
+    if (starts.isEmpty) return false;
+    final before = text.substring(0, starts.first);
+    return _lexicon.has('classWord', before) &&
+        !before.split(' ').any((word) => _lexicon.kindOf(word) != null);
   }
 
   void _askCancelled(List<TrackedDeadline> cancelled, Said said) {

@@ -26,6 +26,9 @@ class TrackedDeadline {
 
   final _stated = <StatedDate>[];
 
+  /// Who gave the current date themselves since it was set.
+  final _confirmedBy = <String>{};
+
   TrackedDeadline(this.deadline, this.mentionedAt, {required this.datedBy});
 
   /// Adds [message] to the history as having left the deadline at [to].
@@ -63,11 +66,24 @@ class TrackedDeadline {
     );
   }
 
-  void addStated(StatedDate stated) => _stated.add(stated);
+  void addStated(StatedDate stated) {
+    _stated.add(stated);
+    _confirmedBy.remove(stated.message.sender);
+  }
+
+  /// The date is now the one [move] gives.
+  void moveTo(StatedDate move) {
+    lastMove = move;
+    _confirmedBy.clear();
+  }
+
+  /// The sender of [message] gave the date the deadline already has.
+  void confirmDate(ChatMessage message) => _confirmedBy.add(message.sender);
 
   /// What was said before no longer counts, as after a cancellation.
   void forgetStated() {
     _stated.clear();
+    _confirmedBy.clear();
     lastMove = null;
   }
 
@@ -81,10 +97,15 @@ class TrackedDeadline {
       _stated.any((s) => _isSoonAfter(s, message) && agree(date, s.before.due));
 
   /// The date [message] goes back to by denying a recent move to a later date
-  /// without naming one. Null when nothing was moved, or only by its sender.
+  /// without naming one. Null when nothing was moved, or only by its sender, or
+  /// when its sender gave the new date too.
   DueDate? dateBeforeMove(ChatMessage message) {
     final move = lastMove;
-    if (move == null || move.message.sender == message.sender) return null;
+    if (move == null ||
+        move.message.sender == message.sender ||
+        _confirmedBy.contains(message.sender)) {
+      return null;
+    }
     final earlier = [
       for (final s in _stated)
         if (_isSoonAfter(s, message) &&
