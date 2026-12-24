@@ -877,6 +877,65 @@ void main() {
       jan(30),
     ]);
 
+    // Only filler words may stand between, or the month is another task's.
+    for (final text in [
+      'exam starts 10 feb, deadline extended to 12th',
+      'exam on 10 feb, class shifted to 12th',
+      'fees last date 10 feb, lab moved to 12th',
+      'exam on 10 feb, 2nd test postponed to 12th',
+    ]) {
+      reads(text, [day(2, 10), jan(12)]);
+    }
+    for (final filler in [
+      'has been',
+      'have been',
+      'was',
+      'got',
+      'will be',
+      '(wednesday) is now',
+    ]) {
+      reads('test on 10th feb $filler postponed to 12th', [
+        day(2, 10),
+        day(2, 12),
+      ]);
+    }
+    test('a time between the old date and the change word', () {
+      expect(dates('test on 10th feb 5 pm is postponed to 12th', morning), [
+        (DueDate(day: DateTime(2027, 2, 10), minuteOfDay: 1020), null),
+        (day(2, 12), null),
+      ]);
+    });
+
+    // Only a delay must move forward.
+    reads('exam on 28 jan changed to 10th', [jan(28), jan(10)]);
+    reads('exam on 28 jan is now 10th', [jan(28), jan(10)]);
+    reads('exam on 30th march moved to 2nd', [day(3, 30), day(3, 2)]);
+    reads('exam on 28 jan changed to 2nd', [jan(28), day(2, 2)]);
+    for (final delay in ['postponed', 'extended', 'pushed']) {
+      reads('exam on 28 jan $delay to 10th', [jan(28), day(2, 10)]);
+      reads('exam on 10th feb $delay to 5th', [day(2, 10), day(3, 5)]);
+    }
+
+    // A second, later day after a comma or dash.
+    reads('last date for fees 10 jan, 12th with fine', [jan(10), jan(12)]);
+    reads('last date for fees 8/1 - 12th with fine', [jan(8), jan(12)]);
+    reads('last date for fees 10 jan, 12th', [jan(10), jan(12)]);
+    reads('fees last date 8th without fine, 12th with fine', [jan(8), jan(12)]);
+    reads('last date for fees is 8 jan, 12th group later', [jan(8)]);
+
+    // Words after the day, with another date in the sentence.
+    for (final words in ['guys', 'kindly pay']) {
+      reads('last date for fees 10th $words, exam on friday', [
+        jan(10),
+        jan(8),
+      ]);
+    }
+    reads('last date for fees 10th guys, exam on 12th', [jan(10), jan(12)]);
+    reads('assignment due tomorrow, last date for fees 10th without fine', [
+      jan(5),
+      jan(10),
+    ]);
+
     // More nouns that an ordinal numbers.
     for (final noun in [
       'installment',
@@ -900,6 +959,17 @@ void main() {
       reads(text, [jan(10)]);
     }
     reads('last date for paying 2nd installment is friday', [jan(8)]);
+    for (final text in [
+      'last date for fees is 10th term fees',
+      'extended to 10th term fees',
+      'postponed to the 10th term fees',
+      'due 10th term fees',
+      'till 10th term fees can be paid',
+    ]) {
+      reads(text, [jan(10)]);
+    }
+    reads('last date 2nd installment is friday', [jan(8)]);
+    reads('deadline: 2nd installment friday', [jan(8)]);
     reads('exam friday morning 10 hall 2', [jan(8, 600)]);
 
     // "Upto" and "pushed".
