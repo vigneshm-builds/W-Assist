@@ -28,7 +28,7 @@ class ClauseReader {
   late final _topics = TopicReader(_lexicon, _subjects);
   late final _actions = ActionReader(_lexicon, _topics, _splitter);
   late final _doubts = DoubtReader(_lexicon, _topics, _actions);
-  late final _chooser = DateChooser(_lexicon, _topics);
+  late final _chooser = DateChooser(_lexicon, _topics, _dates);
 
   late final _alsoWord = wholeWord(_lexicon.words('also'));
 
@@ -426,7 +426,7 @@ class ClauseReader {
     if (action.refuses) return MessageClass.confirmation;
     final dated =
         action.moves &&
-        (_chooser.moved(piece, action.turn) != null ||
+        (_chooser.change(piece, action).date != null ||
             _dates.extendByDays(text) != null);
     if (action.cancels || action.moves) {
       // A class that moves or is off is not a task.
@@ -479,15 +479,14 @@ class ClauseReader {
     String text,
     DateTime sentAt,
   ) {
-    final turn = _actions.read(piece).turn;
     final any = _chooser.dates(piece).firstOrNull;
-    final (date, oldDate) = switch (type) {
-      MessageClass.cancellation => (null, any?.due),
-      MessageClass.change || MessageClass.postponedNoDate => (
-        _chooser.moved(piece, turn),
-        _chooser.old(piece, turn),
+    final (:date, old: oldDate) = switch (type) {
+      MessageClass.cancellation => (date: null, old: any?.due),
+      MessageClass.change || MessageClass.postponedNoDate => _chooser.change(
+        piece,
+        _actions.read(piece),
       ),
-      _ => (_chooser.first(piece) ?? any, null),
+      _ => (date: _chooser.first(piece) ?? any, old: null),
     };
     final change = type == MessageClass.change;
     return Clause(

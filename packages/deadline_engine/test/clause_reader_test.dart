@@ -1183,6 +1183,54 @@ void main() {
     'DBMS quiz date changed to friday': ['change DBMS quiz - 8 -'],
   });
 
+  table('an extension whose day comes first', {
+    'DBMS assignment friday varaikum extend pannitaru': [
+      'change DBMS assignment - 8 -',
+    ],
+    'DBMS assignment till friday extended': ['change DBMS assignment - 8 -'],
+    'DBMS assignment upto friday extended': ['change DBMS assignment - 8 -'],
+    'DBMS assignment friday extended': ['change DBMS assignment - 8 -'],
+    'DBMS assignment due friday got extended': ['change DBMS assignment - 8 -'],
+    'DBMS assignment till friday extended to monday': [
+      'change DBMS assignment - 11 8',
+    ],
+    'DBMS assignment due friday extended by 2 days': [
+      'change DBMS assignment - - 8',
+    ],
+    'DBMS quiz on friday postponed': ['postponedNoDate DBMS quiz - - 8'],
+    'DBMS quiz moved from friday': [],
+  });
+
+  group('the same day at a new time', () {
+    void at(String text, int day, int minute) => test(text, () {
+      final c = one(text);
+      expect(c.type, MessageClass.change);
+      expect(
+        c.date!.due,
+        DueDate(day: DateTime(2027, 1, day), minuteOfDay: minute),
+      );
+    });
+    at('DBMS quiz tomorrow changed to 2 pm', 5, 14 * 60);
+    at('DBMS quiz tomorrow preponed to 9 am', 5, 9 * 60);
+    at('DBMS quiz friday 10 am changed to 2 pm', 8, 14 * 60);
+    at("Tomorrow's DBMS quiz postponed to 3 pm", 5, 15 * 60);
+    at('DBMS quiz on friday moved to saturday 2 pm', 9, 14 * 60);
+  });
+
+  table('a day that is about something else', {
+    'Today sir postponed DBMS quiz to friday': ['change DBMS quiz - 8 -'],
+    'Tomorrow DBMS quiz is postponed to friday': ['change DBMS quiz - 8 5'],
+    'As tomorrow is holiday DBMS quiz is moved to thursday': [
+      'change DBMS quiz - 7 -',
+    ],
+    'Due to holiday tomorrow DBMS quiz is moved to thursday': [
+      'change DBMS quiz - 7 -',
+    ],
+    'As sir is on leave DBMS quiz is on friday': [
+      'newDeadline DBMS quiz - 8 -',
+    ],
+  });
+
   group('deleted messages', () {
     test('a placeholder gives nothing', () {
       expect(read('This message was deleted', deleted: true), isEmpty);

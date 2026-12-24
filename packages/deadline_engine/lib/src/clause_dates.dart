@@ -2,6 +2,7 @@
 /// task is leaving.
 library;
 
+import 'clause_action.dart';
 import 'clause_topic.dart';
 import 'clause_words.dart';
 import 'date_reader.dart';
@@ -10,13 +11,15 @@ import 'model.dart';
 
 class DateChooser {
   final TopicReader _topics;
+  final DateReader _reader;
   final RegExp _newCue, _targetAfter, _fromBefore, _oneAfter, _notBefore;
-  final RegExp _weekday, _announced;
+  final RegExp _weekday, _announced, _reason;
 
-  DateChooser(Lexicon lexicon, this._topics)
-    : _newCue = _before(lexicon, ['rangeWord', 'isNow'], ['article']),
+  DateChooser(Lexicon lexicon, this._topics, this._reader)
+    : _newCue = _before(lexicon, ['rangeWord', 'upTo', 'isNow'], ['article']),
       _targetAfter = unicodeRegExp(
-        '^[ \\t]*${anyOf(lexicon.words('ordinalSuffixCue'))}$notBeforeWord',
+        '^[ \\t]*${anyOf(wordsOf(lexicon, ['ordinalSuffixCue', 'untilAfter']))}'
+        '$notBeforeWord',
       ),
       _fromBefore = _before(lexicon, ['rangeStart'], ['article']),
       _oneAfter = unicodeRegExp(
@@ -28,6 +31,7 @@ class DateChooser {
         '$notAfterWord(?:will|be)[ \\t]+${anyOf(lexicon.words('announceWord'))}'
         '[ \\t]+(?:${anyOf(wordsOf(lexicon, ['dateLink', 'article']))}[ \\t]+)*\$',
       ),
+      _reason = wholeWord(lexicon.words('reasonWord')),
       _weekday = unicodeRegExp(anyOf(lexicon.words('weekdays')));
 
   /// One of the [cues], then perhaps words of [between], right before a date.
@@ -41,10 +45,25 @@ class DateChooser {
   );
 
   /// The dates of [piece], without the day on which news is to follow, as in
-  /// "new date will be announced tomorrow".
+  /// "new date will be announced tomorrow", and without the day of a reason
+  /// given first, as in "as tomorrow is holiday quiz is moved to thursday".
   Iterable<DateReading> dates(Piece piece) => piece.dates.where(
-    (d) => !_announced.hasMatch(piece.normalised.substring(0, d.start)),
+    (d) =>
+        !_announced.hasMatch(piece.normalised.substring(0, d.start)) &&
+        !_isReason(piece, d),
   );
+
+  bool _isReason(Piece piece, DateReading date) {
+    final text = piece.normalised;
+    final word = _reason.firstMatch(text.substring(0, date.start));
+    return word != null &&
+        _topics.kindWords(text.substring(0, date.start)).isEmpty &&
+        piece.dates.any((d) {
+          return d.start >= date.end &&
+              !_isMarkedOld(piece, d) &&
+              _topics.kindWords(text.substring(date.end, d.start)).isNotEmpty;
+        });
+  }
 
   /// Whether [piece] says that [date] is not the day.
   bool isDenied(Piece piece, DateReading date) =>
@@ -54,37 +73,57 @@ class DateChooser {
   DateReading? first(Piece piece) =>
       dates(piece).where((d) => !isDenied(piece, d)).firstOrNull;
 
-  /// The date a change moves to: the one after "to" or "is now", else the last
-  /// that is not the old one. Dates before [turn] are old.
-  DateReading? moved(Piece piece, int? turn) {
-    DateReading? last, byPlace;
-    for (final date in dates(piece)) {
-      if (_newCue.hasMatch(piece.normalised.substring(0, date.start))) {
-        return date;
-      }
-      if (_isMarkedOld(piece, date)) continue;
-      if (_isPlacedOld(piece, date, turn)) {
-        byPlace = date;
-      } else {
-        last = date;
-      }
-    }
-    if (last != null) return last;
-    // "Quiz is friday, changed from thursday".
-    return piece.dates.any((d) => _isMarkedOld(piece, d)) ? byPlace : null;
+  /// The date a change moves to and the one the task leaves. The new one is
+  /// the date after "to" or "is now", else the last that is not the old one.
+  ({DateReading? date, DueDate? old}) change(Piece piece, ClauseAction action) {
+    final date = _moved(piece, action);
+    if (date == null) return (date: null, old: _old(piece, null, action.turn));
+    final chosen = piece.dates.firstWhere((d) => d.start == date.start);
+    return (date: date, old: _old(piece, chosen, action.turn));
   }
 
-  /// The date a task leaves.
-  DueDate? old(Piece piece, int? turn) {
-    final chosen = moved(piece, turn);
+  DateReading? _moved(Piece piece, ClauseAction action) {
+    final turn = action.turn;
+    final counted = _reader.extendByDays(piece.normalised) != null;
+    DateReading? last, left;
+    var marked = false;
     for (final date in dates(piece)) {
-      if (date != chosen &&
-          (_isMarkedOld(piece, date) || _isPlacedOld(piece, date, turn))) {
-        return date.due;
+      final leads = turn != null && date.end <= turn;
+      final cued = _newCue.hasMatch(piece.normalised.substring(0, date.start));
+      if (cued && !leads) return date;
+      if (_isMarkedOld(piece, date)) {
+        marked = true;
+      } else if (leads
+          ? !counted && (cued || _isTarget(piece, date))
+          : !_saysWhich(piece, date)) {
+        last = date;
+      } else if (!leads || !_isDayOfDoing(piece, date, turn)) {
+        left = date;
       }
     }
-    return null;
+    // "Quiz tomorrow changed to 2 pm": the day stays.
+    if (turn != null && piece.dates.every((d) => d.end <= turn)) {
+      final stays = last ?? left;
+      final minute = stays == null ? null : _newTime(piece, turn);
+      if (minute != null) return _at(stays!, minute);
+    }
+    if (last != null) return last;
+    // "Quiz is friday, changed from thursday", "assignment friday extended".
+    return marked || !counted && !action.postpones ? left : null;
   }
+
+  DueDate? _old(Piece piece, DateReading? chosen, int? turn) =>
+      dates(piece)
+          .where(
+            (d) =>
+                d != chosen &&
+                (_isMarkedOld(piece, d) ||
+                    (turn != null && d.end <= turn
+                        ? !_isDayOfDoing(piece, d, turn)
+                        : _saysWhich(piece, d))),
+          )
+          .firstOrNull
+          ?.due;
 
   /// "From friday", "friday one", "not friday".
   bool _isMarkedOld(Piece piece, DateReading date) =>
@@ -92,14 +131,67 @@ class DateChooser {
       _oneAfter.hasMatch(piece.normalised.substring(date.end)) ||
       isDenied(piece, date);
 
-  /// "Quiz on friday is postponed", "postponed friday's quiz to monday": a date
-  /// before the change word or right before the topic says which one, unless
-  /// "ku" makes it the target or, for the topic, it is the last of several.
-  bool _isPlacedOld(Piece piece, DateReading date, int? turn) {
-    final after = piece.normalised.substring(date.end);
-    if (turn != null && date.end <= turn) return !_targetAfter.hasMatch(after);
-    return (piece.dates.length == 1 || date != piece.dates.last) &&
-        _topics.startsWithTopic(after);
+  /// "Friday ku", "friday varaikum": the target, even before the change word.
+  bool _isTarget(Piece piece, DateReading date) =>
+      _targetAfter.hasMatch(piece.normalised.substring(date.end));
+
+  /// "Postponed friday's quiz to monday": a date right before the topic says
+  /// which one, unless it is the last of several.
+  bool _saysWhich(Piece piece, DateReading date) =>
+      (piece.dates.length == 1 || date != piece.dates.last) &&
+      _topics.startsWithTopic(piece.normalised.substring(date.end));
+
+  /// "Today sir postponed the quiz to friday": with the task only after the
+  /// change word, a day before it is when that was done.
+  bool _isDayOfDoing(Piece piece, DateReading date, int turn) {
+    final text = piece.normalised;
+    return _topics.kindWords(text.substring(0, turn)).isEmpty &&
+        _topics.kindWords(text.substring(turn)).isNotEmpty &&
+        !_topics.startsWithTopic(text.substring(date.end));
+  }
+
+  /// The clock time after the change word at [turn]: the one after "to", else
+  /// the last.
+  int? _newTime(Piece piece, int turn) {
+    final text = piece.normalised;
+    final times = _reader.clockTimes(text).where((t) => t.start >= turn);
+    return (times
+                .where((t) => _newCue.hasMatch(text.substring(0, t.start)))
+                .firstOrNull ??
+            times.lastOrNull)
+        ?.minute;
+  }
+
+  static DateReading _at(DateReading date, int minute) {
+    DueDate at(DueDate due) => DueDate(day: due.day, minuteOfDay: minute);
+    final other = date.alternative;
+    return DateReading(
+      due: at(date.due),
+      alternative: other == null ? null : at(other),
+      start: date.start,
+      end: date.end,
+    );
+  }
+
+  /// Whether [piece] has a clock time but names no day, so that its date, if
+  /// it has one, only means today.
+  bool hasOnlyTime(Piece piece) {
+    final times = _reader.clockTimes(piece.normalised);
+    return times.isNotEmpty &&
+        piece.dates.every(
+          (d) => times.any((t) => t.start == d.start && t.end == d.end),
+        );
+  }
+
+  /// [day] with the clock time of [part], if that names one and no day.
+  Piece withTimeOf(Piece part, Piece day) {
+    final date = first(day);
+    if (date == null || !hasOnlyTime(part)) return day;
+    return (
+      text: day.text,
+      normalised: day.normalised,
+      dates: [_at(date, _reader.clockTimes(part.normalised).first.minute)],
+    );
   }
 
   /// "Friday quiz moved to Monday", sent on a Monday: the new day cannot be

@@ -174,6 +174,7 @@
     "questionStart": ["when", "enna", "eppa", "where", "why", "who", "whom", "which", "what", "how", "anyone", "anybody", "any", "may i", "may we", "do i", "do we", "do you", "do u", "do they", "have i", "have we", "have you", "have u", "have they"],
     "closingTag": ["ok", "okay", "ok va", "right", "got it", "understood", "clear"],
     "illa": ["illa"],
+    "untilAfter": ["varaikum", "varaikkum", "varai", "varaiku"],
     "conjunction": ["and", "but", "so", "because", "since", "bcoz", "bcz", "coz", "cuz"],
     "oldDateMarker": ["one"],
     "isNow": ["is now", "now on"],
