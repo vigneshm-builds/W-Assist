@@ -1,0 +1,255 @@
+/// Decides which stored deadline a change is about, or that the student must be
+/// asked. Moving the wrong deadline later makes a student miss a submission, so
+/// doubt means [Ask].
+library;
+
+import 'clause.dart';
+import 'model.dart';
+
+// Starting weights, kept together for tuning.
+const _sameSubjectPoints = 4;
+const _sameNumberPoints = 4;
+const _sameKindPoints = 2;
+const _differentKindPoints = -3;
+const _oldDatePoints = 5;
+const _onlyCandidatePoints = 1;
+const _recentPoints = 1;
+const _sameSenderPoints = 1;
+const _pastDuePoints = -3;
+
+const _leadToWin = 3;
+const _scoreToMoveEarlier = 4;
+const _scoreToMoveLater = 5;
+const _minimumScore = 1;
+
+const _recentMessages = 10;
+const _recentTime = Duration(hours: 6);
+const _maxDaysPastDue = 2;
+
+/// A deadline the change might be about, and why.
+class Candidate {
+  final Deadline deadline;
+  final int score;
+  final List<String> reasons;
+
+  const Candidate({
+    required this.deadline,
+    required this.score,
+    required this.reasons,
+  });
+
+  @override
+  String toString() => 'Candidate(${deadline.id}, $score, $reasons)';
+}
+
+sealed class MatchOutcome {
+  const MatchOutcome();
+}
+
+/// One deadline is clearly meant.
+class Winner extends MatchOutcome {
+  final Candidate candidate;
+
+  const Winner(this.candidate);
+
+  @override
+  String toString() => 'Winner($candidate)';
+}
+
+/// The student must choose.
+class Ask extends MatchOutcome {
+  /// Best first.
+  final List<Candidate> candidates;
+
+  const Ask(this.candidates);
+
+  @override
+  String toString() => 'Ask($candidates)';
+}
+
+/// No stored deadline fits.
+class NoMatch extends MatchOutcome {
+  const NoMatch();
+
+  @override
+  String toString() => 'NoMatch()';
+}
+
+/// Scores [clause], sent as [message], against the deadlines of its group.
+MatchOutcome matchChange(
+  Clause clause,
+  ChatMessage message,
+  List<Deadline> deadlines, {
+  required int Function(Deadline) messagesSince,
+}) {
+  final possible = deadlines
+      .where((d) => !_ruledOut(clause.topic, d, message.sentAt))
+      .toList();
+  final eligible = possible
+      .where((d) => !_unknownMismatch(clause.topic, d.topic))
+      .toList();
+
+  final candidates = [
+    for (final deadline in possible)
+      _score(
+        clause,
+        message,
+        deadline,
+        messagesSince: messagesSince,
+        onlyOne: eligible.length == 1 && identical(eligible.single, deadline),
+      ),
+  ]..sort(_bestFirst);
+
+  // A subject word nobody recognises, and no deadline shares it.
+  final unknown = clause.topic.unknownSubject;
+  if (unknown != null &&
+      !possible.any((d) => _sameWord(unknown, _subjectOf(d.topic)))) {
+    return Ask(candidates);
+  }
+
+  final kept = candidates
+      .where(
+        (c) =>
+            c.score >= _minimumScore ||
+            (_isPastDue(c.deadline.due, message.sentAt) &&
+                _sharesSubjectOrNumber(clause.topic, c.deadline.topic)),
+      )
+      .toList();
+  if (kept.isEmpty) return const NoMatch();
+
+  final ranked = kept.where((c) => eligible.contains(c.deadline)).toList();
+  if (ranked.isEmpty) return Ask(kept);
+
+  final best = ranked.first;
+  final clearLead =
+      ranked.length == 1 || best.score - ranked[1].score >= _leadToWin;
+  final needed = _movesLater(clause, best.deadline)
+      ? _scoreToMoveLater
+      : _scoreToMoveEarlier;
+  if (clearLead &&
+      best.score >= needed &&
+      !_isPastDue(best.deadline.due, message.sentAt)) {
+    return Winner(best);
+  }
+  return Ask(kept);
+}
+
+bool _ruledOut(Topic named, Deadline deadline, DateTime sentAt) {
+  final topic = deadline.topic;
+  final differentSubject =
+      named.subject != null &&
+      topic.subject != null &&
+      !_sameWord(named.subject, topic.subject);
+  final differentNumber =
+      named.number != null &&
+      topic.number != null &&
+      named.number != topic.number;
+  return deadline.status != DeadlineStatus.open ||
+      differentSubject ||
+      differentNumber ||
+      (_isPastDue(deadline.due, sentAt) &&
+          _calendarDays(deadline.due.day, sentAt) > _maxDaysPastDue);
+}
+
+/// Whether an unrecognised subject word on either side disagrees with the other
+/// side's subject. Such a deadline can be offered but never wins.
+bool _unknownMismatch(Topic named, Topic topic) {
+  if (named.unknownSubject == null && topic.unknownSubject == null) {
+    return false;
+  }
+  final a = _subjectOf(named);
+  final b = _subjectOf(topic);
+  return a != null && b != null && !_sameWord(a, b);
+}
+
+Candidate _score(
+  Clause clause,
+  ChatMessage message,
+  Deadline deadline, {
+  required int Function(Deadline) messagesSince,
+  required bool onlyOne,
+}) {
+  var score = 0;
+  final reasons = <String>[];
+  void add(int points, String reason) {
+    score += points;
+    reasons.add(reason);
+  }
+
+  final named = clause.topic;
+  final topic = deadline.topic;
+  final subject = _subjectOf(named);
+  if (_sameWord(subject, _subjectOf(topic))) {
+    add(_sameSubjectPoints, 'same subject: $subject');
+  }
+  if (named.number != null && named.number == topic.number) {
+    add(_sameNumberPoints, 'same number: ${named.number}');
+  }
+  final kind = named.kind;
+  if (kind != null && topic.kind != null) {
+    if (kind == topic.kind) {
+      add(_sameKindPoints, 'same kind: ${kind.name}');
+    } else {
+      add(_differentKindPoints, 'different kind: ${kind.name}');
+    }
+  }
+  final old = clause.oldDate;
+  if (old != null &&
+      old.day == deadline.due.day &&
+      (old.minuteOfDay == null ||
+          old.minuteOfDay == deadline.due.minuteOfDay)) {
+    add(_oldDatePoints, 'names the old date');
+  }
+  if (onlyOne) add(_onlyCandidatePoints, 'only open deadline that fits');
+  final history = deadline.history;
+  if (history.isNotEmpty) {
+    if (messagesSince(deadline) <= _recentMessages &&
+        message.sentAt.difference(history.last.at) <= _recentTime) {
+      add(_recentPoints, 'mentioned recently');
+    }
+    if (history.first.sender == message.sender) {
+      add(_sameSenderPoints, 'same sender as the announcement');
+    }
+  }
+  if (_isPastDue(deadline.due, message.sentAt)) {
+    add(_pastDuePoints, 'already past due');
+  }
+  return Candidate(deadline: deadline, score: score, reasons: reasons);
+}
+
+int _bestFirst(Candidate a, Candidate b) {
+  if (a.score != b.score) return b.score.compareTo(a.score);
+  final byDue = a.deadline.due.compareTo(b.deadline.due);
+  return byDue != 0 ? byDue : a.deadline.id.compareTo(b.deadline.id);
+}
+
+bool _movesLater(Clause clause, Deadline deadline) {
+  final to = clause.date?.due;
+  return (to != null && to.compareTo(deadline.due) > 0) ||
+      (clause.extendByDays ?? 0) > 0;
+}
+
+/// No time means the end of the day.
+bool _isPastDue(DueDate due, DateTime at) {
+  final day = due.day;
+  final minute = due.minuteOfDay;
+  return minute == null
+      ? !at.isBefore(DateTime(day.year, day.month, day.day + 1))
+      : at.isAfter(DateTime(day.year, day.month, day.day, 0, minute));
+}
+
+/// Days from [from] to [to] on the calendar, unaffected by clock changes.
+int _calendarDays(DateTime from, DateTime to) => DateTime.utc(
+  to.year,
+  to.month,
+  to.day,
+).difference(DateTime.utc(from.year, from.month, from.day)).inDays;
+
+String? _subjectOf(Topic topic) => topic.subject ?? topic.unknownSubject;
+
+bool _sameWord(String? a, String? b) =>
+    a != null && b != null && a.toLowerCase() == b.toLowerCase();
+
+bool _sharesSubjectOrNumber(Topic named, Topic topic) =>
+    _sameWord(_subjectOf(named), _subjectOf(topic)) ||
+    (named.number != null && named.number == topic.number);
