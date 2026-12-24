@@ -96,6 +96,9 @@ const _partsOfDay = ['morning', 'evening', 'night'];
 /// How far before sending a date without a year may fall, and how far after.
 const _daysBack = 30, _daysAhead = 335;
 
+/// How far before sending the first day of a range may fall.
+const _rangeDaysBack = 7;
+
 const _ordinalEnding = r'(?:st|nd|rd|th)';
 
 /// No number or word runs into the start of a match.
@@ -131,6 +134,10 @@ RegExp _leading(
   String gap = r'[ \t]+',
 }) => _regExp('^$gap${_any(lexicon, categories)}(?![\\p{L}\\p{N}])');
 
+/// A weekday that may stand, bracketed or not, beside the "to" of a range.
+String _weekdayAside(Lexicon lexicon) =>
+    '(?:\\(?${_any(lexicon, ['weekdays'])}\\)?[ \\t,.]*)?';
+
 /// Reads English and Tanglish dates and times.
 class DateReader {
   final Lexicon _lexicon;
@@ -139,7 +146,8 @@ class DateReader {
   final RegExp _cueBefore, _cueAfter, _notAfterOrdinal, _verbAfterMay;
   final RegExp _weekday, _time, _endOfDay, _notDateBefore, _scoreAfter;
   final RegExp _link, _sameDateLink, _punctuation, _partBefore, _partAfter;
-  final RegExp _extension, _countAfter, _rangeAfter, _rangeEnd, _dateCueBefore;
+  final RegExp _extension, _countAfter, _dateCueBefore;
+  final RegExp _rangeAfter, _rangeGap, _fromBefore;
 
   DateReader._(this._lexicon, {required String month, required String suffix})
     : _weekdays = _lexicon.words('weekdays'),
@@ -171,18 +179,18 @@ class DateReader {
       ),
       _dateCueBefore = _regExp('${_word(_lexicon, ['dateCue'])}[ \\t]+\$'),
       _rangeAfter = _regExp(
-        '^[ \\t]+(?:${_any(_lexicon, ['months'])}[ \\t]+)?'
+        '^[ \\t,]*${_weekdayAside(_lexicon)}'
         '${_any(_lexicon, ['rangeWord'])}(?![\\p{L}\\p{N}])',
       ),
-      _rangeEnd = _regExp(
+      _rangeGap = _regExp(
+        '^[ \\t,.)]*${_weekdayAside(_lexicon)}'
+        '${_any(_lexicon, ['rangeWord'])}(?![\\p{L}\\p{N}])'
+        '[ \\t,]*${_weekdayAside(_lexicon)}'
+        '(?:${_any(_lexicon, ['article'])}[ \\t]+)?\$',
+      ),
+      _fromBefore = _regExp(
         '${_word(_lexicon, ['rangeStart'])}[ \\t]+'
-        '(?:${_any(_lexicon, ['article'])}[ \\t]+)?'
-        // The first day: "9th", "9 january", "9th of january" or "january 9".
-        '(?:\\d{1,2}$_ordinalEnding?[ \\t]+'
-        '(?:${_any(_lexicon, ['dayOfMonth'])}[ \\t]+)?$month'
-        '|$month[ \\t]+\\d{1,2}$_ordinalEnding?'
-        '|\\d{1,2}$_ordinalEnding)'
-        '[ \\t]+${_any(_lexicon, ['rangeWord'])}[ \\t]+'
+        '(?:${_any(_lexicon, ['weekdays'])}[ \\t,]+)?'
         '(?:${_any(_lexicon, ['article'])}[ \\t]+)?\$',
       ),
       _cueAfter = _leading(_lexicon, ['ordinalSuffixCue'], gap: r'[ \t]*'),
@@ -249,13 +257,12 @@ class DateReader {
 
   /// The dates in [normalised], in text order, counted from [sentAt].
   List<DateReading> read(String normalised, DateTime sentAt) {
-    final weekdays = _weekdayNames(normalised);
-    final written = _writtenDates(normalised, sentAt, weekdays);
-    final dates = _join(normalised, [
-      ...written,
-      ...weekdays,
+    final named = [
+      ..._weekdayNames(normalised),
       ..._relativeDays(normalised, sentAt),
-    ]);
+    ];
+    final written = _writtenDates(normalised, sentAt, named);
+    final dates = _join(normalised, [...written, ...named]);
     final times = _times(normalised, written);
     if (dates.isEmpty) return _bareTimes(times, sentAt);
 
@@ -288,12 +295,9 @@ class DateReader {
 
   // Finding days.
 
-  /// Numeric, month-name and ordinal dates.
-  List<_Date> _writtenDates(
-    String text,
-    DateTime sentAt,
-    List<_Date> weekdays,
-  ) {
+  /// Numeric, month-name and ordinal dates. [named] are the weekdays and
+  /// relative days of the same text.
+  List<_Date> _writtenDates(String text, DateTime sentAt, List<_Date> named) {
     final found = <_Date>[];
     void add(int start, int end, DateTime? day) {
       if (!found.any((d) => start < d.end && d.start < end)) {
@@ -344,37 +348,108 @@ class DateReader {
 
     for (final m in _ordinal.allMatches(text)) {
       final day = int.parse(m[1]!);
-      if (day >= 1 && day <= 31 && _isDayOfMonth(text, m, weekdays)) {
-        // The second day of a range is placed next to the first.
-        final first = _rangeEnd.hasMatch(text.substring(0, m.start))
-            ? _dayBefore(found, m.start)
-            : null;
-        add(
-          m.start,
-          m.end,
-          first == null
-              ? _nextDayOfMonth(day, sentAt)
-              : _nearestDayOfMonth(day, first, sentAt),
-        );
-      }
+      if (day < 1 || day > 31) continue;
+      final first = _rangeFirst(text, m.start, [...found, ...named], sentAt);
+      if (!_isDayOfMonth(text, m, named, endsRange: first != null)) continue;
+      final startsRange =
+          _fromBefore.hasMatch(text.substring(0, m.start)) &&
+          _rangeAfter.hasMatch(text.substring(m.end));
+      add(
+        m.start,
+        m.end,
+        first != null
+            ? _secondOfRange(day, first, sentAt)
+            : startsRange
+            ? _firstOfRange(text, m.end, day, found, sentAt)
+            : _nextDayOfMonth(day, sentAt),
+      );
     }
     return found;
   }
 
-  /// The day of the date in [found] written last before [position], if any.
-  DateTime? _dayBefore(List<_Date> found, int position) {
-    _Date? nearest;
+  /// The day of the date in [dates] that "to" or "till" links to the number at
+  /// [position], or null. A written date counts before a relative day, and
+  /// either before a weekday.
+  DateTime? _rangeFirst(
+    String text,
+    int position,
+    List<_Date> dates,
+    DateTime sentAt,
+  ) {
+    int rank(_Date date) => date.written != null
+        ? 2
+        : date.relative != null
+        ? 1
+        : 0;
+    _Date? first;
+    for (final date in dates) {
+      if (date.isUnusable ||
+          date.end > position ||
+          !_rangeGap.hasMatch(text.substring(date.end, position))) {
+        continue;
+      }
+      if (first == null || rank(date) > rank(first)) first = date;
+    }
+    if (first == null) return null;
+    return first.written ??
+        first.relative ??
+        _comingWeekday(first, null, sentAt).$1;
+  }
+
+  /// The first day of a range when it names no month: the month of the second
+  /// if that names one. Otherwise the day nearest to sending, which may be up
+  /// to [_rangeDaysBack] days ago.
+  DateTime? _firstOfRange(
+    String text,
+    int end,
+    int day,
+    List<_Date> found,
+    DateTime sentAt,
+  ) {
     for (final date in found) {
-      if (date.end <= position && (nearest == null || date.end > nearest.end)) {
-        nearest = date;
+      final second = date.written;
+      if (second != null &&
+          date.start >= end &&
+          _rangeGap.hasMatch(text.substring(end, date.start))) {
+        return _dayIn(second.year, second.month, day);
       }
     }
-    return nearest?.written;
+    final today = DateTime(sentAt.year, sentAt.month, sentAt.day);
+    final earliest = DateTime(
+      today.year,
+      today.month,
+      today.day - _rangeDaysBack,
+    );
+    for (final month in [today.month - 1, today.month]) {
+      final date = _dayIn(today.year, month, day);
+      if (date != null && !date.isBefore(earliest) && !date.isAfter(today)) {
+        return date;
+      }
+    }
+    return _nextDayOfMonth(day, sentAt);
+  }
+
+  /// The second day of a range when it names no month.
+  DateTime? _secondOfRange(int day, DateTime first, DateTime sentAt) =>
+      day > first.day
+      ? _dayIn(first.year, first.month, day)
+      : _nearestDayOfMonth(day, first, sentAt);
+
+  /// The day in that month, or null if the month is too short.
+  DateTime? _dayIn(int year, int month, int day) {
+    final date = DateTime(year, month, day);
+    return date.day == day ? date : null;
   }
 
   /// Whether an ordinal is a day of the month: marked by a word such as "by"
-  /// or "ku", or written beside a weekday. "By 1st hour" numbers the hour.
-  bool _isDayOfMonth(String text, Match ordinal, List<_Date> weekdays) {
+  /// or "ku", ending a range, or written beside a weekday. "By 1st hour"
+  /// numbers the hour.
+  bool _isDayOfMonth(
+    String text,
+    Match ordinal,
+    List<_Date> named, {
+    required bool endsRange,
+  }) {
     final after = text.substring(ordinal.end);
     if (_notAfterOrdinal.hasMatch(after)) return false;
     final before = text.substring(0, ordinal.start);
@@ -383,18 +458,16 @@ class DateReader {
     if (_isKindNext(after) && !_lexicon.words('kindCue').contains(cue)) {
       return false;
     }
-    if (_cueAfter.hasMatch(after)) return true;
-    // The second day of "from 9th to 12th".
-    if (_rangeEnd.hasMatch(before)) return true;
+    if (endsRange || _cueAfter.hasMatch(after)) return true;
     // "From 3rd" is a date only as the start of a range.
     if (cue != null &&
         (!_lexicon.words('rangeStart').contains(cue) ||
             _rangeAfter.hasMatch(after))) {
       return true;
     }
-    return weekdays.any(
+    return named.any(
       (day) =>
-          !day.isUnusable &&
+          day.weekday != null &&
           (_joined(text, day.end, ordinal.start, _sameDateLink) ||
               _joined(text, ordinal.end, day.start, _sameDateLink)),
     );

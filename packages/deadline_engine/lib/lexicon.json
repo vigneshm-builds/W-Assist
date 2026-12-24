@@ -96,7 +96,7 @@
     "notDate": ["batch", "batches", "team", "teams", "group", "groups", "section", "sections", "unit", "units", "chapter", "chapters", "page", "pages", "marks", "mark", "module", "modules", "score", "scores"],
     "notAfterOrdinal": ["of", "next", "half", "halves", "week", "bench", "std", "hour", "period", "year", "yr", "yrs", "sem", "semester", "floor", "block", "lab", "unit", "units", "module", "chapter", "page", "batch", "class", "standard", "internal", "internals", "review", "time"],
     "countNoun": ["marks", "mark", "units", "unit", "questions", "question", "hours", "hour", "mins", "minutes", "pages", "chapters", "programs", "sums"],
-    "rangeWord": ["to"],
+    "rangeWord": ["to", "till"],
     "sameDateLink": ["on", "ku", "kku", "kulla", "the"],
     "nextWeek": ["next week"],
     "past": ["last", "previous", "pona"],

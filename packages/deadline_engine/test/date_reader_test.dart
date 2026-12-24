@@ -556,7 +556,39 @@ void main() {
     reads('from 20th to 25th', [jan(20), jan(25)]);
     reads('from 15th january to 12th', [jan(15), jan(12)]);
     reads('from 15th march to 12th', [day(3, 15), day(3, 12)]);
-    reads('from 15th to 12th february', [jan(15), day(2, 12)]);
+    reads('from 15th to 12th february', [day(2, 15), day(2, 12)]);
+
+    // A range may start with any kind of date.
+    // "preponed from 15th to 12th" is covered above.
+    reads('preponed from 15/1 to 12th', [jan(15), jan(12)]);
+    reads('preponed from 15th jan 2027 to 12th', [jan(15), jan(12)]);
+    reads('from 9/1 to 12th', [jan(9), jan(12)]);
+    for (final first in [
+      'moved from 30/3',
+      'from 30.3.2027',
+      'from march 30, 2027',
+      'from 30th march (tuesday)',
+      'from 30th march,',
+    ]) {
+      reads('$first to 2nd', [day(3, 30), day(4, 2)]);
+    }
+    reads('from friday to 20th', [jan(8), jan(20)]);
+    reads('from tomorrow to 12th', [jan(5), jan(12)]);
+    reads('moved from tuesday 30 march to friday 2nd', [day(3, 30), day(4, 2)]);
+    reads('moved from 3rd to 12th', [jan(3), jan(12)]);
+    reads('from 2nd to 31st', [jan(2), jan(31)]);
+    reads('from 9th to 12th of march', [day(3, 9), day(3, 12)]);
+    reads('from 9th march till 12th', [day(3, 9), day(3, 12)]);
+    reads('from 9th till 12th', [jan(9), jan(12)]);
+    reads('from 9th (saturday) to 12th', [jan(9), jan(12)]);
+    reads('from 9th to 12/3', [day(3, 9), day(3, 12)]);
+    reads('from 15th feb to 30th', [day(2, 15)]);
+    test('a weekday that disagrees with the first date of a range', () {
+      expect(dates('from monday 30th march to 2nd', morning), [
+        (jan(4), day(3, 30)),
+        (day(4, 2), null),
+      ]);
+    });
 
     // A comma between the weekday and the week.
     reads('friday, next week', [jan(15)]);
