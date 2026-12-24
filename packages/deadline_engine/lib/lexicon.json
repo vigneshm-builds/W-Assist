@@ -171,6 +171,7 @@
     "placeWord": ["in", "at", "after", "during", "before"],
     "reportWord": ["it", "said", "says", "told", "tells"],
     "classWord": ["class", "classes", "lecture", "lectures", "lab", "labs", "period", "periods", "hour", "hours", "session", "sessions", "meeting", "meetings"],
+    "labWord": ["lab", "labs"],
     "linkingWord": ["is", "was", "has", "got", "has been", "is been"],
     "fileEnding": ["pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx", "txt", "jpg", "jpeg", "png", "zip", "com", "org", "edu", "gle"],
     "notSubject": ["pdf", "hod", "cr", "ok", "note", "imp", "fyi", "ppt", "all", "the", "new", "our", "your", "this", "lab", "guys", "dear", "pls", "plz", "final", "mini", "major", "minor", "model", "unit", "internal", "last", "urgent", "important"]

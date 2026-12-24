@@ -24,13 +24,32 @@ class GroupReplay {
   late final _inClass = unicodeRegExp(
     '$notAfterWord${anyOf(_lexicon.words('placeWord'))} '
     r'(?!\d+(?:[.:]\d+)? ?(?:am|pm)? )(?:[^\s,.;]+ ){0,2}?'
-    '${anyOf(_lexicon.words('classWord'))}$notBeforeWord',
+    '${anyOf(_lexicon.words('classWord'))}'
+    '(?: ${anyOf(_lexicon.words('classWord'))})*$notBeforeWord',
   );
 
   /// A class that something is said about, not "lab sir told it".
   late final _classItself = unicodeRegExp(
     '$notAfterWord${anyOf(_lexicon.words('classWord'))}$notBeforeWord'
     '(?!.*$notAfterWord${anyOf(_lexicon.words('reportWord'))}$notBeforeWord)',
+  );
+
+  /// A word for moving or cancelling, also in "won't extend".
+  late final _changeWord = unicodeRegExp(
+    '$notAfterWord${anyOf([
+      for (final c in ['change', 'postponed', 'extend', 'cancel', 'refusable']) ..._lexicon.words(c),
+    ])}$notBeforeWord',
+  );
+
+  late final _negation = unicodeRegExp(
+    '$notAfterWord${anyOf(_lexicon.words('negation'))}$notBeforeWord',
+  );
+
+  /// What may stand between such a word and its new date: "DBMS assignment 2
+  /// to".
+  late final _toDate = unicodeRegExp(
+    r'^(?: [^\s,.:;]+){0,5} to '
+    '(?:${anyOf([..._lexicon.words('article'), ..._lexicon.words('beforeDay')])} )?\$',
   );
 
   GroupReplay(this._lexicon);
@@ -386,7 +405,8 @@ class GroupReplay {
       _lexicon.has(category, _lexicon.normalise(said.clause.text));
 
   /// The deadlines whose recent move to a later date [said] denies, each with
-  /// the date from before. "No further extension" denies nothing.
+  /// the date from before. "No further extension" denies nothing, and "not moved
+  /// to 8 Jan" the move to that date.
   Map<TrackedDeadline, DueDate> _deniedMoves(Said said) {
     final reading = said.clause.date;
     if (reading == null &&
@@ -398,12 +418,36 @@ class GroupReplay {
       'retraction',
       _lexicon.normalise(said.message.text),
     );
+    final refusesDate = reading != null && _refusesMoveTo(reading, said);
     return {
       for (final t in _named(said))
-        t: ?reading != null
-            ? _justMovedFrom(reading, t, said)
-            : t.dateBeforeMove(said.message, retracts: retracts),
+        t: ?reading == null || refusesDate && _names(reading, t.deadline.due)
+            ? t.dateBeforeMove(said.message, retracts: retracts)
+            : _justMovedFrom(reading, t, said),
     };
+  }
+
+  /// Whether [said] refuses a move to the date in [reading], as "won't extend to
+  /// Friday" does. "No extension, 8 Jan only" and "not cancelled, just moved to
+  /// 8 Jan" refuse something else.
+  bool _refusesMoveTo(DateReading reading, Said said) {
+    if (_has('furtherWord', said)) return false;
+    // As the clause reader saw it, so that the place of the date fits.
+    final text = _lexicon
+        .normalise(said.clause.text)
+        .trim()
+        .replaceAll(RegExp(r'\s+'), ' ');
+    if (reading.start > text.length) return false;
+    final words = _changeWord.allMatches(text).toList();
+    final at = words.lastIndexWhere((w) => w.end <= reading.start);
+    if (at < 0 ||
+        !_toDate.hasMatch(text.substring(words[at].end, reading.start))) {
+      return false;
+    }
+    final since = at == 0 ? 0 : words[at - 1].end;
+    return _negation.hasMatch(text.substring(since, words[at].start)) ||
+        // "Extended to 8 Jan illa".
+        words.length == 1 && _negation.hasMatch(text.substring(reading.start));
   }
 
   /// The date in [reading] from which [known] was just moved to a later one, or
@@ -439,11 +483,12 @@ class GroupReplay {
   /// When it names no work, only a recent cancellation counts, and only if the
   /// text speaks of one or gives a date that no open deadline has. "Class is
   /// not cancelled" is about no work, and "cancelled, not postponed" does not
-  /// deny its own cancellation.
+  /// deny its own cancellation. But "DBMS lab" may be the lab exam or record.
   List<TrackedDeadline> _denied(Said said) {
     final aboutClass = _deniesClassCancelled(said);
     final topic = said.clause.topic;
-    if (aboutClass && topic.kind == null && topic.number == null) {
+    final onlyClass = aboutClass && topic.kind == null && topic.number == null;
+    if (onlyClass && !(namesSubject(topic) && _has('labWord', said))) {
       return const [];
     }
     final takesBack = !aboutClass && _has('cancel', said);
@@ -452,6 +497,8 @@ class GroupReplay {
         if (t.deadline.status == DeadlineStatus.cancelled &&
             couldName(topic, t.deadline.topic) &&
             !isLongPast(t.deadline, said.message.sentAt) &&
+            (!onlyClass ||
+                _isLabWork(t.deadline) && t.wasJustCancelled(said.message)) &&
             (takesBack || t.deadline.history.last.messageId != said.message.id))
           t,
     ];
@@ -523,6 +570,11 @@ List<DueDate> _datesIn(DateReading reading) => [
   reading.due,
   ?reading.alternative,
 ];
+
+/// Whether "lab" can be short for [deadline].
+bool _isLabWork(Deadline deadline) =>
+    deadline.topic.kind == TaskKind.exam ||
+    deadline.topic.kind == TaskKind.record;
 
 /// Whether [due] is one of the dates [reading] may mean.
 bool _names(DateReading reading, DueDate due) =>

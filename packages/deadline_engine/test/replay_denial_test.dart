@@ -616,6 +616,7 @@ void main() {
       'At 9 am class is not cancelled',
       'DBMS class is not cancelled',
       'DBMS lab is not cancelled tomorrow',
+      'DBMS lab is not cancelled',
     ]) {
       test('a message about a class is silent: $text', () {
         final result = after(text);
@@ -635,6 +636,7 @@ void main() {
       'sir told in DBMS class not cancelled',
       'Lab sir told it is not cancelled',
       'Class teacher said not cancelled',
+      'Asked in lab session not cancelled',
     ]) {
       test('a denial given in class asks: $text', () {
         expect(kinds(after(text)), [QuestionKind.conflict]);
@@ -674,6 +676,79 @@ void main() {
       ]) {
         expect(kinds(after(text)), [QuestionKind.conflict], reason: text);
       }
+    });
+  });
+
+  for (final work in ['DBMS lab exam', 'DBMS lab record']) {
+    group('after "$work cancelled"', () {
+      List<QuestionKind> after(String text, {int day = 5}) => kinds(
+        run([
+          say('$work on 8 Jan', at(4)),
+          say('$work cancelled', at(5, 9), by: 'Priya'),
+          say(text, at(day, 10), by: 'Bala'),
+        ]),
+      );
+
+      test('"DBMS lab is not cancelled" asks', () {
+        expect(after('DBMS lab is not cancelled'), [QuestionKind.conflict]);
+      });
+
+      test('a message about another class is silent', () {
+        expect(after('DBMS class is not cancelled'), isEmpty);
+        expect(after('OS lab is not cancelled'), isEmpty);
+      });
+
+      test('"DBMS lab is not cancelled" is silent a day later', () {
+        expect(after('DBMS lab is not cancelled', day: 6), isEmpty);
+      });
+    });
+  }
+
+  group('a refusal with the date of the move', () {
+    ReplayResult after(String text, {String by = 'Bala'}) => run([
+      a2,
+      say('DBMS assignment 2 extended to Friday', at(5, 9), by: 'Priya'),
+      say(text, at(5, 10), by: by),
+    ]);
+
+    for (final text in [
+      "Sir won't extend DBMS assignment 2 to Friday",
+      'DBMS assignment 2 is not moved to 8 Jan',
+      "Sir won't extend to Friday",
+      'DBMS assignment 2 will not be postponed to this Friday',
+      'No extension to 8 Jan for DBMS assignment 2',
+      'DBMS assignment 2 extended to 8 Jan illa',
+    ]) {
+      test('denies it: $text', () {
+        final result = after(text);
+        expect(kinds(result), [QuestionKind.conflict]);
+        final d = result.deadlines.single;
+        expect(d.due, jan(8));
+        expect(d.reminderDates, [jan(6), jan(8)]);
+      });
+    }
+
+    test('confirms it when something else is refused', () {
+      for (final text in [
+        'No extension, 8 Jan only',
+        'DBMS assignment 2 is not moved, 8 Jan only',
+        'DBMS assignment 2 is not moved to 11 Jan, 8 Jan only',
+        'DBMS assignment 2 not cancelled just moved to 8 Jan',
+        'DBMS assignment 2 is moved to 8 Jan not cancelled',
+        'No extension for DBMS assignment 2 after it was extended to 8 Jan',
+        'No change: DBMS assignment 2 extended to 8 Jan only',
+        'DBMS assignment 2 will not be extended again to 8 Jan',
+      ]) {
+        expect(after(text).questions, isEmpty, reason: text);
+      }
+    });
+
+    test('is silent from the mover, unless taken back', () {
+      const text = 'DBMS assignment 2 is not moved to 8 Jan';
+      expect(after(text, by: 'Priya').questions, isEmpty);
+      expect(kinds(after('Sorry, $text', by: 'Priya')), [
+        QuestionKind.conflict,
+      ]);
     });
   });
 
