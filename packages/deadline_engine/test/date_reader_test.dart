@@ -590,6 +590,21 @@ void main() {
       ]);
     });
 
+    // A time between the first date and "to".
+    reads('from 9th jan 5 pm to 12th', [jan(9, 1020), jan(12)]);
+    reads('from friday 5 pm to 12th 6 pm', [jan(8, 1020), jan(12, 1080)]);
+    reads('from 9th 5 pm till 12th', [jan(9, 1020), jan(12)]);
+
+    // An ordinal after "last date" and the like.
+    reads('last date for fees is 10th', [jan(10)]);
+    reads('due date 10th', [jan(10)]);
+    reads('deadline: 10th', [jan(10)]);
+    reads('last date is the 10th', [jan(10)]);
+    reads('submission - 10th', [jan(10)]);
+    reads('deadline for 2nd years is friday', [jan(8)]);
+    reads('last date for 2nd assignment is friday', [jan(8)]);
+    reads('last date over. 10th', []);
+
     // A comma between the weekday and the week.
     reads('friday, next week', [jan(15)]);
     reads('last week, friday', []);

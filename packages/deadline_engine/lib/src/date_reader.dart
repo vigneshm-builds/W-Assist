@@ -148,6 +148,7 @@ class DateReader {
   final RegExp _link, _sameDateLink, _punctuation, _partBefore, _partAfter;
   final RegExp _extension, _countAfter, _dateCueBefore;
   final RegExp _rangeAfter, _rangeGap, _fromBefore;
+  final RegExp _timeAside, _deadlineBefore;
 
   DateReader._(this._lexicon, {required String month, required String suffix})
     : _weekdays = _lexicon.words('weekdays'),
@@ -178,6 +179,15 @@ class DateReader {
         '(?:${_any(_lexicon, ['article'])}[ \\t]+)?\$',
       ),
       _dateCueBefore = _regExp('${_word(_lexicon, ['dateCue'])}[ \\t]+\$'),
+      _timeAside = _regExp(
+        '(?<![\\p{L}\\p{N}])(?:\\d{1,2}(?:[:.]\\d{2}[ \\t]*(?:$suffix)?'
+        '|[ \\t]*(?:$suffix))|${_any(_lexicon, ['endOfDay'])})'
+        '(?![\\p{L}\\p{N}])',
+      ),
+      _deadlineBefore = _regExp(
+        '${_word(_lexicon, ['deadlineCue'])}'
+        r'(?:[ \t]+\p{L}+){0,5}[ \t]*[:\-]?[ \t]*$',
+      ),
       _rangeAfter = _regExp(
         '^[ \\t,]*${_weekdayAside(_lexicon)}'
         '${_any(_lexicon, ['rangeWord'])}(?![\\p{L}\\p{N}])',
@@ -353,7 +363,7 @@ class DateReader {
       if (!_isDayOfMonth(text, m, named, endsRange: first != null)) continue;
       final startsRange =
           _fromBefore.hasMatch(text.substring(0, m.start)) &&
-          _rangeAfter.hasMatch(text.substring(m.end));
+          _toFollows(text.substring(m.end));
       add(
         m.start,
         m.end,
@@ -385,7 +395,7 @@ class DateReader {
     for (final date in dates) {
       if (date.isUnusable ||
           date.end > position ||
-          !_rangeGap.hasMatch(text.substring(date.end, position))) {
+          !_isRangeGap(text.substring(date.end, position))) {
         continue;
       }
       if (first == null || rank(date) > rank(first)) first = date;
@@ -395,6 +405,14 @@ class DateReader {
         first.relative ??
         _comingWeekday(first, null, sentAt).$1;
   }
+
+  /// Whether only "to" or "till" links the two sides of [gap], times apart.
+  bool _isRangeGap(String gap) =>
+      _rangeGap.hasMatch(gap.replaceAll(_timeAside, ''));
+
+  /// Whether "to" or "till" comes next, perhaps after a time.
+  bool _toFollows(String after) =>
+      _rangeAfter.hasMatch(after.replaceAll(_timeAside, ''));
 
   /// The first day of a range when it names no month: the month of the second
   /// if that names one. Otherwise the day nearest to sending, which may be up
@@ -410,7 +428,7 @@ class DateReader {
       final second = date.written;
       if (second != null &&
           date.start >= end &&
-          _rangeGap.hasMatch(text.substring(end, date.start))) {
+          _isRangeGap(text.substring(end, date.start))) {
         return _dayIn(second.year, second.month, day);
       }
     }
@@ -459,10 +477,11 @@ class DateReader {
       return false;
     }
     if (endsRange || _cueAfter.hasMatch(after)) return true;
+    // "Last date for fees is 10th".
+    if (_deadlineBefore.hasMatch(before)) return true;
     // "From 3rd" is a date only as the start of a range.
     if (cue != null &&
-        (!_lexicon.words('rangeStart').contains(cue) ||
-            _rangeAfter.hasMatch(after))) {
+        (!_lexicon.words('rangeStart').contains(cue) || _toFollows(after))) {
       return true;
     }
     return named.any(

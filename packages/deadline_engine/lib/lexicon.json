@@ -104,6 +104,7 @@
     "weekLink": ["on", "la", "of"],
     "article": ["the"],
     "rangeStart": ["from"],
+    "deadlineCue": ["last date", "due date", "deadline", "submission"],
     "dateCue": ["by", "on", "before", "till", "due"],
     "kindCue": ["by", "before", "till", "due"],
     "scoreWord": ["marks", "mark", "score", "scores"],
