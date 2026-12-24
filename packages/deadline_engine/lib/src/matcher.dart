@@ -88,9 +88,7 @@ MatchOutcome matchChange(
   final possible = deadlines
       .where((d) => !_ruledOut(clause.topic, d, message.sentAt))
       .toList();
-  final eligible = possible
-      .where((d) => !_unknownMismatch(clause.topic, d.topic))
-      .toList();
+  final onlyOne = _onlyCandidate(clause.topic, possible);
 
   final candidates = [
     for (final deadline in possible)
@@ -99,7 +97,7 @@ MatchOutcome matchChange(
         message,
         deadline,
         messagesSince: messagesSince,
-        onlyOne: eligible.length == 1 && identical(eligible.single, deadline),
+        onlyOne: identical(deadline, onlyOne),
       ),
   ]..sort(_bestFirst);
 
@@ -118,28 +116,68 @@ MatchOutcome matchChange(
       .where(
         (c) =>
             c.score >= _minimumScore ||
-            (_isPastDue(c.deadline.due, message.sentAt) &&
+            (_isPastDue(c.deadline, message.sentAt) &&
                 _sharesSubjectOrNumber(clause.topic, c.deadline.topic)),
       )
       .toList();
   if (kept.isEmpty) return const NoMatch();
 
-  final ranked = kept.where((c) => eligible.contains(c.deadline)).toList();
-  if (ranked.isEmpty) return Ask(kept);
-
-  final best = ranked.first;
-  final clearLead =
-      ranked.length == 1 || best.score - ranked[1].score >= _leadToWin;
+  // Every candidate is a rival, including those that can never win.
+  final best = kept.first;
+  final rivals = candidates
+      .where((c) => c != best && _isRival(clause, message, best, c))
+      .toList();
   final needed = _movesLater(clause, best.deadline)
       ? _scoreToMoveLater
       : _scoreToMoveEarlier;
-  if (clearLead &&
+  if (rivals.isEmpty &&
       best.score >= needed &&
       !_neverWins(clause, best.deadline) &&
-      !_isPastDue(best.deadline.due, message.sentAt)) {
+      !_isPastDue(best.deadline, message.sentAt)) {
     return Winner(best);
   }
-  return Ask(kept);
+  // A rival dropped for its low score is still one of the choices.
+  return Ask({...kept, ...rivals}.toList()..sort(_bestFirst));
+}
+
+/// Whether [other] is too close to [best] for [best] to win.
+bool _isRival(
+  Clause clause,
+  ChatMessage message,
+  Candidate best,
+  Candidate other,
+) {
+  // A deadline just past due may be the one being extended, so it is compared
+  // without its penalty.
+  final score = _isPastDue(other.deadline, message.sentAt)
+      ? other.score - _pastDuePoints
+      : other.score;
+  if (best.score - score < _leadToWin) return true;
+
+  // Told apart only by a number, which [other] does not have.
+  final number = clause.topic.number;
+  return number != null &&
+      _subjectOf(clause.topic) == null &&
+      best.deadline.topic.number == number &&
+      other.deadline.topic.number == null &&
+      other.deadline.topic.kind ==
+          (clause.topic.kind ?? best.deadline.topic.kind);
+}
+
+/// The deadline that gets the point for being the only one that fits.
+///
+/// A named subject narrows the choice to the deadlines sharing it, so an open
+/// deadline with no subject, such as a fee, does not take the point away. With
+/// no subject named, or none sharing it, every deadline still possible counts.
+Deadline? _onlyCandidate(Topic named, List<Deadline> possible) {
+  final open = possible
+      .where((d) => !_unknownMismatch(named, d.topic))
+      .toList();
+  final sharing = open
+      .where((d) => _sameWord(_subjectOf(named), _subjectOf(d.topic)))
+      .toList();
+  final fitting = sharing.isEmpty ? open : sharing;
+  return fitting.length == 1 ? fitting.single : null;
 }
 
 bool _ruledOut(Topic named, Deadline deadline, DateTime sentAt) {
@@ -155,7 +193,7 @@ bool _ruledOut(Topic named, Deadline deadline, DateTime sentAt) {
   return deadline.status != DeadlineStatus.open ||
       differentSubject ||
       differentNumber ||
-      (_isPastDue(deadline.due, sentAt) &&
+      (_isPastDue(deadline, sentAt) &&
           _calendarDays(deadline.due.day, sentAt) > _maxDaysPastDue);
 }
 
@@ -205,7 +243,13 @@ Candidate _score(
   if (old != null && _fitsOldDate(old, deadline.due)) {
     add(_oldDatePoints, 'names the old date');
   }
-  if (onlyOne) add(_onlyCandidatePoints, 'only open deadline that fits');
+  if (onlyOne) {
+    score += _onlyCandidatePoints;
+    if (!_neverWins(clause, deadline) &&
+        !_isPastDue(deadline, message.sentAt)) {
+      reasons.add('only open deadline that fits');
+    }
+  }
   final history = deadline.history;
   if (history.isNotEmpty) {
     if (messagesSince(deadline) <= _recentMessages &&
@@ -216,14 +260,14 @@ Candidate _score(
       add(_sameSenderPoints, 'same sender as the announcement');
     }
   }
-  if (_isPastDue(deadline.due, message.sentAt)) {
+  if (_isPastDue(deadline, message.sentAt)) {
     add(_pastDuePoints, 'already past due');
   }
   return Candidate(deadline: deadline, score: score, reasons: reasons);
 }
 
-/// Whether the message names another kind of work or another old date. Such a
-/// deadline keeps its points, so a near one still forces a question.
+/// Whether the message names another subject word, kind of work or old date.
+/// Such a deadline keeps its points, so a near one still forces a question.
 bool _neverWins(Clause clause, Deadline deadline) {
   final kind = clause.topic.kind;
   final otherKind =
@@ -231,7 +275,9 @@ bool _neverWins(Clause clause, Deadline deadline) {
       deadline.topic.kind != null &&
       kind != deadline.topic.kind;
   final old = clause.oldDate;
-  return otherKind || (old != null && !_fitsOldDate(old, deadline.due));
+  return _unknownMismatch(clause.topic, deadline.topic) ||
+      otherKind ||
+      (old != null && !_fitsOldDate(old, deadline.due));
 }
 
 /// The times are compared only when the message gives one.
@@ -268,8 +314,11 @@ bool _movesLater(Clause clause, Deadline deadline) {
       (clause.extendByDays ?? 0) > 0;
 }
 
-/// No time means the end of the day.
-bool _isPastDue(DueDate due, DateTime at) {
+/// No time means the end of the day. A postponed deadline is waiting for its
+/// new date, so its old one never counts as past.
+bool _isPastDue(Deadline deadline, DateTime at) {
+  if (deadline.flags.contains(DeadlineFlag.postponedNoDate)) return false;
+  final due = deadline.due;
   final day = due.day;
   final minute = due.minuteOfDay;
   return minute == null

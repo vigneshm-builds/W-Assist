@@ -213,34 +213,38 @@ void main() {
   });
 
   group('direction', () {
-    // A deadline with no subject takes away the "only one" point, leaving the
-    // DBMS deadline on exactly 4 with a lead of 4.
-    final open = [deadline('a', assignment), deadline('other', topic())];
+    // Named by number alone, with a second deadline taking away the "only one"
+    // point: 'a' scores exactly 4 with a lead of 4.
+    final two = topic(null, null, 2);
+    final open = [
+      deadline('a', topic('DBMS', TaskKind.assignment, 2)),
+      deadline('other', topic(null, TaskKind.record)),
+    ];
 
     test('4 points are enough to move earlier', () {
-      expect(winner(match(clause(dbms, to: on(wednesday)), open)), 'a');
+      expect(winner(match(clause(two, to: on(wednesday)), open)), 'a');
     });
 
     test('4 points are not enough to move later', () {
-      expect(asked(match(clause(dbms, to: on(friday)), open)), ['a']);
+      expect(asked(match(clause(two, to: on(friday)), open)), ['a']);
     });
 
     test('an extension counts as moving later', () {
-      final change = clause(dbms, dated: false, extendBy: 2);
+      final change = clause(two, dated: false, extendBy: 2);
       expect(asked(match(change, open)), ['a']);
     });
 
     test('a time on the same day is earlier than no time', () {
-      final change = clause(dbms, to: on(thursday, 17 * 60));
+      final change = clause(two, to: on(thursday, 17 * 60));
       expect(winner(match(change, open)), 'a');
     });
 
     test('cancellation, confirmation, postponement and equal date need 4', () {
       for (final change in [
-        clause(dbms, type: MessageClass.cancellation, dated: false),
-        clause(dbms, type: MessageClass.postponedNoDate, dated: false),
-        clause(dbms, type: MessageClass.confirmation, to: on(thursday)),
-        clause(dbms, to: on(thursday)),
+        clause(two, type: MessageClass.cancellation, dated: false),
+        clause(two, type: MessageClass.postponedNoDate, dated: false),
+        clause(two, type: MessageClass.confirmation, to: on(thursday)),
+        clause(two, to: on(thursday)),
       ]) {
         expect(winner(match(change, open)), 'a', reason: '$change');
       }
@@ -251,9 +255,99 @@ void main() {
         MessageClass.cancellation,
         MessageClass.postponedNoDate,
       ]) {
-        final change = clause(dbms, type: type, to: on(friday));
+        final change = clause(two, type: type, to: on(friday));
         expect(winner(match(change, open)), 'a', reason: type.name);
       }
+    });
+  });
+
+  group('every rival is compared', () {
+    final dsa = topic(null, null, null, 'DSA');
+    final dsaAssignment = topic(null, TaskKind.assignment, 2, 'DSA');
+
+    test('a higher known subject stops a bare unknown one from winning', () {
+      final outcome = match(clause(dsaAssignment), [
+        deadline('bare', dsa),
+        deadline('ds', topic('Data Structures', TaskKind.assignment, 2)),
+      ]);
+      expect(asked(outcome), ['ds', 'bare']);
+    });
+
+    test('a higher unknown subject stops a bare known one from winning', () {
+      final outcome = match(clause(topic('DBMS', TaskKind.assignment, 2)), [
+        deadline('bare', dbms),
+        deadline('other', topic(null, TaskKind.assignment, 2, 'Database')),
+      ]);
+      expect(asked(outcome), ['other', 'bare']);
+    });
+
+    test('a near unknown subject stops an unnumbered assignment', () {
+      final outcome = match(clause(topic('DBMS', TaskKind.assignment, 2)), [
+        deadline('bare', assignment),
+        deadline('other', topic(null, TaskKind.assignment, 2, 'Database')),
+      ]);
+      expect(asked(outcome), ['bare', 'other']);
+    });
+
+    test('a shared unknown subject beats an unrelated deadline', () {
+      final outcome = match(clause(dsa), [
+        deadline('d', dsa),
+        deadline('a', assignment),
+      ]);
+      expect(winner(outcome), 'd');
+    });
+
+    test('a past-due rival is compared without its penalty', () {
+      final outcome = match(clause(assignment), [
+        deadline('a1', topic('DBMS', TaskKind.assignment, 1), due: on(1)),
+        deadline('a2', topic('DBMS', TaskKind.assignment, 2)),
+      ]);
+      expect(asked(outcome), ['a2', 'a1']);
+    });
+
+    test('a number without a subject asks beside an unnumbered one', () {
+      final os = deadline('os', topic('OS', TaskKind.assignment, 2));
+      final change = clause(topic(null, TaskKind.assignment, 2));
+      expect(winner(match(change, [os])), 'os');
+      expect(asked(match(change, [os, deadline('d', assignment)])), [
+        'os',
+        'd',
+      ]);
+      // Said without the kind, the unnumbered one scores nothing but is listed.
+      final bare = clause(topic(null, null, 2));
+      expect(asked(match(bare, [os, deadline('d', assignment)])), ['os', 'd']);
+    });
+
+    test('a postponed deadline takes its new date after the old one', () {
+      final postponed = deadline(
+        'a',
+        assignment,
+      ).copyWith(flags: {DeadlineFlag.postponedNoDate});
+      final from = message(at: DateTime(2026, 3, 10, 9));
+      final outcome = match(clause(assignment, to: on(13)), [
+        postponed,
+      ], from: from);
+      expect(winner(outcome), 'a');
+      expect(
+        (outcome as Winner).candidate.reasons,
+        isNot(contains('already past due')),
+      );
+    });
+
+    test('a subject picks its only deadline despite unrelated ones', () {
+      final outcome = match(clause(dbms), [
+        deadline('a', assignment),
+        deadline('fee', topic(null, TaskKind.fee)),
+      ]);
+      expect(winner(outcome), 'a');
+    });
+
+    test('a deadline that can never win is not called the only one', () {
+      final outcome = match(clause(assignment), [deadline('r', record)]);
+      expect(
+        (outcome as Ask).candidates.single.reasons,
+        isNot(contains('only open deadline that fits')),
+      );
     });
   });
 
