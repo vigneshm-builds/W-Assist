@@ -110,6 +110,41 @@ void main() {
     expect(merged.last.id, 'kept');
   });
 
+  test('export minutes pair with notification seconds in order', () {
+    final stored = [
+      for (var i = 0; i < 3; i++)
+        msg('ok', at(18, 42 + i, 55), source: MessageSource.notification),
+    ];
+    final merged = mergeMessages(stored, [
+      for (var i = 0; i < 3; i++) msg('ok', at(18, 42 + i)),
+    ]);
+    expect(merged, stored);
+  });
+
+  test('an edit pairs with the original of its own minute', () {
+    final merged = mergeMessages(
+      [msg('Quiz Monday', at(18, 42, 55), id: 'kept')],
+      [
+        msg('Lab Friday', at(18, 43), edited: true),
+        msg('Quiz Tuesday', at(18, 42), edited: true),
+      ],
+    );
+    expect(texts(merged), ['Quiz Tuesday', 'Lab Friday']);
+    expect(merged.first.id, 'kept');
+  });
+
+  test('when both copies have seconds the stored time stays', () {
+    final stored = msg('ok', at(18, 42, 10));
+    final merged = mergeMessages([stored], [msg('ok', at(18, 42, 20))]);
+    expect(merged, [stored]);
+  });
+
+  test('milliseconds alone count as seconds', () {
+    final precise = DateTime(2027, 1, 4, 18, 42, 0, 5);
+    final merged = mergeMessages([msg('ok', at(18, 42))], [msg('ok', precise)]);
+    expect(merged.single.sentAt, precise);
+  });
+
   test('same sender wins over file order', () {
     final stored = [msg('ok', at(18, 42), id: 'kept')];
     final merged = mergeMessages(stored, [
@@ -223,6 +258,17 @@ void main() {
       final backward = mergeMessages([deletion], [original]);
       expect(backward.single.text, 'Quiz Monday');
     });
+  });
+
+  test('importing an applied change again changes nothing', () {
+    final original = [msg('Quiz Monday', at(18, 42, 30))];
+    for (final change in [
+      msg('Quiz Tuesday', at(18, 42), edited: true),
+      msg(placeholder, at(18, 42), deleted: true),
+    ]) {
+      final once = mergeMessages(original, [change]);
+      expect(mergeMessages(once, [change]), once);
+    }
   });
 
   test('an old copy of a deleted message with stored text is dropped', () {

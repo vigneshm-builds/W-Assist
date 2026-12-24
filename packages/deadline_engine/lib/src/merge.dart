@@ -44,7 +44,7 @@ void _pairByText(
     for (final s in index.near(incoming[i])) {
       pairs.add((
         other: stored[s].sender == incoming[i].sender ? 0 : 1,
-        gap: _gap(stored[s], incoming[i]),
+        gap: _rankGap(stored[s], incoming[i]),
         s: s,
         i: i,
       ));
@@ -87,7 +87,7 @@ void _matchChanges(
   for (var i = 0; i < incoming.length; i++) {
     if (matched.contains(i)) continue;
     final gaps = [
-      for (final s in candidates(incoming[i])) _gap(stored[s], incoming[i]),
+      for (final s in candidates(incoming[i])) _rankGap(stored[s], incoming[i]),
     ]..sort();
     if (gaps.isEmpty) continue;
     order.add((plain: _changed(incoming[i]) ? 0 : 1, gap: gaps.first, i: i));
@@ -172,6 +172,14 @@ bool _hasSeconds(DateTime time) => time.second != 0 || time.millisecond != 0;
 
 Duration _gap(ChatMessage a, ChatMessage b) =>
     a.sentAt.difference(b.sentAt).abs();
+
+/// The gap used to choose between candidates. A time without seconds was cut to
+/// the minute, so against one with seconds only the minutes are compared.
+Duration _rankGap(ChatMessage a, ChatMessage b) {
+  if (_hasSeconds(a.sentAt) == _hasSeconds(b.sentAt)) return _gap(a, b);
+  int minute(ChatMessage m) => m.sentAt.millisecondsSinceEpoch ~/ 60000;
+  return Duration(minutes: (minute(a) - minute(b)).abs());
+}
 
 final _whitespace = RegExp(r'\s+');
 
