@@ -549,6 +549,15 @@ void main() {
     reads('from jan 9 to 12th', [jan(9), jan(12)]);
     reads('from 20th march to 25th', [day(3, 20), day(3, 25)]);
 
+    // The second day is the one nearest the first, earlier or later.
+    reads('preponed from 15th to 12th', [jan(15), jan(12)]);
+    reads('moved from 9th to 12th jan', [jan(9), jan(12)]);
+    reads('from 5th to 3rd', [jan(5), day(2, 3)]);
+    reads('from 20th to 25th', [jan(20), jan(25)]);
+    reads('from 15th january to 12th', [jan(15), jan(12)]);
+    reads('from 15th march to 12th', [day(3, 15), day(3, 12)]);
+    reads('from 15th to 12th february', [jan(15), day(2, 12)]);
+
     // A comma between the weekday and the week.
     reads('friday, next week', [jan(15)]);
     reads('last week, friday', []);

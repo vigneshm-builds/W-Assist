@@ -345,11 +345,17 @@ class DateReader {
     for (final m in _ordinal.allMatches(text)) {
       final day = int.parse(m[1]!);
       if (day >= 1 && day <= 31 && _isDayOfMonth(text, m, weekdays)) {
-        // The second day of a range is counted from the first.
+        // The second day of a range is placed next to the first.
         final first = _rangeEnd.hasMatch(text.substring(0, m.start))
             ? _dayBefore(found, m.start)
             : null;
-        add(m.start, m.end, _nextDayOfMonth(day, first ?? sentAt));
+        add(
+          m.start,
+          m.end,
+          first == null
+              ? _nextDayOfMonth(day, sentAt)
+              : _nearestDayOfMonth(day, first, sentAt),
+        );
       }
     }
     return found;
@@ -437,12 +443,27 @@ class DateReader {
     return null;
   }
 
-  /// The first such day of a month from the day of [from] onwards.
-  DateTime _nextDayOfMonth(int day, DateTime from) {
-    final start = DateTime(from.year, from.month, from.day);
+  /// The such day of a month closest to [first], earlier or later, but not
+  /// before the day of sending.
+  DateTime _nearestDayOfMonth(int day, DateTime first, DateTime sentAt) {
+    var date = _nextDayOfMonth(day, sentAt);
+    while (date.isBefore(first)) {
+      final later = _nextDayOfMonth(
+        day,
+        DateTime(date.year, date.month, date.day + 1),
+      );
+      if (later.difference(first).abs() >= date.difference(first).abs()) break;
+      date = later;
+    }
+    return date;
+  }
+
+  /// The first such day of a month from the day of sending onwards.
+  DateTime _nextDayOfMonth(int day, DateTime sentAt) {
+    final today = DateTime(sentAt.year, sentAt.month, sentAt.day);
     for (var ahead = 0; ; ahead++) {
-      final date = DateTime(from.year, from.month + ahead, day);
-      if (date.day == day && !date.isBefore(start)) return date;
+      final date = DateTime(sentAt.year, sentAt.month + ahead, day);
+      if (date.day == day && !date.isBefore(today)) return date;
     }
   }
 
