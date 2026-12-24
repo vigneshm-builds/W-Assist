@@ -71,6 +71,41 @@ void main() {
       expect(result.questions, isEmpty);
     });
 
+    test('when it was announced again before the denial', () {
+      for (final day in [7, 12]) {
+        final result = run([
+          say('DBMS quiz on 7 Jan', at(4)),
+          say('DBMS quiz cancelled', at(5, 9)),
+          say('DBMS quiz on $day Jan', at(5, 10)),
+          say('DBMS quiz is not cancelled', at(5, 11), by: 'Bala'),
+          say('DBMS quiz on $day Jan', at(6, 11)),
+        ]);
+        expect(result.questions, isEmpty, reason: '$day');
+      }
+    });
+
+    test('also when the new date itself is asked about', () {
+      final result = run([
+        say('DBMS quiz on 7 Jan', at(4)),
+        say('DBMS quiz cancelled', at(5, 9)),
+        say('DBMS quiz on 7 Jan', at(5, 10)),
+        say('DBMS quiz is not cancelled', at(5, 11), by: 'Bala'),
+        say('DBMS quiz on 12 Jan', at(6, 11)),
+      ]);
+      expect(kinds(result), [QuestionKind.newOrChange]);
+    });
+
+    test('without the number on the old date', () {
+      final result = run([
+        say('DBMS assignment 2 due 7 Jan', at(4)),
+        say('DBMS assignment 2 cancelled', at(5, 9)),
+        say('DBMS assignment 2 is not cancelled', at(5, 10), by: 'Bala'),
+        say('DBMS assignment due 7 Jan', at(5, 18)),
+      ]);
+      expect(result.deadlines, hasLength(2));
+      expect(result.questions, isEmpty);
+    });
+
     test('but not other work, nor work that may be other', () {
       for (final other in [
         'OS assignment 2 due 12 Jan',
@@ -96,6 +131,26 @@ void main() {
       say('DBMS quiz is not cancelled, it is on 7 Jan', at(5, 10), by: 'Bala'),
     ]);
     expect(result.deadlines.single.reminderDates, [jan(7), jan(8)]);
+  });
+
+  group('a denied cancellation confirmed', () {
+    ReplayResult confirmedAt(DateTime when) => run([
+      say('DBMS quiz on 8 Jan', at(4)),
+      say('DBMS quiz cancelled', at(5, 9)),
+      say('DBMS quiz is not cancelled', at(5, 10), by: 'Bala'),
+      say('DBMS quiz is cancelled', when),
+    ]);
+
+    test('the next day closes the question', () {
+      final result = confirmedAt(at(6, 11));
+      expect(listed(result), ['DBMS quiz: 8 cancelled']);
+      expect(result.questions, isEmpty);
+    });
+
+    test('within six hours does not', () {
+      expect(kinds(confirmedAt(at(5, 16))), [QuestionKind.conflict]);
+      expect(kinds(confirmedAt(at(5, 16, 1))), isEmpty);
+    });
   });
 
   test('a cancellation can be denied after the old date', () {
@@ -159,6 +214,94 @@ void main() {
     for (final d in result.deadlines) {
       expect(d.reminderDates, [jan(6), d.due]);
     }
+  });
+
+  group('a denial of the last move', () {
+    final a1 = say('DBMS assignment 1 due 6 Jan', at(4, 17), id: 'a1');
+
+    test('needs no subject', () {
+      for (final others in [
+        const <ChatMessage>[],
+        [say('OS record due 14 Jan', at(4))],
+      ]) {
+        final result = run([
+          a2,
+          ...others,
+          moved,
+          say('No extension, Wednesday only', at(5, 9, 10), by: 'Bala'),
+        ]);
+        final d = titled(result, 'DBMS assignment 2');
+        expect(d.due, jan(8));
+        expect(d.reminderDates, [jan(6), jan(8)]);
+        expect(d.history.last.sender, 'Bala');
+        final q = result.questions.single;
+        expect(q.kind, QuestionKind.conflict);
+        expect(q.deadlineIds, [d.id]);
+        expect((q.proposed, q.alternative), (jan(6), jan(8)));
+      }
+    });
+
+    test('is not hidden by other work due that day', () {
+      final result = run([
+        a1,
+        a2,
+        moved,
+        say(
+          'No, DBMS assignment is not moved, Wednesday only',
+          at(5, 10),
+          by: 'Bala',
+        ),
+      ]);
+      final d = titled(result, 'DBMS assignment 2');
+      expect(d.reminderDates, [jan(6), jan(8)]);
+      expect(result.questions.single.kind, QuestionKind.conflict);
+      expect(result.questions.single.deadlineIds, [d.id]);
+    });
+
+    test('asks which when two were moved from that day', () {
+      final result = run([
+        a1,
+        a2,
+        moved,
+        say('DBMS assignment 1 moved to 9 Jan', at(5, 9), by: 'Priya'),
+        say('No extension, Wednesday only', at(5, 10), by: 'Bala'),
+      ]);
+      final q = result.questions.single;
+      expect(q.kind, QuestionKind.whichDeadline);
+      expect(q.deadlineIds, hasLength(2));
+      for (final d in result.deadlines) {
+        expect(d.reminderDates, [jan(6), d.due]);
+      }
+    });
+
+    test('is not hidden by cancelled work of that day', () {
+      final result = run([
+        a1,
+        a2,
+        moved,
+        say('DBMS assignment 1 cancelled', at(5, 9, 30), by: 'Priya'),
+        say(
+          'No, DBMS assignment is not moved, Wednesday only',
+          at(5, 10),
+          by: 'Bala',
+        ),
+      ]);
+      expect(result.questions.single.deadlineIds, hasLength(2));
+      expect(titled(result, 'DBMS assignment 2').reminderDates, [
+        jan(6),
+        jan(8),
+      ]);
+    });
+
+    test('knows which Monday was meant', () {
+      final result = run([
+        say('DBMS assignment 2 due 11 Jan', at(4, 8)),
+        say('DBMS assignment 2 moved to 13 Jan', at(4, 9), by: 'Priya'),
+        say('No extension, Monday only', at(4, 10), by: 'Bala'),
+      ]);
+      expect(result.deadlines.single.reminderDates, [jan(11), jan(13)]);
+      expect(kinds(result), [QuestionKind.conflict]);
+    });
   });
 
   test('a refused extension stays silent', () {

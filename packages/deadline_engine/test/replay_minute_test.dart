@@ -66,13 +66,34 @@ void main() {
     }
   });
 
-  test('a third date in the minute is not lost', () {
-    final result = run([
-      say('DBMS assignment 2 due 8 Jan', at(5), id: 'a'),
-      say('DBMS assignment 2 due 7 Jan', at(5), id: 'b'),
-      say('DBMS assignment 2 due 9 Jan', at(5), id: 'c'),
-    ]);
-    expect(listed(result), ['DBMS assignment 2: 7']);
-    expect(result.deadlines.single.reminderDates, [jan(7), jan(8), jan(9)]);
+  group('three dates in one minute', () {
+    test('are one question that loses none', () {
+      for (final days in [
+        [7, 8, 9],
+        [8, 7, 9],
+        [9, 8, 7],
+        [8, 9, 7],
+      ]) {
+        final result = run([
+          for (final (i, day) in days.indexed)
+            say('DBMS assignment 2 due $day Jan', at(5), id: '$i'),
+        ]);
+        expect(listed(result), ['DBMS assignment 2: 7']);
+        expect(result.deadlines.single.reminderDates, [jan(7), jan(8), jan(9)]);
+        final q = result.questions.single;
+        expect(q.kind, QuestionKind.whichDate);
+        expect((q.proposed, q.alternative), (jan(7), jan(9)));
+      }
+    });
+
+    test('are settled by a clear date the next day', () {
+      final result = run([
+        for (final day in [8, 9, 7])
+          say('DBMS assignment 2 due $day Jan', at(5), id: '$day'),
+        say('DBMS assignment 2 due 8 Jan', at(6)),
+      ]);
+      expect(listed(result), ['DBMS assignment 2: 8']);
+      expect(result.questions, isEmpty);
+    });
   });
 }

@@ -94,6 +94,28 @@ void main() {
       expect(result.questions, isEmpty);
     });
 
+    test('also when it only gets that date later', () {
+      final result = run([
+        say('DBMS quiz moved to 12 Jan', at(4)),
+        say('DBMS quiz on 10 Jan', at(5)),
+        say('DBMS quiz moved to 12 Jan', at(6)),
+      ]);
+      expect(listed(result), ['DBMS quiz: 12']);
+      expect(result.questions, isEmpty);
+    });
+
+    test('also a late extension of the week before', () {
+      final result = run([
+        say('OS record due 6 Jan', at(4)),
+        say('OS record extended to 12 Jan', at(7, 9)),
+        say('OS record due 14 Jan', at(7, 10)),
+        say('OS record due 12 Jan', at(7, 11)),
+      ]);
+      expect(listed(result), ['OS record: 6', 'OS record: 12']);
+      expect(result.questions, isEmpty);
+      expect(result.deadlines.first.reminderDates, [jan(6)]);
+    });
+
     test('but not a question about another date or subject', () {
       final result = run([
         say('DBMS quiz moved to 9 Jan', at(5)),

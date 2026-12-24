@@ -52,6 +52,45 @@ void main() {
       expect(result.questions, isEmpty);
     });
 
+    test('copied twice still asks', () {
+      for (final (time, sender) in [
+        (at(5, 12, 10), 'Bala'),
+        (at(5, 19), 'Chitra'),
+        (at(6, 12), 'Chitra'),
+      ]) {
+        final result = run([
+          a2,
+          first,
+          extended(at(5, 12), 'Bala'),
+          extended(time, sender),
+        ]);
+        expect(listed(result), ['DBMS assignment 2: 8']);
+        expect(result.deadlines.single.reminderDates, [jan(8), jan(10)]);
+        expect(kinds(result), [QuestionKind.whichDate]);
+      }
+    });
+
+    test('copied without the number asks the same question', () {
+      final result = run([
+        a2,
+        first,
+        extended(at(5, 12), 'Bala'),
+        say('DBMS assignment extended by 2 days', at(5, 13), by: 'Chitra'),
+      ]);
+      expect(kinds(result), [QuestionKind.whichDate]);
+    });
+
+    test('from the first sender applies after a copy', () {
+      final result = run([
+        a2,
+        first,
+        extended(at(5, 12), 'Bala'),
+        extended(at(5, 19), 'Priya'),
+      ]);
+      expect(listed(result), ['DBMS assignment 2: 10']);
+      expect(result.questions, isEmpty);
+    });
+
     test('from the same sender within an hour is a repeat', () {
       final result = run([a2, first, extended(at(5, 10), 'Priya')]);
       final d = result.deadlines.single;

@@ -4,7 +4,8 @@ library;
 import 'announcement.dart';
 import 'model.dart';
 
-const _conflictWindow = Duration(hours: 6);
+/// How long a stated date can be contradicted.
+const conflictWindow = Duration(hours: 6);
 const _echoWindow = Duration(hours: 24);
 const _repeatWindow = Duration(hours: 1);
 
@@ -128,7 +129,7 @@ class TrackedDeadline {
       .before;
 
   bool _isRecent(StatedDate stated, ChatMessage message) =>
-      message.sentAt.difference(stated.message.sentAt) <= _conflictWindow;
+      message.sentAt.difference(stated.message.sentAt) <= conflictWindow;
 
   /// The recent dates that disagree with [date] from [message], oldest first.
   /// Only the last word of each other sender counts. The sender's own earlier

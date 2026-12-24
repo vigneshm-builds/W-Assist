@@ -4,6 +4,7 @@ library;
 import 'announcement.dart';
 import 'clause.dart';
 import 'model.dart';
+import 'tracked_deadline.dart';
 
 /// A question with the message that raised it.
 typedef AskedQuestion = ({Question question, ChatMessage message});
@@ -26,20 +27,27 @@ class OpenQuestions {
     }
   }
 
-  /// The dates in the conflict about [deadlineId], or null when there is none.
-  Set<DueDate>? conflictDates(String deadlineId) =>
-      _open.where((q) => q.isConflictOf(deadlineId)).firstOrNull?.dates;
+  /// The dates in the question of [kind] about [deadlineId], or null when there
+  /// is none.
+  Set<DueDate>? datesOf(String deadlineId, QuestionKind kind) => _open
+      .where((q) => q.question.kind == kind && q.names(deadlineId))
+      .firstOrNull
+      ?.dates;
 
-  /// Asks [question] about a conflict between [dates], in place of the one
-  /// already open for its deadline. The question itself holds only the first and
-  /// the last of them.
-  void replaceConflict(
+  /// Asks [question] about [dates], in place of the one of its kind already open
+  /// for its deadline. The question itself holds only the first and the last of
+  /// them.
+  void replace(
     Question question,
     ChatMessage message,
     Clause clause,
     Set<DueDate> dates,
   ) => _open
-    ..removeWhere((q) => q.isConflictOf(question.deadlineIds.single))
+    ..removeWhere(
+      (q) =>
+          q.question.kind == question.kind &&
+          q.names(question.deadlineIds.single),
+    )
     ..add(_Open(question, message, clause, dates));
 
   /// Whether a question about [deadlineId], of one of [kinds] if given, has
@@ -98,7 +106,16 @@ class OpenQuestions {
         q.offers(date),
   );
 
-  /// A new deadline about [topic] on [date] is what a change without a deadline
+  /// [deadlineId] was said again to be cancelled at [time]. That ends a conflict
+  /// whose last word is no longer recent.
+  void confirmCancelled(String deadlineId, DateTime time) => _open.removeWhere(
+    (q) =>
+        q.question.kind == QuestionKind.conflict &&
+        q.names(deadlineId) &&
+        time.difference(q.message.sentAt) > conflictWindow,
+  );
+
+  /// A deadline about [topic] now due on [date] is what a change without a deadline
   /// to change was about.
   void settleNew(Topic topic, DueDate date) => _open.removeWhere(
     (q) =>
@@ -132,9 +149,6 @@ class _Open {
   _Open(this.question, this.message, this.clause, this.dates);
 
   bool names(String deadlineId) => question.deadlineIds.contains(deadlineId);
-
-  bool isConflictOf(String deadlineId) =>
-      question.kind == QuestionKind.conflict && names(deadlineId);
 
   bool offers(DueDate date) => dates.any((d) => agree(d, date));
 }

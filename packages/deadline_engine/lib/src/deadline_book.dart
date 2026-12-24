@@ -64,7 +64,7 @@ class DeadlineBook {
       position,
       datedBy: message.id,
     );
-    _settleDenials(clause.topic, reading.due);
+    settleDenials(clause.topic, reading.due);
     if (alternative == null) {
       questions.settleNew(clause.topic, reading.due);
     } else {
@@ -78,14 +78,16 @@ class DeadlineBook {
     }
   }
 
-  /// Cancelled work that is announced again is no longer in doubt. With another
-  /// date the number must be the same, or it can be other work.
-  void _settleDenials(Topic topic, DueDate date) {
+  /// Work about [topic] was announced for [date], which ends any doubt whether
+  /// it is cancelled. On a date that was never named for the cancelled one the
+  /// number must be the same, or it can be other work.
+  void settleDenials(Topic topic, DueDate date) {
     for (final MapEntry(key: id, value: known) in tracked.entries) {
       final deadline = known.deadline;
       if (deadline.status == DeadlineStatus.cancelled &&
           sameWork(topic, deadline.topic) &&
           (topic.number == deadline.topic.number ||
+              agree(deadline.due, date) ||
               questions.offers(id, date))) {
         questions.settle(id, date);
       }
@@ -108,6 +110,9 @@ class DeadlineBook {
     known.datedBy = message.id;
     final others = known.disagreeing(message, to);
     if (others.isNotEmpty) return _conflict(known, said, to, others, reasons);
+    if (clause.type == MessageClass.newDeadline) {
+      settleDenials(before.topic, to);
+    }
 
     final isChange = to != before.due || clause.type == MessageClass.change;
     known.record(message, position, to, reasons);
@@ -125,7 +130,9 @@ class DeadlineBook {
     final unsure = counted && before.flags.contains(DeadlineFlag.checkDate);
     if (!unsure) {
       after = _without(after, DeadlineFlag.checkDate);
-      questions.settle(before.id, to);
+      questions
+        ..settle(before.id, to)
+        ..settleNew(before.topic, to);
     }
     known.deadline = after.copyWith(due: to);
   }
@@ -159,7 +166,10 @@ class DeadlineBook {
       before: known.deadline,
       date: date,
     ));
-    askConflict(known, said, {date, for (final o in others) o.date});
+    askDates(known, said, QuestionKind.conflict, {
+      date,
+      for (final o in others) o.date,
+    });
   }
 
   /// Announced with another date in the minute it was first announced. Nobody
@@ -181,13 +191,7 @@ class DeadlineBook {
         known.deadline.id,
       ], proposed: dates.last);
     } else {
-      ask(
-        said,
-        QuestionKind.whichDate,
-        [known.deadline.id],
-        proposed: dates.first,
-        alternative: dates.last,
-      );
+      askDates(known, said, QuestionKind.whichDate, {...dates});
     }
   }
 
@@ -225,10 +229,15 @@ class DeadlineBook {
   }
 
   /// Asks which of [dates] is right for [known]. A deadline has one such
-  /// question, with every date still standing.
-  void askConflict(TrackedDeadline known, Said said, Set<DueDate> dates) {
+  /// question of each [kind], with every date still standing.
+  void askDates(
+    TrackedDeadline known,
+    Said said,
+    QuestionKind kind,
+    Set<DueDate> dates,
+  ) {
     final id = known.deadline.id;
-    final open = questions.conflictDates(id);
+    final open = questions.datesOf(id, kind);
     final standing = {
       for (final date in open ?? const <DueDate>{})
         if (!known.isWithdrawn(said.message, date)) date,
@@ -238,10 +247,10 @@ class DeadlineBook {
       return;
     }
     final sorted = all.toList()..sort();
-    questions.replaceConflict(
+    questions.replace(
       _question(
         said,
-        QuestionKind.conflict,
+        kind,
         [id],
         proposed: sorted.firstOrNull,
         alternative: sorted.length > 1 ? sorted.last : null,
