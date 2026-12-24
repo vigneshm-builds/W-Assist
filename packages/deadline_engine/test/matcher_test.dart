@@ -359,6 +359,48 @@ void main() {
     });
   });
 
+  group('a named number the best deadline does not have', () {
+    final change = clause(topic('DBMS', TaskKind.assignment, 2));
+    final plain = deadline('a', assignment);
+    // Mentioned just now by the sender of the change.
+    final recent = deadline('a', assignment, history: [entry('Zed', now)]);
+
+    MatchOutcome against(Deadline best, [Deadline? other]) =>
+        match(change, [best, ?other], since: 0);
+
+    test('asks beside a subjectless one with the number', () {
+      final other = deadline('n', topic(null, TaskKind.assignment, 2));
+      expect(asked(against(recent, other)), ['a', 'n']);
+    });
+
+    test('asks beside one with only the number', () {
+      final other = deadline('n', topic(null, null, 2));
+      expect(asked(against(plain, other)), ['a', 'n']);
+    });
+
+    test('asks beside an unknown subject with the number', () {
+      final other = deadline(
+        'n',
+        topic(null, TaskKind.assignment, 2, 'Database'),
+      );
+      expect(asked(against(recent, other)), ['a', 'n']);
+    });
+
+    test('ignores another known subject', () {
+      final other = deadline('n', topic('OS', TaskKind.assignment, 2));
+      expect(winner(against(plain, other)), 'a');
+    });
+
+    test('ignores another known kind', () {
+      final other = deadline('n', topic(null, TaskKind.record, 2));
+      expect(winner(against(recent, other)), 'a');
+    });
+
+    test('wins when it is the only one', () {
+      expect(winner(against(plain)), 'a');
+    });
+  });
+
   group('another kind or date', () {
     test('a deadline of another kind never wins', () {
       final outcome = match(clause(topic('DBMS', TaskKind.assignment, 2)), [

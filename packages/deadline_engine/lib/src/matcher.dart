@@ -154,14 +154,25 @@ bool _isRival(
       : other.score;
   if (score >= _minimumScore && best.score - score < _leadToWin) return true;
 
-  // Told apart only by a number, which [other] does not have.
   final number = clause.topic.number;
-  return number != null &&
-      _subjectOf(clause.topic) == null &&
+  if (number == null) return false;
+  final kind = clause.topic.kind;
+
+  // [other] has the named number and [best] does not. Deadlines of another
+  // known subject or number are already ruled out.
+  if (best.deadline.topic.number == null &&
+      other.deadline.topic.number == number &&
+      (kind == null ||
+          other.deadline.topic.kind == null ||
+          other.deadline.topic.kind == kind)) {
+    return true;
+  }
+
+  // Told apart only by a number, which [other] does not have.
+  return _subjectOf(clause.topic) == null &&
       best.deadline.topic.number == number &&
       other.deadline.topic.number == null &&
-      other.deadline.topic.kind ==
-          (clause.topic.kind ?? best.deadline.topic.kind);
+      other.deadline.topic.kind == (kind ?? best.deadline.topic.kind);
 }
 
 /// The deadline that gets the point for being the only one that fits.
