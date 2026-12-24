@@ -50,7 +50,7 @@ final aNumber = unicodeRegExp('${notAfterWord}a(\\d{1,2})$notBeforeWord');
 
 /// The number after a kind of work, as in "assignment no. 2".
 RegExp kindNumber(Lexicon lexicon) => unicodeRegExp(
-  '^[ \\t]*(?:(?:[\\-#.(]|${anyOf(lexicon.words('numberWord'))}'
+  '^[ \\t]*(?:(?:[\\-#.(]|${anyOf(lexicon.words('numberLabel'))}'
   '$notBeforeWord)[ \\t]*)*(\\d{1,2}|iii|ii)$notBeforeWord',
 );
 
