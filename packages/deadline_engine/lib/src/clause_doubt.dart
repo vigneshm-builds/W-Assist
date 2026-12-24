@@ -31,7 +31,7 @@ class DoubtReader {
       _teacherEnd,
       _if,
       _hedge;
-  final RegExp _order, _classOrder;
+  final RegExp _order, _classOrder, _asksAfter;
   final Set<String> _hedgeWords;
 
   DoubtReader(Lexicon lexicon, this._topics, this._actions)
@@ -97,6 +97,12 @@ class DoubtReader {
         '(?:${anyOf(wordsOf(lexicon, ['polite', 'also']))}[ \\t]+)*'
         '${anyOf(lexicon.words('submit'))}$notBeforeWord',
       ),
+      _asksAfter = unicodeRegExp(
+        '$notAfterWord(?:${anyOf(wordsOf(lexicon, ['refusable', 'extend']))}'
+        '[ \\t]+(?!${anyOf(lexicon.words('vocative'))}$notBeforeWord)\\p{L}*'
+        '|${anyOf(lexicon.words('changeStem'))}\\p{L}*)'
+        '${anyOf(lexicon.words('askEnding'))}$notBeforeWord',
+      ),
       _hedgeWords = lexicon.words('hedgeWord').toSet();
 
   static RegExp _start(Iterable<String> words) =>
@@ -133,6 +139,7 @@ class DoubtReader {
       _endsAsking.hasMatch(piece.normalised) ||
       _lexicon.has('question', piece.normalised) ||
       _end.hasMatch(piece.normalised) ||
+      _asksAfter.hasMatch(piece.normalised) ||
       _opensQuestion(piece);
 
   /// "Is the quiz moved", "can sir extend it", "who has the notes". A verb with

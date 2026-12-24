@@ -1245,6 +1245,22 @@ void main() {
     'Can everyone submit OS record by friday?': ['question OS record - 8 -'],
   });
 
+  table('Tanglish questions', {
+    'DBMS quiz friday ku postpone pannitangala': ['question DBMS quiz - 8 -'],
+    'DBMS quiz friday ku postpone aayiducha': ['question DBMS quiz - 8 -'],
+    'sir DBMS quiz ah friday ku postpone pannuvaara': [
+      'question DBMS quiz - 8 -',
+    ],
+    'quiz cancel aayiducha': ['question - quiz - - -'],
+    'quiz cancel pannitangala': ['question - quiz - - -'],
+    'DBMS quiz friday ku maathitangala': ['question DBMS quiz - 8 -'],
+    'DBMS assignment friday ku extended macha': [
+      'change DBMS assignment - 8 -',
+    ],
+    'DBMS quiz friday ku postpone pannitanga': ['change DBMS quiz - 8 -'],
+    'DBMS quiz cancel aayiduchu': ['cancellation DBMS quiz - - -'],
+  });
+
   table('a day that is about something else', {
     'Today sir postponed DBMS quiz to friday': ['change DBMS quiz - 8 -'],
     'Tomorrow DBMS quiz is postponed to friday': ['change DBMS quiz - 8 5'],
