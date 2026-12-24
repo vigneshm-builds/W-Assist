@@ -125,7 +125,7 @@ class ClauseReader {
           topics.any((t) => _hasSubject(t) && !_sameSubject(t, header))) {
         header = _noTopic;
       }
-      _share(topics, header);
+      _share(parts, topics, header);
 
       final types = <MessageClass>[];
       for (var i = 0; i < parts.length; i++) {
@@ -155,8 +155,9 @@ class ClauseReader {
   }
 
   /// A part with no subject takes the one before; a part with a subject but no
-  /// kind takes the kind of the next. A [header] line fills what is missing.
-  void _share(List<Topic> topics, Topic header) {
+  /// kind takes the kind of the next or, when it has its own date and no later
+  /// part has a kind, of the one before. A [header] line fills what is missing.
+  void _share(List<Piece> parts, List<Topic> topics, Topic header) {
     for (var i = 0; i < topics.length; i++) {
       final from = i == 0 ? header : topics[i - 1];
       final t = topics[i];
@@ -181,6 +182,21 @@ class ClauseReader {
         unknownSubject: t.unknownSubject,
       );
     }
+    for (var i = 1; i < topics.length; i++) {
+      final t = topics[i];
+      if (!_hasSubject(t) ||
+          t.kind != null ||
+          parts[i].dates.isEmpty ||
+          _lexicon.has('classWord', parts[i].normalised)) {
+        continue;
+      }
+      topics[i] = Topic(
+        subject: t.subject,
+        kind: topics[i - 1].kind,
+        number: t.number,
+        unknownSubject: t.unknownSubject,
+      );
+    }
   }
 
   /// The next part that says what becomes of part [i], which only names a
@@ -197,7 +213,9 @@ class ClauseReader {
       final question = types[j] == MessageClass.question;
       if (types[j] == MessageClass.unrelated) continue;
       if (question && parts[j].dates.isEmpty) continue;
-      return j;
+      // "DBMS record done, quiz cancelled" must not cancel the record.
+      final loose = question || types[j] == MessageClass.newDeadline;
+      return loose || _topics.isBare(parts[i]) ? j : null;
     }
     return null;
   }
@@ -238,8 +256,13 @@ class ClauseReader {
   /// "Postpone panna mudiyathu", "no chance of extension".
   bool _refuses(String text) =>
       _lexicon.has('noExtension', text) ||
-      _negation.hasMatch(text) &&
-          (_changeWords(text) || _lexicon.has('refusable', text));
+      _splitter
+          .segments(text)
+          .any(
+            (s) =>
+                _negation.hasMatch(s) &&
+                (_changeWords(s) || _lexicon.has('refusable', s)),
+          );
 
   bool _changeWords(String text) =>
       _lexicon.has('change', text) ||
@@ -330,8 +353,11 @@ class ClauseReader {
     bool isKind(String w) =>
         _lexicon.kindOf(w) != null || _aNumber.matchAsPrefix(w) != null;
     // The second word allows for a subject not on the list, as in "DSA quiz".
+    final mayBeSubject =
+        !_lexicon.knows(words.first) ||
+        _lexicon.words('capitalAlias').contains(words.first);
     return isKind(words.first) ||
-        words.length > 1 && !_lexicon.knows(words.first) && isKind(words[1]);
+        words.length > 1 && mayBeSubject && isKind(words[1]);
   }
 
   /// The date a change moves to: the one after "to" or "is now", else the last

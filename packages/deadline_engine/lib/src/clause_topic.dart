@@ -90,6 +90,29 @@ class TopicReader {
     return isEmptyTopic(heading) ? null : heading;
   }
 
+  /// Whether [piece] names a topic and says nothing else, apart from "the"
+  /// or "submit".
+  bool isBare(Piece piece) {
+    var rest = piece.text;
+    for (final (pattern, _) in _subjects) {
+      rest = rest.replaceAll(pattern, '');
+    }
+    final filler = [
+      ..._lexicon.words('article'),
+      ..._lexicon.words('submit'),
+    ].expand((phrase) => phrase.split(' ')).toSet();
+    return _word
+        .allMatches(_lexicon.normalise(rest))
+        .map((m) => m[0]!)
+        .where(
+          (w) =>
+              !filler.contains(w) &&
+              _lexicon.kindOf(w) == null &&
+              _aNumber.stringMatch(w) != w,
+        )
+        .every((w) => !_anyLetter.hasMatch(w));
+  }
+
   /// Every word or pair of words that names a kind of work, and where it ends.
   Iterable<({TaskKind? kind, int end})> kindWords(String text) sync* {
     final words = _word.allMatches(text).toList();

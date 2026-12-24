@@ -80,6 +80,9 @@ class ClauseSplitter {
       (_clockAbbreviation.hasMatch(before) &&
           _afterClock.hasMatch(_lexicon.normalise(rest)));
 
+  /// [text] cut at every comma, semicolon, "and" and "but".
+  List<String> segments(String text) => text.split(_separator);
+
   /// Cuts [sentence] at commas, semicolons, "and" and "but" wherever what
   /// follows can stand alone.
   List<Piece> parts(

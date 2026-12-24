@@ -560,6 +560,42 @@ void main() {
     'URGENT assignment due friday': ['newDeadline - assignment - 8 -'],
   });
 
+  table('only a bare topic borrows a cancellation or change', {
+    'DBMS record done, quiz cancelled': ['cancellation DBMS quiz - - -'],
+    'DBMS and OS quiz cancelled': [
+      'cancellation DBMS quiz - - -',
+      'cancellation OS quiz - - -',
+    ],
+    'Submit completed DBMS assignment and OS record by friday': [
+      'newDeadline DBMS assignment - 8 -',
+      'newDeadline OS record - 8 -',
+    ],
+  });
+
+  table('a "no" elsewhere in the sentence refuses nothing', {
+    'quiz moved to friday, no problem': ['change - quiz - 8 -'],
+    'DBMS assignment moved to friday, no submission today': [
+      'change DBMS assignment - 8 -',
+    ],
+    'quiz cancelled, no class tomorrow': ['cancellation - quiz - - 5'],
+  });
+
+  table('a later subject shares the kind before it', {
+    'DBMS quiz friday and OS monday': [
+      'newDeadline DBMS quiz - 8 -',
+      'newDeadline OS quiz - 4 -',
+    ],
+    'DBMS quiz friday, OS class monday': ['newDeadline DBMS quiz - 8 -'],
+    'Friday IT quiz postponed': [
+      'postponedNoDate Information Technology quiz - - 8',
+    ],
+  });
+
+  table('full stops that do not end a sentence', {
+    'record submit by 10 a.m. on friday': ['newDeadline - record - 8 -'],
+    'bring any file e.g. record on friday': ['newDeadline - record - 8 -'],
+  });
+
   group('deleted messages', () {
     test('a placeholder gives nothing', () {
       expect(read('This message was deleted', deleted: true), isEmpty);
