@@ -47,7 +47,9 @@ class Sharer {
   /// "Uploaded", "will be announced", "not needed", anywhere.
   late final _handledWord = unicodeRegExp(
     '$notAfterWord(?:(?<!be[ \\t]+)${anyOf(_lexicon.words('handedOut'))}'
-    '|${anyOf(_lexicon.words('announceWord'))}'
+    '|(?:(?:will|to)(?:[ \\t]+be)?'
+    '|${anyOf(_lexicon.words('negation'))}(?:[ \\t]+(?:yet|been))*)[ \\t]+'
+    '${anyOf(_lexicon.words('announceWord'))}'
     '|${anyOf(_lexicon.words('negation'))}[ \\t]+(?:be[ \\t]+)?'
     '${anyOf(_lexicon.words('needWord'))})$notBeforeWord',
   );
@@ -119,7 +121,7 @@ class Sharer {
   /// task, only words that are known to add nothing.
   bool namesTask(Piece part, {required bool alone}) {
     final topic = _topics.topic(part);
-    if (part.dates.isNotEmpty || isEmptyTopic(topic) || _isSettled(part)) {
+    if (part.dates.isNotEmpty || isEmptyTopic(topic) || isSettled(part)) {
       return false;
     }
     final bare = _topics.isBare(part);
@@ -136,7 +138,7 @@ class Sharer {
   /// "Record done", "record is tough", "uploaded", "not needed", "no quiz",
   /// "due to the exam": a task that is over, only spoken of, or the reason for
   /// something else.
-  bool _isSettled(Piece part) {
+  bool isSettled(Piece part) {
     final text = part.normalised;
     return _reasonFirst.hasMatch(text) ||
         _handledWord.hasMatch(text) ||

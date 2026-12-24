@@ -1548,6 +1548,9 @@ void main() {
     'Any news, DBMS quiz tomorrow',
     'Is monday ok, DBMS quiz on monday',
     'Is it confirmed & DBMS quiz is tomorrow',
+    'Did you ask sir, if DBMS quiz is on friday',
+    'What if, DBMS quiz on monday',
+    'Rumour going around, DBMS quiz on friday',
   ]);
 
   table('a doubt about something else ends at the comma', {
@@ -1674,7 +1677,19 @@ void main() {
       'newDeadline OS record - 8 -',
       'newDeadline DBMS quiz - 8 -',
     ],
-    'Friday:\nOS record not needed for lab batch 2': [],
+    for (final settled in [
+      'not needed for lab batch 2',
+      'date will be announced',
+      'date not yet announced',
+      'completed',
+    ])
+      'Friday:\nOS record $settled': [],
+    for (final loose in [
+      'as announced',
+      'unit 1 as told by sir',
+      'portions shared in group',
+    ])
+      'Friday:\nDBMS quiz $loose': ['newDeadline DBMS quiz - 8 -'],
     'Friday:\nOS record with sign': ['newDeadline OS record - 8 -'],
   });
 
@@ -1728,6 +1743,14 @@ void main() {
     'As discussed tomorrow DBMS quiz': ['newDeadline DBMS quiz - 5 -'],
     'Because of exam tomorrow DBMS record due friday': [
       'newDeadline DBMS record - 8 -',
+    ],
+    'DBMS quiz postponed because of OS exam on friday': [
+      'postponedNoDate DBMS quiz - - -',
+      'newDeadline OS exam - 8 -',
+    ],
+    'DBMS quiz moved to monday because of OS exam on friday': [
+      'change DBMS quiz - 4 -',
+      'newDeadline OS exam - 8 -',
     ],
     'As discussed DBMS quiz tomorrow': ['newDeadline DBMS quiz - 5 -'],
     'Due to rain tomorrow DBMS quiz is on friday': [

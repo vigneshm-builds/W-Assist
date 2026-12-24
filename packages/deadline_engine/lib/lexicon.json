@@ -195,7 +195,7 @@
     "joinWord": ["and", "or"],
     "askFiller": ["know", "knows", "idea", "tell", "first", "one", "about", "keep", "keeps", "take", "takes", "have",
       "having", "there", "s", "t", "m", "re", "ve"],
-    "truthWord": ["true", "truth", "real", "really", "fake", "correct", "confirm", "confirmed", "confirmation", "official",
+    "truthWord": ["rumour", "rumours", "rumor", "rumors", "gossip", "true", "truth", "real", "really", "fake", "correct", "confirm", "confirmed", "confirmation", "official",
       "news", "message", "msg", "info", "information", "source", "date", "dates", "day", "legit", "forwarded", "forward",
       "heard", "hear", "said", "says", "told", "saying", "someone", "people",
       "ok", "okay", "fine"],

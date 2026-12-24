@@ -128,6 +128,7 @@ class DoubtReader {
         'askModal',
         'askedOf',
         'askFiller',
+        'conditional',
         'question',
         'questionEnd',
         'classAddress',

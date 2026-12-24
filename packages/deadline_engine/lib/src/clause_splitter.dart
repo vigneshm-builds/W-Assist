@@ -26,8 +26,9 @@ class ClauseSplitter {
       _separator = unicodeRegExp(
         // "C++" is one name.
         '[,;&]|(?<!\\+)\\+(?!\\+)|$notAfterWord'
-        // "Because of the exam" gives a reason, "because" joins two parts.
-        '(?!${anyOf(lexicon.words('reasonWord'))}$notBeforeWord)'
+        // At the start "because of the exam" gives a reason for what follows.
+        '(?!(?<=^[^\\p{L}\\p{N}]*)${anyOf(lexicon.words('reasonWord'))}'
+        '$notBeforeWord)'
         '${anyOf(lexicon.words('conjunction'))}$notBeforeWord',
         caseSensitive: false,
       ),
@@ -46,7 +47,8 @@ class ClauseSplitter {
         caseSensitive: false,
       ),
       _joiner = unicodeRegExp(
-        '[&+/]|$notAfterWord${anyOf(lexicon.words('joinWord'))}$notBeforeWord',
+        '[&+/]|$notAfterWord'
+        '${anyOf(wordsOf(lexicon, ['joinWord', 'conditional']))}$notBeforeWord',
         caseSensitive: false,
       ),
       _numberAbbreviation = _abbreviation(lexicon, 'numberAbbreviation'),
@@ -173,7 +175,7 @@ class ClauseSplitter {
   }
 
   /// Whether what stands between [from] and [to] ends a thought: a comma or
-  /// "but", with no "and" or "or" to carry it on.
+  /// "but", with no "and", "or" or "if" to carry it on.
   bool _isApart(String sentence, int from, int to) =>
       sentence.substring(from, to).trim().isNotEmpty &&
       !_joiner.hasMatch(sentence.substring(from, to)) &&

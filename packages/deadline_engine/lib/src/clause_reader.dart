@@ -145,7 +145,9 @@ class ClauseReader {
       }
 
       final heading = _topics.header(whole);
-      if (heading != null && !_traits(whole).changes) {
+      if (heading != null &&
+          !_traits(whole).changes &&
+          !_sharer.isSettled(whole)) {
         latest = clauses.length;
         if (parts.length > 1) _sharer.share(parts, own, noTopic);
         for (final topic in parts.length > 1 ? own : [heading]) {
