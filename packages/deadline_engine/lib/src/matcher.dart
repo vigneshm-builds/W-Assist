@@ -224,6 +224,11 @@ int _bestFirst(Candidate a, Candidate b) {
 }
 
 bool _movesLater(Clause clause, Deadline deadline) {
+  // Neither sets a new date, whatever date the message mentions.
+  if (clause.type == MessageClass.cancellation ||
+      clause.type == MessageClass.postponedNoDate) {
+    return false;
+  }
   final to = clause.date?.due;
   return (to != null && to.compareTo(deadline.due) > 0) ||
       (clause.extendByDays ?? 0) > 0;

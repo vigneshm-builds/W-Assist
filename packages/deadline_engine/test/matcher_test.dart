@@ -245,6 +245,16 @@ void main() {
         expect(winner(match(change, open)), 'a', reason: '$change');
       }
     });
+
+    test('cancellation and postponement naming a later date need only 4', () {
+      for (final type in [
+        MessageClass.cancellation,
+        MessageClass.postponedNoDate,
+      ]) {
+        final change = clause(dbms, type: type, to: on(friday));
+        expect(winner(match(change, open)), 'a', reason: type.name);
+      }
+    });
   });
 
   group('old date', () {
