@@ -77,6 +77,38 @@ void main() {
     expect(kinds(result), [QuestionKind.conflict]);
   });
 
+  test('a denied cancellation is about the cancelled one', () {
+    for (final other in [14, 6]) {
+      final result = run([
+        a2,
+        say('DBMS assignment 3 due $other Jan', at(4, 19)),
+        say('DBMS assignment 2 cancelled', at(5, 9)),
+        say('DBMS assignment is not cancelled, it is on 6 Jan', at(5, 10)),
+      ]);
+      final q = result.questions.single;
+      expect(q.kind, QuestionKind.conflict);
+      expect(q.deadlineIds, [titled(result, 'DBMS assignment 2').id]);
+    }
+  });
+
+  test('"Monday only" on a Monday can confirm next Monday', () {
+    final result = run([
+      say('DBMS assignment 2 due 11 Jan', at(4, 9)),
+      say('No extension for DBMS assignment 2, Monday only', at(4, 10)),
+    ]);
+    expect(result.questions, isEmpty);
+  });
+
+  test('but not when it was just moved away from today', () {
+    final result = run([
+      say('DBMS assignment 2 due 4 Jan', at(4, 8)),
+      say('DBMS assignment 2 moved to 11 Jan', at(4, 9)),
+      say('No, DBMS assignment 2 is not moved, Monday only', at(4, 10)),
+    ]);
+    expect(kinds(result), [QuestionKind.conflict]);
+    expect(result.deadlines.single.reminderDates, [jan(4), jan(11)]);
+  });
+
   test('a denial that fits two moved deadlines asks which', () {
     final result = run([
       say('DBMS assignment 2 due 8 Jan', at(4)),

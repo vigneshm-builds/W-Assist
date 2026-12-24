@@ -145,6 +145,18 @@ void main() {
     }
   });
 
+  test('a clear repeat of two unsure deadlines settles both', () {
+    final result = run([
+      say('DBMS assignment 1 and 2 due next Friday', at(4)),
+      say('DBMS assignment due 8 Jan', at(5)),
+    ]);
+    expect(result.deadlines, hasLength(2));
+    expect(result.questions, isEmpty);
+    for (final d in result.deadlines) {
+      expect(d.flags, isEmpty);
+    }
+  });
+
   group('the date it was just moved away from', () {
     final late = say('DBMS assignment 2 due 12 Jan', at(4));
     final earlier = say(
@@ -170,6 +182,18 @@ void main() {
         say(late.text, at(5, 21), by: 'Bala'),
       ]);
       expect(listed(result), ['DBMS assignment 2: 8']);
+      expect(kinds(result), [QuestionKind.conflict]);
+    });
+
+    test('is remembered after a correction', () {
+      final result = run([
+        late,
+        earlier,
+        say('DBMS assignment 2 moved to 7 Jan', at(5, 9, 30), by: 'Priya'),
+        say(late.text, at(5, 20)),
+      ]);
+      expect(listed(result), ['DBMS assignment 2: 7']);
+      expect(result.deadlines.single.reminderDates, [jan(7), jan(12)]);
       expect(kinds(result), [QuestionKind.conflict]);
     });
 

@@ -69,15 +69,14 @@ class TrackedDeadline {
     lastMove = null;
   }
 
-  /// Whether [message] names [date] only because its sender has not heard of
-  /// the last move: it is the later date that move did away with.
-  bool isOldNews(ChatMessage message, DueDate date) {
-    final move = lastMove;
-    return move != null &&
-        _isSoonAfter(move, message) &&
-        date.compareTo(deadline.due) > 0 &&
-        agree(date, move.before.due);
-  }
+  /// Whether [message] names [date] only because its sender has not heard of a
+  /// recent move: it is a later date that was done away with.
+  bool isOldNews(ChatMessage message, DueDate date) =>
+      date.compareTo(deadline.due) > 0 && wasJustDue(message, date);
+
+  /// Whether a change shortly before [message] moved this deadline from [date].
+  bool wasJustDue(ChatMessage message, DueDate date) =>
+      _stated.any((s) => _isSoonAfter(s, message) && agree(date, s.before.due));
 
   /// Whether an extension by [days] is most likely the last move, passed on by
   /// someone else.

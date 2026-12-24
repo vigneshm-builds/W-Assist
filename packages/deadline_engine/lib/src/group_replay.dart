@@ -100,7 +100,13 @@ class GroupReplay {
       return _book.setDate(first, said, reading.due, announcedAgain);
     }
     for (final known in repeated) {
-      _book.mention(known, said, announcedAgain);
+      // One statement raises one question, so a dispute stays as it is.
+      if (alternative == null &&
+          known.disagreeing(said.message, reading.due).isEmpty) {
+        _book.setDate(known, said, reading.due, announcedAgain);
+      } else {
+        _book.mention(known, said, announcedAgain);
+      }
     }
     // "OS record due Friday", said on the Friday it is due, may be next week's.
     if (alternative == null || number != null) return;
@@ -256,54 +262,82 @@ class GroupReplay {
   /// "No extension, Wednesday only" never changes a date. It asks when it
   /// denies news that is already in the list: a later date or a cancellation.
   void _confirm(Said said) {
+    final topic = said.clause.topic;
+    final reading = said.clause.date;
+    final date = reading?.due;
+    final namesNothing =
+        !namesSubject(topic) && topic.kind == null && topic.number == null;
+    final cancelled = namesNothing ? const <TrackedDeadline>[] : _denied(said);
+    final sameDate = [
+      for (final t in cancelled)
+        if (reading != null && _reads(reading, t.deadline.due)) t,
+    ];
+    if (sameDate.isNotEmpty) return _askCancelled(sameDate, said, date);
+
     final outcome = _match(said);
     final winner = outcome is Winner ? _trackedOf(outcome.candidate) : null;
     if (outcome is Winner) {
       _book.mention(winner!, said, outcome.candidate.reasons);
     }
-    final topic = said.clause.topic;
-    if (!namesSubject(topic) && topic.kind == null && topic.number == null) {
-      return;
-    }
-    bool named(Deadline d) => couldName(topic, d.topic);
-    final date = said.clause.date?.due;
-    final open = winner != null ? [winner] : _current(said, named);
-    if (date != null) {
-      if (open.any((t) => agree(t.deadline.due, date))) return;
+    if (namesNothing) return;
+    if (reading != null && date != null) {
+      final open = winner != null
+          ? [winner]
+          : _current(said, (d) => couldName(topic, d.topic));
+      if (open.any((t) => _confirms(reading, t, said))) return;
       final later = [
         for (final t in open)
           if (t.deadline.due.compareTo(date) > 0) t,
       ];
-      if (winner != null && later.isNotEmpty) {
-        _book.askConflict(winner, said, {date, winner.deadline.due});
-        // The move said once more must not count as undisputed.
-        return winner.addStated((
-          message: said.message,
-          before: winner.deadline,
-          date: date,
-        ));
-      }
       if (later.isNotEmpty) {
-        return _book.ask(said, QuestionKind.whichDeadline, [
-          for (final t in later) t.deadline.id,
-        ], proposed: date);
+        return winner != null
+            ? _deny(winner, said, date)
+            : _book.ask(said, QuestionKind.whichDeadline, [
+                for (final t in later) t.deadline.id,
+              ], proposed: date);
       }
     }
-    // Also one whose old date just passed: the denial may bring a new one.
-    final cancelled = [
-      for (final t in _book.tracked.values)
-        if (t.deadline.status == DeadlineStatus.cancelled &&
-            named(t.deadline) &&
-            !isLongPast(t.deadline, said.message.sentAt))
-          t,
-    ];
+    if (cancelled.isNotEmpty) _askCancelled(cancelled, said, date);
+  }
+
+  /// "Monday only" on a Monday can mean the next one, unless the deadline was
+  /// just moved there from today.
+  bool _confirms(DateReading reading, TrackedDeadline known, Said said) =>
+      agree(reading.due, known.deadline.due) ||
+      (_reads(reading, known.deadline.due) &&
+          !known.wasJustDue(said.message, reading.due));
+
+  void _deny(TrackedDeadline known, Said said, DueDate date) {
+    _book.askConflict(known, said, {date, known.deadline.due});
+    // The move said once more must not count as undisputed.
+    known.addStated((
+      message: said.message,
+      before: known.deadline,
+      date: date,
+    ));
+  }
+
+  /// The cancelled deadlines [said] can be about, also those whose old date
+  /// just passed: a denial may bring a new one.
+  List<TrackedDeadline> _denied(Said said) => [
+    for (final t in _book.tracked.values)
+      if (t.deadline.status == DeadlineStatus.cancelled &&
+          couldName(said.clause.topic, t.deadline.topic) &&
+          !isLongPast(t.deadline, said.message.sentAt))
+        t,
+  ];
+
+  void _askCancelled(
+    List<TrackedDeadline> cancelled,
+    Said said,
+    DueDate? date,
+  ) {
     if (cancelled.length == 1) {
-      _book.askConflict(cancelled.single, said, {?date});
-    } else if (cancelled.isNotEmpty) {
-      _book.ask(said, QuestionKind.whichDeadline, [
-        for (final t in cancelled) t.deadline.id,
-      ], proposed: date);
+      return _book.askConflict(cancelled.single, said, {?date});
     }
+    _book.ask(said, QuestionKind.whichDeadline, [
+      for (final t in cancelled) t.deadline.id,
+    ], proposed: date);
   }
 
   /// The deadlines with [status] that [test] accepts and that have not passed.
