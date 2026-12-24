@@ -1,0 +1,185 @@
+/// Tells questions, requests and hearsay from statements.
+library;
+
+import 'clause_action.dart';
+import 'clause_topic.dart';
+import 'clause_words.dart';
+import 'lexicon.dart';
+
+enum DoubtKind { question, hearsay }
+
+/// Why a clause is no statement. [covers] is whether later parts of its
+/// sentence are in doubt too.
+typedef Doubt = ({DoubtKind kind, bool covers});
+
+final _endsAsking = unicodeRegExp(r'\?[^\p{L}\p{N}]*$');
+
+class DoubtReader {
+  final Lexicon _lexicon;
+  final TopicReader _topics;
+  final ActionReader _actions;
+
+  final RegExp _opening, _always, _verb, _modal, _notAsked, _askedOf;
+  final RegExp _anyStatement, _absentee, _end, _lastOpener;
+  final RegExp _request, _requestAfter, _completed, _teacherEnd, _if, _hearsay;
+  final RegExp _order;
+  final Set<String> _hedgeWords;
+
+  DoubtReader(Lexicon lexicon, this._topics, this._actions)
+    : _lexicon = lexicon,
+      _opening = unicodeRegExp(
+        '^(?:[^\\p{L}\\p{N}]*(?:@[\\p{L}\\p{N}]+|'
+        '(?<!@)${anyOf(lexicon.words('vocative'))}$notBeforeWord))*[^\\p{L}\\p{N}]*',
+      ),
+      _always = _start(lexicon.words('questionStart')),
+      _verb = _start(lexicon.words('askVerb')),
+      _modal = _start(lexicon.words('askModal')),
+      _notAsked = _start(
+        wordsOf(lexicon, [
+          'notAsked',
+          'change',
+          'postponed',
+          'cancel',
+          'extend',
+          'submit',
+          'negatedVerb',
+        ]),
+      ),
+      _askedOf = _start(
+        wordsOf(lexicon, ['askedOf', 'today', 'tomorrow', 'weekdays']),
+      ),
+      _anyStatement = unicodeRegExp(
+        '^any[ \\t]+${anyOf(lexicon.words('anyStatement'))}$notBeforeWord',
+      ),
+      _absentee = unicodeRegExp(
+        '^(?:who|any)\\p{L}*[^,;?]*?$notAfterWord'
+        '${anyOf(lexicon.words('negation'))}$notBeforeWord',
+      ),
+      _end = unicodeRegExp(
+        '$notAfterWord${anyOf(lexicon.words('questionEnd'))}'
+        '[^\\p{L}\\p{N}]*\$',
+      ),
+      _lastOpener = _start(lexicon.words('askOpener')),
+      _request = unicodeRegExp(
+        '$notAfterWord(?<!${anyOf(lexicon.words('noWord'))}[ \\t])'
+        '${anyOf(wordsOf(lexicon, ['requestWord', 'polite']))}$notBeforeWord'
+        '(?![ \\t]*note$notBeforeWord)',
+      ),
+      _requestAfter = unicodeRegExp(
+        '^[ \\t]*${anyOf(lexicon.words('requestAfter'))}$notBeforeWord',
+      ),
+      _completed = wholeWord(lexicon.words('completedWord')),
+      _teacherEnd = unicodeRegExp(
+        '$notAfterWord${anyOf(lexicon.words('teacher'))}[^\\p{L}\\p{N}]*\$',
+      ),
+      _if = wholeWord(lexicon.words('conditional')),
+      _hearsay = wholeWord(lexicon.words('hearsay')),
+      _order = unicodeRegExp(
+        '^(?:${anyOf(lexicon.words('polite'))}[ \\t]+)?'
+        '${anyOf(lexicon.words('orderWord'))}$notBeforeWord',
+      ),
+      _hedgeWords = lexicon.words('hedgeWord').toSet();
+
+  static RegExp _start(Iterable<String> words) =>
+      unicodeRegExp('^${anyOf(words)}$notBeforeWord');
+
+  /// Whether [text] ends in a question mark.
+  static bool endsAsking(String text) => _endsAsking.hasMatch(text);
+
+  String _opened(String text) => text.replaceFirst(_opening, '');
+
+  Doubt? read(Piece piece) {
+    final text = piece.normalised;
+    final request = _isRequest(piece);
+    if (request || _asks(piece)) {
+      return (kind: DoubtKind.question, covers: !request);
+    }
+    if (_isCondition(text)) return (kind: DoubtKind.hearsay, covers: false);
+    return _lexicon.has('hearsay', text)
+        ? (kind: DoubtKind.hearsay, covers: true)
+        : null;
+  }
+
+  bool _asks(Piece piece) =>
+      _endsAsking.hasMatch(piece.normalised) ||
+      _lexicon.has('question', piece.normalised) ||
+      _end.hasMatch(piece.normalised) ||
+      _opensQuestion(piece);
+
+  /// "Is the quiz moved", "can sir extend it", "who has the notes". A verb with
+  /// no one after it is a statement: "is now friday", "will be on friday".
+  bool _opensQuestion(Piece piece) {
+    final text = _opened(piece.normalised);
+    final match =
+        _always.firstMatch(text) ??
+        _verb.firstMatch(text) ??
+        _modal.firstMatch(text);
+    if (match == null || _isSubject(piece, match[0]!)) return false;
+    final rest = text.substring(match.end).trimLeft();
+    if (_always.hasMatch(text)) {
+      // "Any doubts ask me", "who have not submitted, submit by friday".
+      return !_anyStatement.hasMatch(text) && !_absentee.hasMatch(text);
+    }
+    if (rest.isEmpty) return false;
+    final called = anyLetter.hasMatch(
+      piece.normalised.substring(0, piece.normalised.length - text.length),
+    );
+    // "Sir is taking the quiz" tells, "sir is the quiz friday" asks.
+    if (_verb.hasMatch(text) && !_modal.hasMatch(text) && !called) {
+      return !_notAsked.hasMatch(rest);
+    }
+    return _askedOf.hasMatch(rest) ||
+        _topics.startsWithTopic(' $rest') ||
+        _topics.subjectsIn(piece).any(rest.startsWith);
+  }
+
+  /// Whether the [opener] is written as a subject, as in "IS quiz friday".
+  bool _isSubject(Piece piece, String opener) {
+    final at = piece.text.toLowerCase().indexOf(opener);
+    return at >= 0 && _topics.subjectAt(piece.text, at);
+  }
+
+  /// "Please extend it to friday", "lets ask sir to postpone", "extend it sir":
+  /// the change is wanted, not made.
+  bool _isRequest(Piece piece) {
+    final text = piece.normalised;
+    final verb = _actions.pendingVerb(text);
+    if (verb == null || _completed.hasMatch(text)) return false;
+    if (_actions.read(piece).refuses) return false;
+    final before = text.substring(0, verb.start);
+    final isNoun = _actions.isNoun(text.substring(verb.start, verb.end));
+    return _request.hasMatch(before) ||
+        _requestAfter.hasMatch(text.substring(verb.end)) ||
+        _modal.hasMatch(_opened(text)) && _opensQuestion(piece) ||
+        _teacherEnd.hasMatch(text) ||
+        !isNoun && !anyLetter.hasMatch(_opened(before));
+  }
+
+  /// "If the quiz is postponed", "sir will extend it if we ask".
+  bool _isCondition(String text) {
+    final cue = _if.firstMatch(text);
+    if (cue == null) return false;
+    return _actions.mentionsChange(text.substring(cue.end)) ||
+        _actions.pendingVerb(text.substring(0, cue.start)) != null;
+  }
+
+  /// Whether the last part of a sentence ending in "?" asks something of its
+  /// own, so that the "?" is not about the parts before it.
+  bool opensOwnQuestion(Piece piece) =>
+      _lastOpener.hasMatch(piece.normalised.replaceFirst(leadingMarks, '')) ||
+      _lastOpener.hasMatch(_opened(piece.normalised));
+
+  /// Whether [piece] only casts doubt on what stands before it, as "I think"
+  /// and "but not sure" do.
+  bool isHedge(Piece piece) {
+    final text = piece.normalised;
+    if (piece.dates.isNotEmpty || !_hearsay.hasMatch(text)) return false;
+    return word
+        .allMatches(text.replaceAll(_hearsay, ' '))
+        .every((m) => _hedgeWords.contains(m[0]));
+  }
+
+  /// "Submit by friday".
+  bool isOrder(Piece piece) =>
+      piece.dates.isNotEmpty && _order.hasMatch(_opened(piece.normalised));
+}

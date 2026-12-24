@@ -5,32 +5,36 @@ import 'clause_words.dart';
 import 'lexicon.dart';
 import 'model.dart';
 
-final _spaces = unicodeRegExp(r'[ \t\u00a0\u202f]+');
-final _word = unicodeRegExp(r'[\p{L}\p{M}\p{N}]+');
-final _anyLetter = unicodeRegExp(r'\p{L}');
-final _leadingMarks = unicodeRegExp(r'^[^\p{L}\p{N}]+');
 final _capitals = unicodeRegExp('$notAfterWord[A-Z]{2,6}$notBeforeWord');
+final _ordinal = unicodeRegExp(r'^\d+(?:st|nd|rd|th)$');
 final _headerColon = unicodeRegExp(r'[:\-–—][ \t]*$');
 
 /// A capital word opening a line, then a dash or a colon.
 final _lineLabel = unicodeRegExp(r'^[^\p{L}\p{N}]*([A-Z]{2,6})[ \t]*[\-–—:]');
 
-/// Whether a clause says nothing about what it is about.
-bool isEmptyTopic(Topic t) =>
-    t.subject == null &&
-    t.kind == null &&
-    t.number == null &&
-    t.unknownSubject == null;
+final _possessive = unicodeRegExp(r"^'s(?=[ \t])");
 
 class TopicReader {
   final Lexicon _lexicon;
   final SubjectPatterns _subjects;
-  final RegExp _changeStart, _kindNumber, _aNumber, _notNumber;
+  final RegExp _changeStart, _kindNumber, _notNumber;
   final RegExp _paperAfter, _groupBefore, _groupAfter, _linking;
   final RegExp _nextInList, _monthAfter;
+  final Set<String> _fillers, _headerWords;
 
   TopicReader(Lexicon lexicon, this._subjects)
     : _lexicon = lexicon,
+      _fillers = {
+        for (final phrase in wordsOf(lexicon, [
+          'article',
+          'submit',
+          'bareWord',
+        ]))
+          ...phrase.split(' '),
+      },
+      _headerWords = {
+        ...wordsOf(lexicon, ['headerLabel', 'bareWord']),
+      }.difference(lexicon.words('noWord').toSet()),
       _nextInList = unicodeRegExp(
         '^[ \\t]*(?:(?:${lexicon.words('listJoiner').map(RegExp.escape).join('|')})'
         '[ \\t]*)+(\\d{1,2})$notBeforeWord',
@@ -41,11 +45,7 @@ class TopicReader {
       _changeStart = unicodeRegExp(
         '^${anyOf([...lexicon.words('change'), ...lexicon.words('postponed'), ...lexicon.words('extend'), ...lexicon.words('cancel')])}$notBeforeWord',
       ),
-      _kindNumber = unicodeRegExp(
-        '^[ \\t]*(?:(?:[\\-#.]|${anyOf(lexicon.words('numberWord'))}'
-        '$notBeforeWord)[ \\t]*)*(\\d{1,2}|iii|ii)$notBeforeWord',
-      ),
-      _aNumber = unicodeRegExp('${notAfterWord}a(\\d{1,2})$notBeforeWord'),
+      _kindNumber = kindNumber(lexicon),
       _notNumber = unicodeRegExp(
         '^(?:[/.:\\-]\\p{N}|[ \\t]*'
         '${anyOf([
@@ -77,18 +77,11 @@ class TopicReader {
             !_lexicon.knows(label[1]!)
         ? label[1]
         : null;
-    if (unknown != null) rest = rest.replaceFirst(unknown, '');
-    for (final (pattern, _) in _subjects) {
-      rest = rest.replaceAll(pattern, '');
-    }
-    final words = _word
-        .allMatches(_lexicon.normalise(rest))
-        .map((m) => m[0]!)
-        .where(
-          (w) => _lexicon.kindOf(w) == null && _aNumber.stringMatch(w) != w,
-        );
-    if (words.any(_anyLetter.hasMatch)) return null;
     final own = topic(piece);
+    for (final name in [?unknown, ?own.unknownSubject]) {
+      rest = rest.replaceFirst(name, '');
+    }
+    if (!_onlyNames(rest, _headerWords)) return null;
     final heading = Topic(
       subject: own.subject,
       kind: own.kind,
@@ -101,25 +94,60 @@ class TopicReader {
   /// Whether [piece] names a topic and says nothing else, apart from "the"
   /// or "submit".
   bool isBare(Piece piece) {
-    var rest = piece.text;
+    final unknown = topic(piece).unknownSubject;
+    return _onlyNames(
+      unknown == null ? piece.text : piece.text.replaceFirst(unknown, ''),
+      _fillers,
+    );
+  }
+
+  /// Whether [text] holds no words but subjects, kinds of work, "A2" and
+  /// [others].
+  bool _onlyNames(String text, Set<String> others) {
+    var rest = text;
     for (final (pattern, _) in _subjects) {
       rest = rest.replaceAll(pattern, '');
     }
-    final unknown = topic(piece).unknownSubject;
-    if (unknown != null) rest = rest.replaceFirst(unknown, '');
-    final filler = [
-      for (final c in ['article', 'submit', 'bareWord']) ..._lexicon.words(c),
-    ].expand((phrase) => phrase.split(' ')).toSet();
-    return _word
+    return word
         .allMatches(_lexicon.normalise(rest))
         .map((m) => m[0]!)
-        .where(
+        .every(
           (w) =>
-              !filler.contains(w) &&
-              _lexicon.kindOf(w) == null &&
-              _aNumber.stringMatch(w) != w,
-        )
-        .every((w) => !_anyLetter.hasMatch(w));
+              others.contains(w) ||
+              _lexicon.kindOf(w) != null ||
+              aNumber.stringMatch(w) == w ||
+              !anyLetter.hasMatch(w) ||
+              _ordinal.hasMatch(w),
+        );
+  }
+
+  /// The subjects that [piece] names, normalised as its text is.
+  Set<String> subjectsIn(Piece piece) => {
+    for (final (pattern, _) in _subjects)
+      for (final m in pattern.allMatches(piece.text)) _lexicon.normalise(m[0]!),
+    ?topic(piece).unknownSubject?.toLowerCase(),
+  };
+
+  /// Whether a subject is written at [at] in [text].
+  bool subjectAt(String text, int at) =>
+      _subjects.any((s) => s.$1.matchAsPrefix(text, at) != null);
+
+  /// Whether the text after a space, or after "'s", opens with a topic.
+  bool startsWithTopic(String after) {
+    final rest = after.replaceFirst(_possessive, '');
+    if (!rest.startsWith(' ')) return false;
+    final text = rest.trimLeft();
+    if (subjectAt(text, 0)) return true;
+    final words = word.allMatches(text).take(2).map((m) => m[0]!).toList();
+    if (words.isEmpty) return false;
+    bool isKind(String w) =>
+        _lexicon.kindOf(w) != null || aNumber.matchAsPrefix(w) != null;
+    // The second word allows for a subject not on the list, as in "DSA quiz".
+    final mayBeSubject =
+        !_lexicon.knows(words.first) ||
+        _lexicon.words('capitalAlias').contains(words.first);
+    return isKind(words.first) ||
+        words.length > 1 && mayBeSubject && isKind(words[1]);
   }
 
   /// The numbers listed after the first, as 3 is in "assignment 2 and 3".
@@ -144,10 +172,10 @@ class TopicReader {
   /// Where each further number of a list after a kind of work lies, stopping
   /// at one that belongs to a date, a time or a count.
   Iterable<(int, int)> _listed(String text) sync* {
-    for (final word in kindWords(text)) {
-      final first = _kindNumber.firstMatch(text.substring(word.end));
+    for (final kind in kindWords(text)) {
+      final first = _kindNumber.firstMatch(text.substring(kind.end));
       if (first == null) continue;
-      var end = word.end + first.end;
+      var end = kind.end + first.end;
       while (true) {
         final next = _nextInList.firstMatch(text.substring(end));
         if (next == null) break;
@@ -159,37 +187,39 @@ class TopicReader {
     }
   }
 
-  /// Every word or pair of words that names a kind of work, and where it ends.
-  Iterable<({TaskKind? kind, int end})> kindWords(String text) sync* {
-    final words = _word.allMatches(text).toList();
+  /// Every word or pair of words that names a kind of work, and where it lies.
+  Iterable<({TaskKind kind, int start, int end})> kindWords(String text) sync* {
+    final words = word.allMatches(text).toList();
     for (var i = 0; i < words.length; i++) {
       if (i + 1 < words.length) {
         final pair = _lexicon.kindOf('${words[i][0]} ${words[i + 1][0]}');
         if (pair != null) {
-          yield (kind: pair, end: words[++i].end);
+          yield (kind: pair, start: words[i].start, end: words[++i].end);
           continue;
         }
       }
       final kind = _lexicon.kindOf(words[i][0]!);
-      if (kind != null) yield (kind: kind, end: words[i].end);
+      if (kind != null) {
+        yield (kind: kind, start: words[i].start, end: words[i].end);
+      }
     }
   }
 
   Topic topic(Piece piece) {
     final text = piece.normalised;
     final kinds = kindWords(text).toList();
-    var kind = kinds.isEmpty ? null : kinds.first.kind;
+    TaskKind? kind = kinds.isEmpty ? null : kinds.first.kind;
 
     int? number;
-    for (final word in kinds) {
-      final match = _kindNumber.firstMatch(text.substring(word.end));
+    for (final found in kinds) {
+      final match = _kindNumber.firstMatch(text.substring(found.end));
       if (match == null) continue;
-      final end = word.end + match.end;
+      final end = found.end + match.end;
       number = _numberAt(piece, match[1]!, end - match[1]!.length, end);
       if (number != null) break;
     }
     // "A2" is assignment 2, unless it is a paper size or a batch.
-    for (final match in _aNumber.allMatches(text)) {
+    for (final match in aNumber.allMatches(text)) {
       final before = text.substring(0, match.start);
       final after = text.substring(match.end);
       if (_paperAfter.hasMatch(after) ||
@@ -248,13 +278,13 @@ class TopicReader {
   /// A word in capitals directly before a kind of work or a change word.
   String? _unknownSubject(String text) {
     for (final match in _capitals.allMatches(text)) {
-      final word = match[0]!;
-      if (_lexicon.knows(word)) continue;
+      final capitals = match[0]!;
+      if (_lexicon.knows(capitals)) continue;
       final after = _lexicon
           .normalise(text.substring(match.end))
-          .replaceAll(_spaces, ' ')
-          .replaceFirst(_leadingMarks, '');
-      if (_startsWithKindOrChange(after)) return word;
+          .replaceAll(spaces, ' ')
+          .replaceFirst(leadingMarks, '');
+      if (_startsWithKindOrChange(after)) return capitals;
     }
     return null;
   }
@@ -269,11 +299,11 @@ class TopicReader {
   }
 
   bool _startsWithKindOrChange(String text) {
-    final words = _word.allMatches(text).take(2).map((m) => m[0]!).toList();
+    final words = word.allMatches(text).take(2).map((m) => m[0]!).toList();
     if (words.isEmpty) return false;
     if (_lexicon.kindOf(words.first) != null ||
         _lexicon.kindOf(words.join(' ')) != null ||
-        _aNumber.matchAsPrefix(words.first) != null) {
+        aNumber.matchAsPrefix(words.first) != null) {
       return true;
     }
     // "DSA is moved", "DSA has been cancelled".

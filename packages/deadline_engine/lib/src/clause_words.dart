@@ -1,7 +1,8 @@
-/// Patterns and helpers that the clause reader and the splitter share.
+/// Patterns and helpers that the parts of the clause reader share.
 library;
 
 import 'date_reader.dart';
+import 'lexicon.dart';
 import 'model.dart';
 
 /// No letter, mark or digit before, or after.
@@ -22,6 +23,60 @@ String anyOf(Iterable<String> words) {
   return '(?:$any)';
 }
 
+/// A pattern for any of [words] standing alone.
+RegExp wholeWord(Iterable<String> words, {bool caseSensitive = true}) =>
+    unicodeRegExp(
+      '$notAfterWord${anyOf(words)}$notBeforeWord',
+      caseSensitive: caseSensitive,
+    );
+
+/// The words of several categories.
+List<String> wordsOf(Lexicon lexicon, List<String> categories) => [
+  for (final c in categories) ...lexicon.words(c),
+];
+
+final word = unicodeRegExp(r'[\p{L}\p{M}\p{N}]+');
+final spaces = unicodeRegExp(r'[ \t\u00a0\u202f]+');
+final anyLetter = unicodeRegExp(r'\p{L}');
+final leadingMarks = unicodeRegExp(r'^[^\p{L}\p{N}]+');
+final _curlyApostrophe = unicodeRegExp(r'[\u2019\u2018\u0060\u00b4]');
+
+/// [text] with every apostrophe written "'". The length stays the same.
+String straightApostrophes(String text) =>
+    text.replaceAll(_curlyApostrophe, "'");
+
+/// "A2", short for assignment 2.
+final aNumber = unicodeRegExp('${notAfterWord}a(\\d{1,2})$notBeforeWord');
+
+/// The number after a kind of work, as in "assignment no. 2".
+RegExp kindNumber(Lexicon lexicon) => unicodeRegExp(
+  '^[ \\t]*(?:(?:[\\-#.(]|${anyOf(lexicon.words('numberWord'))}'
+  '$notBeforeWord)[ \\t]*)*(\\d{1,2}|iii|ii)$notBeforeWord',
+);
+
+const noTopic = Topic(
+  subject: null,
+  kind: null,
+  number: null,
+  unknownSubject: null,
+);
+
+bool hasSubject(Topic t) => t.subject != null || t.unknownSubject != null;
+
+bool sameSubject(Topic a, Topic b) =>
+    a.subject == b.subject && a.unknownSubject == b.unknownSubject;
+
+/// Whether a clause says nothing about what it is about.
+bool isEmptyTopic(Topic t) => t == noTopic;
+
+/// A topic with the subject of one and the work of another.
+Topic joinTopic({required Topic subject, TaskKind? kind, int? number}) => Topic(
+  subject: subject.subject,
+  kind: kind,
+  number: number,
+  unknownSubject: subject.unknownSubject,
+);
+
 /// One clause as written, and as the lexicon and date reader see it.
 typedef Piece = ({String text, String normalised, List<DateReading> dates});
 
@@ -32,14 +87,36 @@ typedef SubjectPatterns = List<(RegExp, String)>;
 typedef PartTraits = ({
   Topic topic,
 
-  /// Says what happens: submit, change, cancel, postpone or refuse.
-  bool acts,
-
   /// Changes, cancels, postpones or refuses.
   bool changes,
   bool negates,
+  bool refuses,
+
+  /// A question with no date of its own.
   bool asks,
-  bool doubts,
+
+  /// A question or hearsay.
+  bool doubted,
+
+  /// Hearsay with something to say, unlike "I think" or "not sure".
+  bool remarks,
+
+  /// Tells everyone to submit by a date.
+  bool orders,
+
+  /// Has dates, and says of each that it is not the day.
+  bool deniesDay,
+
+  bool hasDate,
+
+  /// Nothing but a date.
+  bool onlyDate,
+
+  /// Reads as a deadline, a change or the like without its neighbours.
+  bool complete,
+
+  /// "2 monday", which goes on from "assignment 1 friday".
+  bool numberAndDate,
 
   /// Nothing but the name of a subject.
   bool onlySubject,

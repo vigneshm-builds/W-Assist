@@ -675,6 +675,417 @@ void main() {
     ],
   });
 
+  table('questions without a question mark', {
+    'is the DBMS quiz moved to friday': ['question DBMS quiz - 8 -'],
+    'will the quiz be postponed to friday': ['question - quiz - 8 -'],
+    'Did sir extend DBMS assignment to monday': [
+      'question DBMS assignment - 4 -',
+    ],
+    'Is DBMS quiz cancelled': ['question DBMS quiz - - -'],
+    'Is DBMS assignment due friday': ['question DBMS assignment - 8 -'],
+    'guys is DBMS quiz friday': ['question DBMS quiz - 8 -'],
+    'hi, is the quiz moved to friday': ['question - quiz - 8 -'],
+    'why is DBMS quiz moved to friday': ['question DBMS quiz - 8 -'],
+    'DBMS quiz postponed to friday or not': ['question DBMS quiz - 8 -'],
+    'Do we have DBMS quiz friday': ['question DBMS quiz - 8 -'],
+    'any quiz tomorrow': ['question - quiz - 5 -'],
+  });
+
+  table('requests to the teacher', {
+    'Can you extend the DBMS assignment to friday': [
+      'question DBMS assignment - 8 -',
+    ],
+    'Please extend the DBMS assignment to friday sir': [
+      'question DBMS assignment - 8 -',
+    ],
+    'Lets ask sir to extend DBMS assignment to friday': [
+      'question DBMS assignment - 8 -',
+    ],
+    'Sir please postpone the quiz to friday': ['question - quiz - 8 -'],
+    'Sir postpone DBMS quiz to friday': ['question DBMS quiz - 8 -'],
+    'We need extension for DBMS assignment till friday': [
+      'question DBMS assignment - 8 -',
+    ],
+    'Please extend DBMS assignment sir, OS record due friday': [
+      'question DBMS assignment - - -',
+      'newDeadline OS record - 8 -',
+    ],
+    'sir agreed to extend DBMS assignment to friday': [
+      'change DBMS assignment - 8 -',
+    ],
+    'DBMS assignment extend pannitanga friday ku': [
+      'change DBMS assignment - 8 -',
+    ],
+    'if DBMS quiz is postponed to friday i will tell': [
+      'hearsay DBMS quiz - 8 -',
+    ],
+  });
+
+  table('statements that only look like questions', {
+    'Do submit DBMS A2 by friday': ['newDeadline DBMS assignment 2 8 -'],
+    'Any doubts ask me, DBMS record due friday': [
+      'newDeadline DBMS record - 8 -',
+    ],
+    'Please submit DBMS A2 by friday': ['newDeadline DBMS assignment 2 8 -'],
+    'All submit DBMS record by friday': ['newDeadline DBMS record - 8 -'],
+    'Everyone submit DBMS record by friday': ['newDeadline DBMS record - 8 -'],
+    'Should submit DBMS record by friday': ['newDeadline DBMS record - 8 -'],
+    'Have to submit DBMS record by friday': ['newDeadline DBMS record - 8 -'],
+    'Will conduct DBMS quiz on friday': ['newDeadline DBMS quiz - 8 -'],
+    'DBMS quiz\nis moved to friday': ['change DBMS quiz - 8 -'],
+    'DBMS quiz, has been moved to friday': ['change DBMS quiz - 8 -'],
+    'Who all have not submitted DBMS record, submit by friday': [
+      'newDeadline DBMS record - 8 -',
+    ],
+    'DBMS quiz is postponed to friday, if any doubts ask': [
+      'change DBMS quiz - 8 -',
+    ],
+  });
+
+  test('a subject spelt like a question word opens no question', () {
+    final own = ClauseReader(lexicon, const [Subject(name: 'IS', aliases: [])]);
+    final clause = own
+        .read(
+          ChatMessage(
+            id: 'm',
+            groupId: 'g',
+            sender: 'Asha',
+            text: 'IS quiz friday',
+            sentAt: sent,
+            source: MessageSource.export,
+            edited: false,
+            deleted: false,
+          ),
+        )
+        .single;
+    expect(clause.type, MessageClass.newDeadline);
+    expect(clause.topic.subject, 'IS');
+  });
+
+  table('refusals in any wording', {
+    for (final text in [
+      "DBMS assignment can't be extended beyond friday",
+      'DBMS assignment can\u2019t be extended beyond friday',
+      'DBMS assignment cant be extended beyond friday',
+      'DBMS assignment cannot be extended beyond friday',
+      "Sir didn't extend the DBMS assignment, friday is final",
+      'DBMS assignment extension till friday not possible',
+      'DBMS assignment extension kidaikathu, friday submit pannunga',
+    ])
+      text: ['confirmation DBMS assignment - 8 -'],
+    for (final text in [
+      "quiz isn't cancelled",
+      "quiz hasn't been cancelled",
+      'quiz never got cancelled',
+      'quiz cancel aagala',
+      'quiz cancel pannala',
+      'quiz cancel panna maatanga',
+      'no change in quiz',
+      'quiz extension request rejected',
+    ])
+      text: ['confirmation - quiz - - -'],
+    'Sir refused to extend DBMS assignment, submit by friday': [
+      'confirmation DBMS assignment - - -',
+      'newDeadline DBMS assignment - 8 -',
+    ],
+    'DBMS assignment date not changed, friday': [
+      'confirmation DBMS assignment - 8 -',
+    ],
+  });
+
+  table('a negation about something else refuses nothing', {
+    'Dont forget DBMS quiz moved to friday': ['change DBMS quiz - 8 -'],
+    "Those who haven't submitted DBMS assignment deadline extended to friday": [
+      'change DBMS assignment - 8 -',
+    ],
+    'DBMS quiz is postponed not cancelled': ['postponedNoDate DBMS quiz - - -'],
+    'DBMS quiz not cancelled only moved to friday': ['change DBMS quiz - 8 -'],
+    'DBMS quiz postponed, new date not announced yet': [
+      'postponedNoDate DBMS quiz - - -',
+    ],
+    'DBMS quiz moved to friday not thursday': ['change DBMS quiz - 8 7'],
+  });
+
+  table('the day a task is leaving is the old one', {
+    'DBMS quiz on friday is postponed': ['postponedNoDate DBMS quiz - - 8'],
+    'quiz scheduled tomorrow is postponed': ['postponedNoDate - quiz - - 5'],
+    "Friday's quiz moved to monday": ['change - quiz - 11 8'],
+    'Friday\u2019s quiz moved to monday': ['change - quiz - 11 8'],
+    'The DBMS quiz on friday is moved to monday': ['change DBMS quiz - 11 8'],
+    'DBMS quiz on friday is cancelled': ['cancellation DBMS quiz - - 8'],
+    'DBMS quiz thursday friday ku maathitanga': ['change DBMS quiz - 8 7'],
+    'Sir postponed friday quiz to monday': ['change - quiz - 11 8'],
+    'DBMS quiz is friday changed from thursday': ['change DBMS quiz - 8 7'],
+  });
+
+  table('topic lines', {
+    'DBMS\nAssignment 2\nDue friday': ['newDeadline DBMS assignment 2 8 -'],
+    'Subject: DBMS\nTask: assignment 2\nDue date: 8/1/2027': [
+      'newDeadline DBMS assignment 2 8 -',
+    ],
+    'DBMS assignment\nOS record\nCN quiz\nall due friday': [
+      'newDeadline DBMS assignment - 8 -',
+      'newDeadline OS record - 8 -',
+      'newDeadline CN quiz - 8 -',
+    ],
+    'Assignment 2\nDBMS\nDue friday': ['newDeadline DBMS assignment 2 8 -'],
+    'DBMS quiz\n8/1\nOS record\n9/1': [
+      'newDeadline DBMS quiz - 8 -',
+      'newDeadline OS record - 9 -',
+    ],
+    'DBMS:\nassignment 1\nfriday\nassignment 2\nsaturday': [
+      'newDeadline DBMS assignment 1 8 -',
+      'newDeadline DBMS assignment 2 9 -',
+    ],
+  });
+
+  table('a date line carries down', {
+    'Friday:\nDBMS quiz\nOS record submission': [
+      'newDeadline DBMS quiz - 8 -',
+      'newDeadline OS record - 8 -',
+    ],
+    'Friday:\n1. DBMS quiz\n2. OS record\nSaturday:\n1. CN quiz': [
+      'newDeadline DBMS quiz - 8 -',
+      'newDeadline OS record - 8 -',
+      'newDeadline CN quiz - 9 -',
+    ],
+    'Due friday:\nDBMS A2\nOS record is tough': [
+      'newDeadline DBMS assignment 2 8 -',
+    ],
+    'Friday:\nDBMS quiz\nOS record thursday\nCN quiz': [
+      'newDeadline DBMS quiz - 8 -',
+      'newDeadline OS record - 7 -',
+    ],
+    'Friday:\nDBMS quiz cancelled': ['cancellation DBMS quiz - - -'],
+  });
+
+  table('one date for several tasks', {
+    'Tomorrow DBMS quiz and OS record submission': [
+      'newDeadline DBMS quiz - 5 -',
+      'newDeadline OS record - 5 -',
+    ],
+    'Tomorrow: DBMS quiz, OS record': [
+      'newDeadline DBMS quiz - 5 -',
+      'newDeadline OS record - 5 -',
+    ],
+    'Tomorrow is the last date for DBMS assignment and OS record': [
+      'newDeadline DBMS assignment - 5 -',
+      'newDeadline OS record - 5 -',
+    ],
+    'Submit DBMS assignment by friday and OS record': [
+      'newDeadline DBMS assignment - 8 -',
+      'newDeadline OS record - 8 -',
+    ],
+    'OS record & DBMS assignment due friday': [
+      'newDeadline OS record - 8 -',
+      'newDeadline DBMS assignment - 8 -',
+    ],
+    'OS record + DBMS assignment due friday': [
+      'newDeadline OS record - 8 -',
+      'newDeadline DBMS assignment - 8 -',
+    ],
+    'DBMS A2 & A3 due friday': [
+      'newDeadline DBMS assignment 2 8 -',
+      'newDeadline DBMS assignment 3 8 -',
+    ],
+    'Record of OS and DBMS due friday': [
+      'newDeadline OS record - 8 -',
+      'newDeadline DBMS record - 8 -',
+    ],
+    'DBMS quiz moved to friday and OS record': ['change DBMS quiz - 8 -'],
+    'DBMS quiz friday cancelled and OS record': [
+      'cancellation DBMS quiz - - 8',
+    ],
+    'DBMS quiz friday, OS record done': ['newDeadline DBMS quiz - 8 -'],
+    'DBMS A2 friday OS record thursday': [
+      'newDeadline DBMS assignment 2 8 -',
+      'newDeadline OS record - 7 -',
+    ],
+    'DBMS A2 friday CN record thursday': [
+      'newDeadline DBMS assignment 2 8 -',
+      'newDeadline CN record - 7 -',
+    ],
+  });
+
+  table('a remark after a complete statement', {
+    'DBMS quiz tomorrow, might be tough': [
+      'newDeadline DBMS quiz - 5 -',
+      'hearsay DBMS quiz - - -',
+    ],
+    'DBMS record submit friday, sir might check': [
+      'newDeadline DBMS record - 8 -',
+      'hearsay DBMS record - - -',
+    ],
+    'DBMS assignment due friday, i think all know': [
+      'newDeadline DBMS assignment - 8 -',
+      'hearsay DBMS assignment - - -',
+    ],
+    'DBMS quiz tomorrow, might be tough, OS record thursday': [
+      'newDeadline DBMS quiz - 5 -',
+      'hearsay DBMS quiz - - -',
+      'newDeadline OS record - 7 -',
+    ],
+    for (final tag in ['got it?', 'understood?', 'clear?'])
+      'DBMS assignment due friday, $tag': ['newDeadline DBMS assignment - 8 -'],
+    'DBMS assignment due friday, everyone finished?': [
+      'newDeadline DBMS assignment - 8 -',
+      'question DBMS assignment - - -',
+    ],
+    'DBMS assignment due friday, all done?': [
+      'newDeadline DBMS assignment - 8 -',
+      'question DBMS assignment - - -',
+    ],
+  });
+
+  table('a closing hedge covers what it closes', {
+    for (final hedge in [
+      ', i think',
+      ', not sure',
+      ' but not sure',
+      ', it seems',
+      ' it seems',
+      ', someone said',
+      ' probably',
+      ', rumour',
+    ])
+      'quiz moved to friday$hedge': ['hearsay - quiz - 8 -'],
+  });
+
+  table('a denied date is no deadline', {
+    'DBMS quiz not on thursday, its on friday': ['newDeadline DBMS quiz - 8 -'],
+    'DBMS assignment not thursday but friday': [
+      'newDeadline DBMS assignment - 8 -',
+    ],
+    'DBMS quiz not on friday': [],
+  });
+
+  table('"no", a subject and a kind', {
+    'No DBMS quiz tomorrow': ['cancellation DBMS quiz - - 5'],
+    'Tomorrow no DBMS quiz': ['cancellation DBMS quiz - - 5'],
+    'No IT quiz tomorrow': ['cancellation Information Technology quiz - - 5'],
+    'No CN quiz tomorrow': ['cancellation CN quiz - - 5'],
+    'No clear DBMS quiz tomorrow': ['newDeadline DBMS quiz - 5 -'],
+    'No quiz tomorrow, its on friday': ['change - quiz - 8 5'],
+  });
+
+  table('a reason or a result is a part of its own', {
+    'DBMS class cancelled so quiz on friday': ['newDeadline DBMS quiz - 8 -'],
+    'Friday class cancelled so DBMS quiz moved to thursday': [
+      'change DBMS quiz - 7 -',
+    ],
+    'DBMS quiz on friday because OS class cancelled': [
+      'newDeadline DBMS quiz - 8 -',
+    ],
+    'DBMS quiz on friday since OS class cancelled': [
+      'newDeadline DBMS quiz - 8 -',
+    ],
+    'No class tomorrow so DBMS quiz moved to friday': [
+      'change DBMS quiz - 8 -',
+    ],
+    for (final it in ['it is', 'its', "it's", 'it\u2019s'])
+      'DBMS quiz is not cancelled $it moved to friday': [
+        'confirmation DBMS quiz - - -',
+        'change DBMS quiz - 8 -',
+      ],
+    'DBMS quiz is not cancelled it is now friday': [
+      'confirmation DBMS quiz - - -',
+      'change DBMS quiz - 8 -',
+    ],
+    'IT is moved to friday': ['change Information Technology - - 8 -'],
+    'DBMS quiz cancelled because sir is absent': [
+      'cancellation DBMS quiz - - -',
+    ],
+  });
+
+  table('a new date', {
+    'DBMS quiz postponed. New date is friday': [
+      'postponedNoDate DBMS quiz - - -',
+      'change DBMS quiz - 8 -',
+    ],
+    'DBMS quiz friday is the new date': ['change DBMS quiz - 8 -'],
+  });
+
+  table('Tanglish endings', {
+    'naalaiku DBMS quiz illa da': ['cancellation DBMS quiz - - 5'],
+    'DBMS quiz illa guys': ['cancellation DBMS quiz - - -'],
+    'DBMS quiz illa bro': ['cancellation DBMS quiz - - -'],
+    'DBMS quiz illa naalaiku': ['cancellation DBMS quiz - - 5'],
+    'DBMS quiz friday ku maathiyachu': ['change DBMS quiz - 8 -'],
+    'quiz thalli pochu friday ku': ['change - quiz - 8 -'],
+    'quiz thalli pochu': ['postponedNoDate - quiz - - -'],
+  });
+
+  table('found while probing', {
+    'We wont have DBMS quiz tomorrow': ['cancellation DBMS quiz - - 5'],
+    "There won't be any DBMS quiz tomorrow": ['cancellation DBMS quiz - - 5'],
+    'No more DBMS quiz tomorrow': ['cancellation DBMS quiz - - 5'],
+    'DBMS quiz is not there tomorrow': ['cancellation DBMS quiz - - 5'],
+    "DBMS quiz won't happen tomorrow": ['cancellation DBMS quiz - - 5'],
+    'No DBMS quiz since sir is on leave': ['cancellation DBMS quiz - - -'],
+    'DBMS quiz friday illa saturday': ['change DBMS quiz - 9 8'],
+    'DBMS quiz tomorrow is cancelled and will be held on friday': [
+      'change DBMS quiz - 8 5',
+    ],
+    'OS quiz postponed, new date will be informed tomorrow': [
+      'postponedNoDate OS quiz - - -',
+    ],
+    'OS quiz moved to friday. Not sure though': ['hearsay OS quiz - 8 -'],
+    '@Ravi is DBMS quiz tomorrow': ['question DBMS quiz - 5 -'],
+    'Sir is taking DBMS quiz on friday': ['newDeadline DBMS quiz - 8 -'],
+    'DBMS/OS quiz friday': [
+      'newDeadline DBMS quiz - 8 -',
+      'newDeadline OS quiz - 8 -',
+    ],
+    'DBMS assignment (2 & 3) friday': [
+      'newDeadline DBMS assignment 2 8 -',
+      'newDeadline DBMS assignment 3 8 -',
+    ],
+    'DBMS assignment 1 friday and 2 saturday': [
+      'newDeadline DBMS assignment 1 8 -',
+      'newDeadline DBMS assignment 2 9 -',
+    ],
+    'Friday DBMS quiz saturday OS record': [
+      'newDeadline DBMS quiz - 8 -',
+      'newDeadline OS record - 9 -',
+    ],
+    'Tomorrow 1st hour DBMS quiz and 2nd hour OS quiz': [
+      'newDeadline DBMS quiz - 5 -',
+      'newDeadline OS quiz - 5 -',
+    ],
+    'For tomorrow DBMS assignment 2 and OS record should be submitted': [
+      'newDeadline DBMS assignment 2 5 -',
+      'newDeadline OS record - 5 -',
+    ],
+    'Friday DBMS quiz, OS record and fees': [
+      'newDeadline DBMS quiz - 8 -',
+      'newDeadline OS record - 8 -',
+      'newDeadline - fee - 8 -',
+    ],
+    'Friday holiday, DBMS quiz saturday': ['newDeadline DBMS quiz - 9 -'],
+    'DBMS quiz friday unless it is postponed': [
+      'newDeadline DBMS quiz - 8 -',
+      'hearsay DBMS quiz - - -',
+    ],
+    'Sir not coming tomorrow DBMS quiz postponed to friday': [
+      'change DBMS quiz - 8 5',
+    ],
+    'DBMS quiz not postponed but OS quiz moved to friday': [
+      'confirmation DBMS quiz - - -',
+      'change OS quiz - 8 -',
+    ],
+    'DBMS assignment 2 has been uploaded\nDue friday': [
+      'newDeadline DBMS assignment 2 8 -',
+    ],
+    'DBMS\nOS\nrecords due friday': [
+      'newDeadline DBMS record - 8 -',
+      'newDeadline OS record - 8 -',
+    ],
+    'No DBMS class tomorrow, OS quiz friday': ['newDeadline OS quiz - 8 -'],
+    'Due to OS exam DBMS quiz moved to friday': ['change DBMS quiz - 8 -'],
+    'Instead of OS quiz DBMS quiz on friday': ['newDeadline DBMS quiz - 8 -'],
+    'C++ record due friday': ['newDeadline - record - 8 -'],
+  });
+
   group('deleted messages', () {
     test('a placeholder gives nothing', () {
       expect(read('This message was deleted', deleted: true), isEmpty);
