@@ -157,7 +157,7 @@ class DoubtReader {
     if (_asks(piece)) {
       return (kind: DoubtKind.question, reach: DoubtReach.question);
     }
-    if (_isCondition(text) || _isWish(text)) {
+    if (_isCondition(text) || isWish(text)) {
       return (kind: DoubtKind.hearsay, reach: DoubtReach.itself);
     }
     return _lexicon.has('hearsay', text) || _closesInHedge(piece)
@@ -244,7 +244,7 @@ class DoubtReader {
 
   /// "Hope the quiz is postponed", "sir is thinking of postponing it": the
   /// change is wished for or tried. "Hope you all know" tells the class.
-  bool _isWish(String text) {
+  bool isWish(String text) {
     final wish = _wish.firstMatch(text);
     return _attempt.hasMatch(text) ||
         wish != null && _actions.mentionsChange(text.substring(wish.end));

@@ -19,7 +19,7 @@ class ClauseSplitter {
   final Lexicon _lexicon;
   final SubjectPatterns _subjects;
   final RegExp _separator, _opener, _numberAbbreviation, _clockAbbreviation;
-  final RegExp _afterClock, _fileEnding, _dateTail, _reason, _joiner;
+  final RegExp _afterClock, _fileEnding, _dateTail, _reason, _joiner, _wish;
 
   ClauseSplitter(Lexicon lexicon, this._subjects)
     : _lexicon = lexicon,
@@ -31,10 +31,16 @@ class ClauseSplitter {
       ),
       // "It is" before a change word, and "if", start a part but belong to it.
       _opener = unicodeRegExp(
-        '$notAfterWord(?<!${anyOf(lexicon.words('conditional'))}[ \\t]+)(?=${anyOf(lexicon.words('conditional'))}$notBeforeWord'
+        '$notAfterWord(?<!${anyOf(wordsOf(lexicon, ['conditional', 'wishWord']))}'
+        '[ \\t]+(?:that[ \\t]+)?)(?=${anyOf(lexicon.words('conditional'))}$notBeforeWord'
         '|${anyOf(lexicon.words('itIs'))}[ \\t]+'
         '(?:${anyOf(wordsOf(lexicon, ['linkingWord', 'notWord', 'itLink']))}[ \\t]+)*'
         '${anyOf(wordsOf(lexicon, ['onlyWord', 'change', 'postponed', 'cancel', 'extend', 'newDate']))}$notBeforeWord)',
+        caseSensitive: false,
+      ),
+      _wish = unicodeRegExp(
+        '$notAfterWord${anyOf(wordsOf(lexicon, ['wishWord', 'attemptWord']))}'
+        '$notBeforeWord',
         caseSensitive: false,
       ),
       _joiner = unicodeRegExp(
@@ -177,6 +183,7 @@ class ClauseSplitter {
     // any change", unless the change is still to come. "Assignment 1
     // friday and 2 monday" are two.
     final separate =
+        next.wishes && lead.hasDate && lead.complete ||
         next.remarks && lead.complete ||
         next.supposes && lead.complete && !lead.pending ||
         next.numberAndDate && lead.topic.number != null ||
@@ -264,6 +271,16 @@ class ClauseSplitter {
         read(sentence.substring(from, to)).dates.isNotEmpty;
 
     final spans = <(int, int)>[];
+    // "DBMS quiz tomorrow hope it gets postponed".
+    for (final wish in _wish.allMatches(sentence.substring(start, end))) {
+      final at = start + wish.start;
+      if (wish.start == 0 || !dated(start, at) || !names(start, at)) continue;
+      if (!traits(read(sentence.substring(at, end))).wishes) continue;
+      return [
+        ..._atNewTopics(sentence, (start, at), read, traits, startsWithTopic),
+        (at, end),
+      ];
+    }
     if (_reason.hasMatch(sentence.substring(start, end))) {
       for (final at in gaps) {
         if (startsWithTopic(_near(sentence, at, end)) && leads(start, at)) {

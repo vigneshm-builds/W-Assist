@@ -1676,6 +1676,46 @@ void main() {
     'Friday:\nOS record with sign': ['newDeadline OS record - 8 -'],
   });
 
+  table('a wish right after a deadline', {
+    'DBMS assignment due friday hope sir extends': [
+      'newDeadline DBMS assignment - 8 -',
+      'hearsay DBMS assignment - - -',
+    ],
+    'DBMS quiz tomorrow hope it gets postponed': [
+      'newDeadline DBMS quiz - 5 -',
+      'hearsay DBMS quiz - - -',
+    ],
+    'DBMS quiz tomorrow, praying for postponement': [
+      'newDeadline DBMS quiz - 5 -',
+      'hearsay DBMS quiz - - -',
+    ],
+    'DBMS quiz is tomorrow, tried for postponement but sir said no': [
+      'newDeadline DBMS quiz - 5 -',
+      'hearsay DBMS quiz - - -',
+    ],
+    'DBMS quiz tomorrow, sir thinking of postponing': [
+      'newDeadline DBMS quiz - 5 -',
+      'hearsay DBMS quiz - - -',
+    ],
+    'DBMS quiz tomorrow, hope it gets cancelled': [
+      'newDeadline DBMS quiz - 5 -',
+      'hearsay DBMS quiz - - -',
+    ],
+    'DBMS quiz tomorrow, hope it is cancelled': [
+      'newDeadline DBMS quiz - 5 -',
+      'hearsay DBMS quiz - - -',
+    ],
+    'DBMS quiz tomorrow, hope its postponed to friday': [
+      'newDeadline DBMS quiz - 5 -',
+      'hearsay DBMS quiz - 8 -',
+    ],
+    'DBMS quiz tomorrow, i wish it is postponed to friday': [
+      'newDeadline DBMS quiz - 5 -',
+      'hearsay DBMS quiz - 8 -',
+    ],
+    'Hope DBMS quiz is tomorrow and not today': ['newDeadline DBMS quiz - 5 -'],
+  });
+
   table('a date put right', {
     'Sorry wrong date, DBMS assignment 2 is due 8 Jan': [
       'newDeadline DBMS assignment 2 8 -',

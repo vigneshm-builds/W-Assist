@@ -476,6 +476,7 @@ class ClauseReader {
       asks: doubt?.kind == DoubtKind.question && piece.dates.isEmpty,
       doubted: doubt != null,
       remarks: _lexicon.has('hearsay', text) && !_doubts.isHedge(piece),
+      wishes: _doubts.isWish(text),
       orders: _doubts.isOrder(piece),
       supposes: _doubts.supposes(piece),
       aside: doubt != null && _doubts.isAside(piece),

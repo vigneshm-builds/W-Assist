@@ -125,6 +125,9 @@ typedef PartTraits = ({
   /// Hearsay with something to say, unlike "I think" or "not sure".
   bool remarks,
 
+  /// Wishes for a change or tries to get one.
+  bool wishes,
+
   /// Tells everyone to submit by a date.
   bool orders,
 
