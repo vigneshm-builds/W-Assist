@@ -101,8 +101,8 @@ const _ordinalEnding = r'(?:st|nd|rd|th)';
 /// No number or word runs into the start of a match.
 const _freshStart = r'(?<![\p{L}\p{N}]|\p{N}[/.:\-])';
 
-/// No letter follows, other than a joined "ku".
-const _noLetter = r'(?!(?!k?ku(?!\p{L}))\p{L})';
+/// No letter follows, other than a joined "ku" or "kulla".
+const _noLetter = r'(?!(?!(?:k?ku|kulla)(?!\p{L}))\p{L})';
 
 /// The number does not carry on.
 const _freshEnd = '(?!\\p{N}|[/.:\\-]\\p{N})$_noLetter';
@@ -139,7 +139,7 @@ class DateReader {
   final RegExp _cueBefore, _cueAfter, _notAfterOrdinal, _verbAfterMay;
   final RegExp _weekday, _time, _endOfDay, _notDateBefore, _scoreAfter;
   final RegExp _link, _sameDateLink, _punctuation, _partBefore, _partAfter;
-  final RegExp _extension, _countAfter;
+  final RegExp _extension, _countAfter, _rangeAfter, _rangeEnd;
 
   DateReader._(this._lexicon, {required String month, required String suffix})
     : _weekdays = _lexicon.words('weekdays'),
@@ -165,18 +165,35 @@ class DateReader {
       _ordinal = _regExp(
         '$_freshStart(\\d{1,2})$_ordinalEnding(?!\\p{N})$_noLetter',
       ),
-      _cueBefore = _regExp('${_word(_lexicon, ['ordinalCue'])}[ \\t]+\$'),
+      _cueBefore = _regExp(
+        '(?<![\\p{L}\\p{N}])(${_any(_lexicon, ['ordinalCue'])})[ \\t]+'
+        '(?:${_any(_lexicon, ['article'])}[ \\t]+)?\$',
+      ),
+      _rangeAfter = _regExp(_word(_lexicon, ['rangeWord'])),
+      _rangeEnd = _regExp(
+        '${_word(_lexicon, ['rangeStart'])}[ \\t]+'
+        '(?:${_any(_lexicon, ['article'])}[ \\t]+)?'
+        '\\d{1,2}$_ordinalEnding[ \\t]+${_any(_lexicon, ['rangeWord'])}[ \\t]+'
+        '(?:${_any(_lexicon, ['article'])}[ \\t]+)?\$',
+      ),
       _cueAfter = _leading(_lexicon, ['ordinalSuffixCue'], gap: r'[ \t]*'),
-      _notAfterOrdinal = _leading(_lexicon, ['notAfterOrdinal']),
+      _notAfterOrdinal = _regExp(
+        '^[ \\t]+${_any(_lexicon, ['notAfterOrdinal'])}(?:e?s)?'
+        '(?![\\p{L}\\p{N}])',
+      ),
       _verbAfterMay = _leading(_lexicon, ['verbAfterMay']),
       _weekday = _regExp(
         '(?<![\\p{L}\\p{N}])'
-        '(?:(${_any(_lexicon, ['past'])})[ \\t]+'
-        '|(${_any(_lexicon, ['nextWeek'])})[ \\t]+'
-        '(?:${_any(_lexicon, ['sameDateLink'])}[ \\t]+)?'
+        '(?:(${_any(_lexicon, ['past', 'pastWeek'])})[ \\t]+'
+        '(?:${_any(_lexicon, ['weekLink'])}[ \\t]+)?'
+        '|(${_any(_lexicon, ['nextWeek'])})[ \\t,]+'
+        '(?:${_any(_lexicon, ['weekLink'])}[ \\t]+)?'
         '|(${_any(_lexicon, ['next'])})[ \\t]+)?'
         '(${_any(_lexicon, ['weekdays'])})'
-        '(?:[ \\t]+(${_any(_lexicon, ['nextWeek'])}))?(?![\\p{L}\\p{N}])',
+        '(?:[ \\t]+(?:${_any(_lexicon, ['weekLink'])}[ \\t]+)?'
+        '(?:(${_any(_lexicon, ['nextWeek'])})'
+        '|(${_any(_lexicon, ['pastWeek'])})))?'
+        '(?![\\p{L}\\p{N}])',
       ),
       _time = _regExp(
         '$_freshStart(\\d{1,2})(?:([:.])(\\d{2}))?(?:[ \\t]*($suffix))?'
@@ -187,7 +204,10 @@ class DateReader {
         '${_word(_lexicon, ['notDate'])}'
         r'[ \t.:#\-]*$',
       ),
-      _scoreAfter = _leading(_lexicon, ['scoreWord'], gap: r'[ \t]*'),
+      _scoreAfter = _leading(_lexicon, [
+        'scoreWord',
+        'fractionNoun',
+      ], gap: r'[ \t]*'),
       _link = _regExp(_word(_lexicon, ['dateLink'])),
       _sameDateLink = _regExp(_word(_lexicon, ['sameDateLink'])),
       _punctuation = _regExp(r'^[ \t,:()@\-–]*$'),
@@ -273,7 +293,8 @@ class DateReader {
 
     for (final m in _numeric.allMatches(text)) {
       final year = m[3] ?? m[6];
-      // A fraction, a score or "24/7", unless a year shows it is a date.
+      // A fraction, a score, a count or "24/7", unless a year shows it is a
+      // date.
       if (_notDateBefore.hasMatch(text.substring(0, m.start)) ||
           (year == null &&
               (_scoreAfter.hasMatch(text.substring(m.end)) ||
@@ -298,8 +319,12 @@ class DateReader {
           _followsTaskWord(text, m.start)) {
         continue;
       }
+      // "Assignment 2 may" and "2 may not" are the verb.
       if (m[2] == 'may' &&
-          _verbAfterMay.hasMatch(text.substring(monthStart + 'may'.length))) {
+          (_followsKind(text, m.start) ||
+              _verbAfterMay.hasMatch(
+                text.substring(monthStart + 'may'.length),
+              ))) {
         continue;
       }
       add(m.start, m.end, _calendarDay(int.parse(m[1]!), month, m[3], sentAt));
@@ -322,11 +347,19 @@ class DateReader {
   /// or "ku", or written beside a weekday. "By 1st hour" numbers the hour.
   bool _isDayOfMonth(String text, Match ordinal, List<_Date> weekdays) {
     final after = text.substring(ordinal.end);
+    if (_notAfterOrdinal.hasMatch(after) || _isKindNext(after)) return false;
     if (_cueAfter.hasMatch(after)) return true;
-    if (_notAfterOrdinal.hasMatch(after)) return false;
-    if (_cueBefore.hasMatch(text.substring(0, ordinal.start))) return true;
-    final word = _wordAfter(after);
-    if (word != null && _lexicon.kindOf(word) != null) return false;
+
+    final before = text.substring(0, ordinal.start);
+    // The second day of "from 9th to 12th".
+    if (_rangeEnd.hasMatch(before)) return true;
+    final cue = _cueBefore.firstMatch(before)?[1];
+    // "From 3rd" is a date only as the start of a range.
+    if (cue != null &&
+        (!_lexicon.words('rangeStart').contains(cue) ||
+            _rangeAfter.hasMatch(after))) {
+      return true;
+    }
     return weekdays.any(
       (day) =>
           !day.isUnusable &&
@@ -335,8 +368,24 @@ class DateReader {
     );
   }
 
+  /// Whether a kind of work, such as "assignment" or "slip test", comes next.
+  bool _isKindNext(String after) {
+    final words = _regExp(r'^[ \t]+(\p{L}+)(?:[ \t]+(\p{L}+))?')
+        .firstMatch(after);
+    if (words == null) return false;
+    return _lexicon.kindOf(words[1]!) != null ||
+        _lexicon.kindOf('${words[1]} ${words[2]}') != null;
+  }
+
   String? _wordAfter(String text) =>
       _regExp(r'^[ \t]*(\p{L}+)').firstMatch(text)?[1];
+
+  /// Whether a kind of work is named directly before the number at [start].
+  bool _followsKind(String text, int start) {
+    final word = _regExp(r'(\p{L}+)[ \t]*#?[ \t]*$')
+        .firstMatch(text.substring(0, start))?[1];
+    return word != null && _lexicon.kindOf(word) != null;
+  }
 
   /// Whether the number at [start] belongs to the word before it, as in
   /// "unit 3" or "assignment 2".
@@ -381,7 +430,7 @@ class DateReader {
   /// Weekday names. One that has gone by, as in "last friday", is unusable.
   List<_Date> _weekdayNames(String text) => [
     for (final m in _weekday.allMatches(text))
-      m[1] != null
+      m[1] != null || m[6] != null
           ? _Date(m.start, m.end)
           : _Date(
               m.start,

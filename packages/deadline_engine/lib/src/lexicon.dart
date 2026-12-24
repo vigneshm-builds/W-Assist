@@ -50,19 +50,19 @@ final _longRun = _regExp(
 
 String _shortenRun(Match m) => m[1] ?? (m[2] != null ? 'aa' : m[3]!);
 
-/// A weekday name with "ku" or "kku" joined to it.
+/// A day name with "ku", "kku" or "kulla" joined to it.
 final _joinedKu = () {
   const days =
       'mon|monday|tue|tues|tuesday|wed|weds|wednesday|thu|thur|thurs|thursday|'
-      'fri|friday|sat|saturday|sun|sunday';
-  return _regExp('(?<!$_wordChar)($days)k?ku(?!$_wordChar)');
+      'fri|friday|sat|saturday|sun|sunday|today|tomorrow|tmrw|tmw|tomo';
+  return _regExp('(?<!$_wordChar)($days)(kulla|k?ku)(?!$_wordChar)');
 }();
 
-/// "sat" or "sun", only after by/on/this/next or before "ku".
+/// "sat" or "sun", only after by/on/this/next or before "ku" or "kulla".
 final _weekendDay = () {
   final day = _wholeWords(_weekend.keys);
   final cue = '(?<!$_wordChar)(?:by|on|this|next)[ \\t]+';
-  return _regExp('(?<=$cue)$day|$day(?=[ \\t]+ku(?!$_wordChar))');
+  return _regExp('(?<=$cue)$day|$day(?=[ \\t]+(?:ku|kulla)(?!$_wordChar))');
 }();
 
 /// A short month with a day or year number just before or after it, or "of"
@@ -74,7 +74,7 @@ final _shortMonth = () {
       '(?<![\\p{L}\\p{M}])(?:${_months.keys.join('|')})'
       r'(?![\p{L}\p{M}])';
   final before = '(?<=(?<!$_wordChar)$number(?:[ \\t]+of[ \\t]+|$gap))';
-  final after = '(?=$gap$number(?!$_wordChar))';
+  final after = '(?=$gap$number(?:k?ku|kulla)?(?!$_wordChar))';
   return _regExp('$before$month|$month$after');
 }();
 
@@ -115,7 +115,10 @@ class Lexicon {
   String normalise(String text) => text
       .toLowerCase()
       .replaceAllMapped(_longRun, _shortenRun)
-      .replaceAllMapped(_joinedKu, (m) => '${m[1]} ku')
+      .replaceAllMapped(
+        _joinedKu,
+        (m) => '${m[1]} ${m[2] == 'kulla' ? 'kulla' : 'ku'}',
+      )
       .replaceAllMapped(
         _variant,
         (m) => _variants[m[0]!.replaceAll(RegExp(r'[ \t]+'), ' ')]!,

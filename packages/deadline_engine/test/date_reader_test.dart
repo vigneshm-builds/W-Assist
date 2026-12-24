@@ -163,7 +163,6 @@ void main() {
         'before 9th',
         'till 9th',
         'due 9th',
-        'from 9th',
         '9th ku',
         '9thku',
       ]) {
@@ -332,7 +331,6 @@ void main() {
         DueDate(day: DateTime(2027, 5, 9), minuteOfDay: null),
       );
       final may2 = DueDate(day: DateTime(2027, 5, 2), minuteOfDay: null);
-      expectDate('by 2 may submit the record', may2);
       expectDate('2 may ku', may2);
       expectDate('2 may friday', jan(8), alternative: may2);
     });
@@ -447,6 +445,97 @@ void main() {
       expectDate('night 8 manikku', jan(4, 1200));
       expectNothing('morning 7');
     });
+  });
+
+  group('week, ordinal and kulla phrasing', () {
+    final morning = DateTime(2027, 1, 4, 10);
+    DueDate day(int month, int number) =>
+        DueDate(day: DateTime(2027, month, number), minuteOfDay: null);
+
+    void reads(String text, List<DueDate> due) {
+      test('"${text.replaceAll('\n', ' ')}"', () {
+        expect(dates(text, morning), [for (final d in due) (d, null)]);
+      });
+    }
+
+    // Next week.
+    reads('next week, friday', [jan(15)]);
+    reads('next week la friday submit', [jan(15)]);
+    reads('friday of next week', [jan(15)]);
+
+    // Past weeks.
+    reads('last week on friday', []);
+    reads('last week la friday', []);
+    reads('friday of last week', []);
+    reads('pona vaaram friday', []);
+
+    // "The" before an ordinal.
+    reads('friday the 15th', [jan(15)]);
+    reads('on friday, the 15th', [jan(15)]);
+    reads('by the 9th', [jan(9)]);
+
+    // Ordinals that number something else.
+    reads('from 2nd years', []);
+    reads('on 2nd half', []);
+    reads('by 2nd sems', []);
+    reads('by 1st week', []);
+    reads('from 1st periods', []);
+    reads('on 1st bench', []);
+    reads('from 3rd std', []);
+    reads('doubt on 2nd assignment', []);
+    reads('on 2nd slip test', []);
+    reads('from 9th', []);
+    reads('moved from 9th to 12th', [jan(9), jan(12)]);
+    reads('moved from the 9th to the 12th', [jan(9), jan(12)]);
+
+    // "Kulla" is "ku".
+    reads('9/1kulla', [jan(9)]);
+    reads('jan 9kulla', [jan(9)]);
+    reads('15th kulla', [jan(15)]);
+    reads('9thkulla', [jan(9)]);
+    reads('fridaykulla submit pannunga', [jan(8)]);
+    reads('naalaikulla', [jan(5)]);
+    reads('sat kulla', [jan(9)]);
+
+    // "May" the verb.
+    reads('assignment 2 may not be there', []);
+    reads('assignment 2 may go to next week', []);
+    reads('section 2 may submit later', []);
+    for (final verb in [
+      'not',
+      'go',
+      'come',
+      'submit',
+      'have',
+      'need',
+      'also',
+    ]) {
+      reads('2 may $verb', []);
+    }
+    reads('9 may exam', [day(5, 9)]);
+    reads('assignment 2 due 9 may', [day(5, 9)]);
+
+    // Fractions beside a counting word.
+    for (final word in ['batch', 'team', 'group', 'section']) {
+      reads('$word 1/2', []);
+    }
+    for (final word in [
+      'hour',
+      'hours',
+      'hr',
+      'hrs',
+      'an hour',
+      'members',
+      'people',
+      'persons',
+      'pages',
+      'questions',
+      'batch',
+    ]) {
+      reads('1/2 $word', []);
+    }
+    reads('submit 9/1', [jan(9)]);
+    reads('9/1 submit', [jan(9)]);
   });
 
   group('extendByDays', () {

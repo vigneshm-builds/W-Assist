@@ -85,7 +85,7 @@ void main() {
       expect(norm('sun ku'), 'sunday ku');
       expect(norm('standby sat'), 'standby sat');
       expect(norm('by\nsat'), 'by\nsat');
-      expect(norm('sat kulla'), 'sat kulla');
+      expect(norm('sat kulla'), 'saturday kulla');
     });
 
     test('splits a ku joined to a weekday', () {
@@ -104,6 +104,27 @@ void main() {
       for (final text in ['naalaiku', 'innaiku', 'friku2', 'standbysatku']) {
         expect(norm(text), text);
       }
+    });
+
+    test('splits a kulla joined to a day', () {
+      const expected = {
+        'fridaykulla': 'friday kulla',
+        'satkulla': 'saturday kulla',
+        'naalaikulla': 'naalaiku kulla',
+        'nalaikulla': 'naalaiku kulla',
+        'nalaikkulla': 'naalaiku kulla',
+        'innaikulla': 'innaiku kulla',
+        'tmrwkulla': 'tomorrow kulla',
+      };
+      expected.forEach((from, to) {
+        expect(norm(from), to, reason: from);
+        expect(norm(to), to, reason: to);
+      });
+    });
+
+    test('maps a short month before a joined ku', () {
+      expect(norm('jan 9kulla'), 'january 9kulla');
+      expect(norm('jan 9thku'), 'january 9thku');
     });
 
     test('keeps a standalone roman iii', () {
