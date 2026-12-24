@@ -30,6 +30,10 @@ typedef ClauseAction = ({
 typedef _Mention = ({int start, int end, String word});
 
 final _trailingMarks = unicodeRegExp(r'[^\p{L}\p{N}]+$');
+
+/// A word, with its apostrophe: "don't".
+final _written = unicodeRegExp(r"[\p{L}\p{M}\p{N}']+");
+final _stop = RegExp(r'[,.:;!()\-–—]');
 final _opensBracket = unicodeRegExp(r'\([ \t]*$');
 
 class ActionReader {
@@ -43,7 +47,8 @@ class ActionReader {
       _silent,
       _statements,
       _postponing,
-      _new;
+      _new,
+      _passing;
   final RegExp _mention, _negation, _negationAfter, _negatedVerb, _absent;
   final RegExp _weak,
       _noTo,
@@ -62,7 +67,7 @@ class ActionReader {
       _noneBefore,
       _illaEnd,
       _otherDay;
-  final RegExp _kindNumber;
+  final RegExp _kindNumber, _reason, _teacher;
 
   ActionReader(Lexicon lexicon, this._topics, this._splitter)
     : _lexicon = lexicon,
@@ -77,6 +82,22 @@ class ActionReader {
       },
       _postponing = wordsOf(lexicon, ['postponed', 'postponeVerb']).toSet(),
       _new = lexicon.words('newDate').toSet(),
+      _passing = {
+        ...wordsOf(lexicon, [
+          'linkingWord',
+          'itLink',
+          'dateLink',
+          'article',
+          'ownWord',
+          'beforeDay',
+          'onlyWord',
+          'vocative',
+          'also',
+          'moveFiller',
+        ]),
+      }.expand((w) => w.split(' ')).toSet(),
+      _teacher = wholeWord(lexicon.words('teacher')),
+      _reason = wholeWord(lexicon.words('reasonWord')),
       _mention = wholeWord(
         wordsOf(lexicon, [
           'change',
@@ -330,6 +351,32 @@ class ActionReader {
     final before = text.substring(0, start);
     final thing = _otherThing.allMatches(before).lastOrNull;
     return thing != null && _between.hasMatch(before.substring(thing.end));
+  }
+
+  /// Whether what changes in [piece] is a thing that is neither a task nor any
+  /// known word, as in "seminar moved to friday": nothing but it stands before
+  /// the change word. "Sir finally extended to friday" is about the task.
+  bool isOfAnother(Piece piece) {
+    final text = piece.normalised;
+    final change = _mention.firstMatch(text);
+    if (change == null) return false;
+    var before = text.substring(0, change.start);
+    // "Due to rain postponed to friday", "Ramesh sir moved it to friday".
+    if (_reason.hasMatch(before) || _teacher.hasMatch(before)) return false;
+    if (_ofOther(text, change.start, change.end)) return true;
+    for (final date in piece.dates.reversed) {
+      if (date.end <= change.start) {
+        before = before.replaceRange(date.start, date.end, ' ');
+      }
+    }
+    for (final name in _topics.subjectsIn(piece)) {
+      before = before.replaceAll(name, ' ');
+    }
+    final words = _written
+        .allMatches(before.substring(before.lastIndexOf(_stop) + 1))
+        .map((m) => m[0]!)
+        .where((w) => !_passing.contains(w) && !w.endsWith('ly'));
+    return words.isNotEmpty && words.length <= 3 && !words.any(_lexicon.knows);
   }
 
   /// "OS class cancelled quiz on friday": the class is off, not the quiz.

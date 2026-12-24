@@ -1331,6 +1331,46 @@ void main() {
     ],
   });
 
+  table('a change to another thing', {
+    'DBMS record due thursday, seminar moved to friday': [
+      'newDeadline DBMS record - 7 -',
+    ],
+    'DBMS record due thursday. Seminar is moved to friday': [
+      'newDeadline DBMS record - 7 -',
+    ],
+    'DBMS record due thursday, seminar cancelled': [
+      'newDeadline DBMS record - 7 -',
+    ],
+    'DBMS assignment due thursday, now moved to friday': [
+      'newDeadline DBMS assignment - 7 -',
+      'change DBMS assignment - 8 -',
+    ],
+    'DBMS assignment due thursday, sir finally extended to friday': [
+      'newDeadline DBMS assignment - 7 -',
+      'change DBMS assignment - 8 -',
+    ],
+    'DBMS assignment due thursday, ramesh sir moved to friday': [
+      'newDeadline DBMS assignment - 7 -',
+      'change DBMS assignment - 8 -',
+    ],
+    "DBMS assignment due thursday. Don't extend it": [
+      'newDeadline DBMS assignment - 7 -',
+      'confirmation DBMS assignment - - -',
+    ],
+    'DBMS assignment due thursday. Good news, extended to friday': [
+      'newDeadline DBMS assignment - 7 -',
+      'change DBMS assignment - 8 -',
+    ],
+    'DBMS assignment due thursday, deadline moved to friday': [
+      'newDeadline DBMS assignment - 7 -',
+      'change DBMS assignment - 8 -',
+    ],
+    'DBMS quiz thursday, seminar moved to friday, OS record saturday': [
+      'newDeadline DBMS quiz - 7 -',
+      'newDeadline OS record - 9 -',
+    ],
+  });
+
   table('a day that is about something else', {
     'Today sir postponed DBMS quiz to friday': ['change DBMS quiz - 8 -'],
     'Tomorrow DBMS quiz is postponed to friday': ['change DBMS quiz - 8 5'],

@@ -90,15 +90,18 @@ class ClauseReader {
         continue;
       }
 
-      final parts = _splitter.parts(
-        bare,
-        read,
-        _traits,
-        _topics.moreNumbers,
-        (text) =>
-            _topics.startsWithTopic(text) ||
-            _topics.startsWithTopic(_lexicon.normalise(text)),
+      final parts = _tasksOnly(
+        _splitter.parts(
+          bare,
+          read,
+          _traits,
+          _topics.moreNumbers,
+          (text) =>
+              _topics.startsWithTopic(text) ||
+              _topics.startsWithTopic(_lexicon.normalise(text)),
+        ),
       );
+      if (parts.isEmpty) continue;
       final own = [for (final part in parts) _topics.topic(part)];
       for (var i = 1; i < parts.length; i++) {
         final number = _loneNumber(parts[i]);
@@ -184,6 +187,22 @@ class ClauseReader {
     return clauses;
   }
 
+  /// [parts] without those about another thing, such as "seminar moved to
+  /// friday", which would borrow the task beside them.
+  List<Piece> _tasksOnly(List<Piece> parts) => [
+    for (final part in parts)
+      if (!_isOfAnother(part, alone: parts.length == 1)) part,
+  ];
+
+  bool _isOfAnother(Piece part, {required bool alone}) {
+    final topic = _topics.topic(part);
+    return topic.kind == null &&
+        topic.number == null &&
+        topic.unknownSubject == null &&
+        !(alone && topic.subject != null) &&
+        _actions.isOfAnother(part);
+  }
+
   /// Decides what each part does and hands every one that says something to
   /// [emit], with the part that holds its date. Returns the last topic.
   Topic _classifyAll(
@@ -202,7 +221,7 @@ class ClauseReader {
     for (var i = 0; i < parts.length; i++) {
       // A topic from an earlier sentence needs something to happen to it.
       if (isEmptyTopic(topics[i]) && _acts(parts[i])) topics[i] = last;
-      last = topics[i];
+      if (!isEmptyTopic(topics[i])) last = topics[i];
       final own = _doubts.read(parts[i]);
       final kind = switch (own?.kind) {
         DoubtKind.question => MessageClass.question,
