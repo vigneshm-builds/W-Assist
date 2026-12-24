@@ -1217,6 +1217,18 @@ void main() {
     at('DBMS quiz on friday moved to saturday 2 pm', 9, 14 * 60);
   });
 
+  table('"no to" refuses', {
+    'Sir said no to cancel DBMS quiz': ['confirmation DBMS quiz - - -'],
+    'Sir said no to postpone DBMS quiz to friday': [
+      'confirmation DBMS quiz - 8 -',
+    ],
+    'Sir said no to extending DBMS assignment to friday': [
+      'confirmation DBMS assignment - 8 -',
+    ],
+    'Sir said no for postponing DBMS quiz': ['confirmation DBMS quiz - - -'],
+    'No problem DBMS quiz moved to friday': ['change DBMS quiz - 8 -'],
+  });
+
   table('a day that is about something else', {
     'Today sir postponed DBMS quiz to friday': ['change DBMS quiz - 8 -'],
     'Tomorrow DBMS quiz is postponed to friday': ['change DBMS quiz - 8 5'],

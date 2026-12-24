@@ -46,6 +46,7 @@ class ActionReader {
       _new;
   final RegExp _mention, _negation, _negationAfter, _negatedVerb, _absent;
   final RegExp _weak,
+      _noTo,
       _noBefore,
       _chance,
       _occurs,
@@ -101,6 +102,9 @@ class ActionReader {
       _absent = unicodeRegExp(
         '^[ \\t]*(?:(?:yet|even|been|be)[ \\t]+)*'
         '${anyOf(lexicon.words('absentWord'))}$notBeforeWord',
+      ),
+      _noTo = unicodeRegExp(
+        '^[ \\t]*(?:${anyOf(lexicon.words('refusedLink'))}[ \\t]+)?\$',
       ),
       _weak = unicodeRegExp('^${anyOf(lexicon.words('weakNegation'))}\$'),
       _noBefore = unicodeRegExp(
@@ -272,11 +276,11 @@ class ActionReader {
     if (next != null && own && !_absent.hasMatch(rest)) {
       if (!_weak.hasMatch(text.substring(start, end))) return next;
       // "No problem quiz moved", "dont be late quiz moved": a plain "no" or
-      // "don't" denies only a noun or the very next word.
+      // "don't" denies only a noun or the next word, perhaps after "to".
       final between = text.substring(end, next.start);
       final denies =
           isNoun(next.word) ||
-          between.trim().isEmpty ||
+          _noTo.hasMatch(between) ||
           _chance.hasMatch(between);
       return denies ? next : null;
     }
