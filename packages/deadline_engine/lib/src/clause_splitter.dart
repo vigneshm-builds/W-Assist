@@ -149,10 +149,12 @@ class ClauseSplitter {
 
   bool _cutsBefore(PartTraits next, PartTraits lead) {
     // "DBMS quiz tomorrow, might be tough" and "is it off, submit by friday":
-    // what is settled, or in doubt, does not touch the other. "Assignment 1
+    // what is settled, or in doubt, does not touch the other. Nor does "if
+    // any change", unless the change is still to come. "Assignment 1
     // friday and 2 monday" are two.
     final apart =
         next.remarks && lead.complete ||
+        next.supposes && lead.complete && !lead.pending ||
         next.numberAndDate && lead.topic.number != null ||
         next.orders && (lead.doubted || lead.refuses);
     if (!_standsAlone(next) && !apart) return false;
@@ -225,13 +227,20 @@ class ClauseSplitter {
     ];
     bool names(int from, int to) =>
         traits(read(sentence.substring(from, to))).topic.kind != null;
+    bool leads(int from, int to) {
+      final piece = read(sentence.substring(from, to));
+      final lead = traits(piece);
+      return lead.topic.kind != null ||
+          lead.changes && _lexicon.has('classWord', piece.normalised);
+    }
+
     bool dated(int from, int to) =>
         read(sentence.substring(from, to)).dates.isNotEmpty;
 
     final spans = <(int, int)>[];
     if (_reason.hasMatch(sentence.substring(start, end))) {
       for (final at in gaps) {
-        if (startsWithTopic(_near(sentence, at, end)) && names(start, at)) {
+        if (startsWithTopic(_near(sentence, at, end)) && leads(start, at)) {
           spans.add((start, at));
           start = at;
           break;

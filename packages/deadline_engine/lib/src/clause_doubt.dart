@@ -8,9 +8,12 @@ import 'lexicon.dart';
 
 enum DoubtKind { question, hearsay }
 
-/// Why a clause is no statement. [covers] is whether later parts of its
-/// sentence are in doubt too.
-typedef Doubt = ({DoubtKind kind, bool covers});
+/// How far a doubt reaches into the later parts of its sentence: not at all,
+/// or to all of them, but for the statements a request or a question lets by.
+enum DoubtReach { itself, request, question, sentence }
+
+/// Why a clause is no statement.
+typedef Doubt = ({DoubtKind kind, DoubtReach reach});
 
 final _endsAsking = unicodeRegExp(r'\?[^\p{L}\p{N}]*$');
 
@@ -21,7 +24,13 @@ class DoubtReader {
 
   final RegExp _opening, _always, _verb, _modal, _notAsked, _askedOf;
   final RegExp _anyStatement, _absentee, _end, _lastOpener;
-  final RegExp _request, _requestAfter, _completed, _teacherEnd, _if, _hearsay;
+  final RegExp _request,
+      _requestAfter,
+      _toPlace,
+      _completed,
+      _teacherEnd,
+      _if,
+      _hedge;
   final RegExp _order;
   final Set<String> _hedgeWords;
 
@@ -49,7 +58,8 @@ class DoubtReader {
         wordsOf(lexicon, ['askedOf', 'today', 'tomorrow', 'weekdays']),
       ),
       _anyStatement = unicodeRegExp(
-        '^any[ \\t]+${anyOf(lexicon.words('anyStatement'))}$notBeforeWord',
+        '^(?:any[ \\t]+${anyOf(lexicon.words('anyStatement'))}'
+        '|${anyOf(lexicon.words('exclamation'))})$notBeforeWord',
       ),
       _absentee = unicodeRegExp(
         '^(?:who|any)\\p{L}*[^,;?]*?$notAfterWord'
@@ -68,12 +78,15 @@ class DoubtReader {
       _requestAfter = unicodeRegExp(
         '^[ \\t]*${anyOf(lexicon.words('requestAfter'))}$notBeforeWord',
       ),
+      _toPlace = unicodeRegExp(
+        '^[ \\t]+${anyOf(lexicon.words('rangeWord'))}$notBeforeWord',
+      ),
       _completed = wholeWord(lexicon.words('completedWord')),
       _teacherEnd = unicodeRegExp(
         '$notAfterWord${anyOf(lexicon.words('teacher'))}[^\\p{L}\\p{N}]*\$',
       ),
       _if = wholeWord(lexicon.words('conditional')),
-      _hearsay = wholeWord(lexicon.words('hearsay')),
+      _hedge = wholeWord(wordsOf(lexicon, ['hearsay', 'hedge'])),
       _order = unicodeRegExp(
         '^(?:${anyOf(lexicon.words('polite'))}[ \\t]+)?'
         '${anyOf(lexicon.words('orderWord'))}$notBeforeWord',
@@ -90,15 +103,25 @@ class DoubtReader {
 
   Doubt? read(Piece piece) {
     final text = piece.normalised;
-    final request = _isRequest(piece);
-    if (request || _asks(piece)) {
-      return (kind: DoubtKind.question, covers: !request);
+    if (_isRequest(piece)) {
+      return (kind: DoubtKind.question, reach: DoubtReach.request);
     }
-    if (_isCondition(text)) return (kind: DoubtKind.hearsay, covers: false);
-    return _lexicon.has('hearsay', text)
-        ? (kind: DoubtKind.hearsay, covers: true)
+    if (_asks(piece)) {
+      return (kind: DoubtKind.question, reach: DoubtReach.question);
+    }
+    if (_isCondition(text)) {
+      return (kind: DoubtKind.hearsay, reach: DoubtReach.itself);
+    }
+    return _lexicon.has('hearsay', text) || _closesInHedge(piece)
+        ? (kind: DoubtKind.hearsay, reach: DoubtReach.sentence)
         : null;
   }
+
+  /// "Quiz moved to friday, not confirmed": the words after the last date only
+  /// take it back.
+  bool _closesInHedge(Piece piece) =>
+      piece.dates.isNotEmpty &&
+      _isHedge(piece.normalised.substring(piece.dates.last.end));
 
   bool _asks(Piece piece) =>
       _endsAsking.hasMatch(piece.normalised) ||
@@ -147,7 +170,12 @@ class DoubtReader {
     if (verb == null || _completed.hasMatch(text)) return false;
     if (_actions.read(piece).refuses) return false;
     final before = text.substring(0, verb.start);
-    final isNoun = _actions.isNoun(text.substring(verb.start, verb.end));
+    final asked = text.substring(verb.start, verb.end);
+    if (_toPlace.hasMatch(text.substring(verb.end)) &&
+        _actions.isIdle(piece, asked)) {
+      return false;
+    }
+    final isNoun = _actions.isNoun(asked);
     return _request.hasMatch(before) ||
         _requestAfter.hasMatch(text.substring(verb.end)) ||
         _modal.hasMatch(_opened(text)) && _opensQuestion(piece) ||
@@ -171,13 +199,19 @@ class DoubtReader {
 
   /// Whether [piece] only casts doubt on what stands before it, as "I think"
   /// and "but not sure" do.
-  bool isHedge(Piece piece) {
-    final text = piece.normalised;
-    if (piece.dates.isNotEmpty || !_hearsay.hasMatch(text)) return false;
-    return word
-        .allMatches(text.replaceAll(_hearsay, ' '))
-        .every((m) => _hedgeWords.contains(m[0]));
-  }
+  bool isHedge(Piece piece) =>
+      piece.dates.isEmpty && _isHedge(piece.normalised);
+
+  bool _isHedge(String text) =>
+      _hedge.hasMatch(text) &&
+      word
+          .allMatches(text.replaceAll(_hedge, ' '))
+          .every((m) => _hedgeWords.contains(m[0]));
+
+  /// "If any change", "unless it is postponed".
+  bool supposes(Piece piece) =>
+      _if.matchAsPrefix(_opened(piece.normalised)) != null &&
+      _actions.mentionsChange(piece.normalised);
 
   /// "Submit by friday".
   bool isOrder(Piece piece) =>

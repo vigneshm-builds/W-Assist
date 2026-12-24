@@ -6,6 +6,7 @@ import 'clause_splitter.dart';
 import 'clause_topic.dart';
 import 'clause_words.dart';
 import 'lexicon.dart';
+import 'model.dart';
 
 /// What a clause does.
 typedef ClauseAction = ({
@@ -44,8 +45,22 @@ class ActionReader {
       _postponing,
       _new;
   final RegExp _mention, _negation, _negationAfter, _negatedVerb, _absent;
-  final RegExp _weak, _noBefore, _chance, _occurs, _notDay, _anyNoun, _between;
-  final RegExp _toBefore, _kuAfter, _dayFollows, _illaEnd, _otherDay;
+  final RegExp _weak,
+      _noBefore,
+      _chance,
+      _occurs,
+      _notDay,
+      _anyNoun,
+      _between,
+      _otherThing,
+      _otherAfter;
+  final RegExp _toBefore,
+      _kuAfter,
+      _dayFollows,
+      _restFollows,
+      _noneBefore,
+      _illaEnd,
+      _otherDay;
   final RegExp _kindNumber;
 
   ActionReader(Lexicon lexicon, this._topics, this._splitter)
@@ -89,8 +104,13 @@ class ActionReader {
       ),
       _weak = unicodeRegExp('^${anyOf(lexicon.words('weakNegation'))}\$'),
       _noBefore = unicodeRegExp(
-        '$notAfterWord${anyOf(wordsOf(lexicon, ['noWord', 'noneOf']))}'
-        '[ \\t]+(?:any[ \\t]+)?\$',
+        '$notAfterWord${anyOf(lexicon.words('noWord'))}[ \\t]+\$',
+      ),
+      // "We won't have any", but not "I don't have".
+      _noneBefore = unicodeRegExp(
+        '$notAfterWord(?<!$notAfterWord'
+        '${anyOf(lexicon.words('personWord'))}[ \\t]+)'
+        '${anyOf(lexicon.words('noneOf'))}[ \\t]+(?:any[ \\t]+)?\$',
       ),
       _occurs = unicodeRegExp(
         '^[ \\t]*(?:(?:yet|even|been|be)[ \\t]+)*'
@@ -105,6 +125,11 @@ class ActionReader {
         ...lexicon.words('classWord'),
         ...lexicon.words('changeNoun'),
       ]),
+      _otherThing = wholeWord(lexicon.words('otherThing')),
+      _otherAfter = unicodeRegExp(
+        '^[ \\t]+(?:${anyOf(wordsOf(lexicon, ['article', 'ownWord']))}[ \\t]+)?'
+        '${anyOf(lexicon.words('otherThing'))}$notBeforeWord',
+      ),
       // What may stand between "class" and "is cancelled".
       _between = unicodeRegExp(
         '^(?:[^\\p{L}\\p{N}]|${anyOf(wordsOf(lexicon, ['linkingWord', 'dateLink', 'article', 'beforeDay', 'weekdays', 'today', 'tomorrow', 'dayAfter', 'vocative']))}'
@@ -119,13 +144,16 @@ class ActionReader {
       ),
       // What may follow "no quiz" when it calls the quiz off.
       _dayFollows = unicodeRegExp(
-        '^(?:[^\\p{L}\\p{N}]*\$|[ \\t]*[,;]|[ \\t]*(?:'
+        '^(?:[^\\p{L}\\p{N}]*\$|[ \\t]*'
+        '${_dayStart(lexicon, ['weekdays', 'today', 'tomorrow', 'dayAfter', 'months', 'dayWord'], '\\p{N}')})',
+      ),
+      _restFollows = unicodeRegExp(
+        '^[ \\t]*(?:[,;]|'
         '${anyOf([
           ...wordsOf(lexicon, ['vocative', 'conjunction']),
           'or',
         ])}'
-        '$notBeforeWord|'
-        '${_dayStart(lexicon, ['weekdays', 'today', 'tomorrow', 'dayAfter', 'months', 'dayWord'], '\\p{N}')}))',
+        '$notBeforeWord)',
       ),
       _illaEnd = unicodeRegExp(
         '$notAfterWord${anyOf(lexicon.words('illa'))}$notBeforeWord'
@@ -152,7 +180,8 @@ class ActionReader {
     final text = piece.normalised;
     final mentions = [
       for (final m in _mention.allMatches(text))
-        (start: m.start, end: m.end, word: m[0]!.replaceAll(spaces, ' ')),
+        if (!_ofOther(text, m.start, m.end))
+          (start: m.start, end: m.end, word: m[0]!.replaceAll(spaces, ' ')),
     ];
     final denied = <_Mention>{};
     var negates = false;
@@ -203,6 +232,11 @@ class ActionReader {
   }
 
   bool mentionsChange(String text) => _mention.hasMatch(text);
+
+  /// Whether "change", "move" or "shift" stands in [text] without a day to go
+  /// to, as in "move to lab 2".
+  bool isIdle(Piece piece, String word) =>
+      _loose.contains(word) && !_movesTo(piece);
 
   bool isNoun(String word) => _nouns.contains(word);
 
@@ -285,6 +319,15 @@ class ActionReader {
         _kuAfter.hasMatch(piece.normalised.substring(d.end)),
   );
 
+  /// "Trip moved to friday", "room changed", "cancel marks": what changes is
+  /// not a task.
+  bool _ofOther(String text, int start, int end) {
+    if (_otherAfter.hasMatch(text.substring(end))) return true;
+    final before = text.substring(0, start);
+    final thing = _otherThing.allMatches(before).lastOrNull;
+    return thing != null && _between.hasMatch(before.substring(thing.end));
+  }
+
   /// "OS class cancelled quiz on friday": the class is off, not the quiz.
   bool _ofClass(String text, _Mention m) {
     final before = text.substring(0, m.start);
@@ -301,21 +344,33 @@ class ActionReader {
   int? _calledOff(Piece piece) =>
       _noKind(piece) ?? _illa(piece) ?? _notThere(piece);
 
-  /// "No quiz tomorrow", "no DBMS quiz".
+  /// A quiz takes place or does not; a record is something a student can lack,
+  /// so "I don't have the record" calls nothing off.
+  static bool _isEvent(TaskKind kind) =>
+      kind == TaskKind.quiz || kind == TaskKind.exam;
+
+  /// "No quiz tomorrow", "no DBMS quiz", "we won't have a quiz".
   int? _noKind(Piece piece) {
     final text = piece.normalised;
     final names = _topics.subjectsIn(piece);
-    for (final kind in _topics.kindWords(text)) {
-      if (!_dayFollows.hasMatch(text.substring(kind.end))) continue;
-      var before = text.substring(0, kind.start);
+    for (final found in _topics.kindWords(text)) {
+      final rest = text.substring(found.end);
+      final event = _isEvent(found.kind);
+      if (!_dayFollows.hasMatch(rest) &&
+          !(event && _restFollows.hasMatch(rest))) {
+        continue;
+      }
+      var before = text.substring(0, found.start).trimRight();
       for (final name in names) {
-        if (before.trimRight().endsWith(name)) {
-          final cut = before.trimRight().length - name.length;
-          before = before.substring(0, cut);
+        if (before.endsWith(name)) {
+          before = before.substring(0, before.length - name.length);
           break;
         }
       }
-      if (_noBefore.hasMatch(before)) return kind.end;
+      before = '${before.trimRight()} ';
+      if (_noBefore.hasMatch(before) || event && _noneBefore.hasMatch(before)) {
+        return found.end;
+      }
     }
     return null;
   }
@@ -358,6 +413,7 @@ class ActionReader {
       final kind = _topics.kindWords(text.substring(0, m.start)).lastOrNull;
       if (rest != null &&
           kind != null &&
+          _isEvent(kind.kind) &&
           _between.hasMatch(text.substring(kind.end, m.start))) {
         return m.end + rest.end;
       }

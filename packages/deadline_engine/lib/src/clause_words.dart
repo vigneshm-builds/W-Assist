@@ -104,6 +104,12 @@ typedef PartTraits = ({
   /// Tells everyone to submit by a date.
   bool orders,
 
+  /// Opens with "if" and speaks of a change.
+  bool supposes,
+
+  /// Speaks of a change that has yet to happen: "extend", not "extended".
+  bool pending,
+
   /// Has dates, and says of each that it is not the day.
   bool deniesDay,
 

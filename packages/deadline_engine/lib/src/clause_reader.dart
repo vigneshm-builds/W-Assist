@@ -104,10 +104,8 @@ class ClauseReader {
         for (final topic in parts.length > 1 ? own : [heading]) {
           previous = headings.add(topic);
           final day = headings.day;
-          if (day == null ||
-              previous.kind == null && _endsInColon.hasMatch(bare)) {
-            continue;
-          }
+          // "Friday:", then "DBMS": perhaps a timetable, not a task.
+          if (day == null || previous.kind == null) continue;
           clauses.addAll(
             _numbered(
               MessageClass.newDeadline,
@@ -183,6 +181,8 @@ class ClauseReader {
   }) {
     var last = previous;
     MessageClass? doubt = asksAll ? MessageClass.question : null;
+    var reach = DoubtReach.sentence;
+    var asksChange = false;
     final types = <MessageClass>[];
     for (var i = 0; i < parts.length; i++) {
       // A topic from an earlier sentence needs something to happen to it.
@@ -194,13 +194,15 @@ class ClauseReader {
         DoubtKind.hearsay => MessageClass.hearsay,
         null => null,
       };
-      // A doubt covers every later part too, unless it is a mere remark or the
-      // later part tells everyone to submit.
-      if (own != null && own.covers && (i == 0 || !_isRemark(parts[i]))) {
-        doubt = kind;
-      }
-      final covered = !asksAll && _doubts.isOrder(parts[i]) ? null : doubt;
-      types.add(kind ?? covered ?? _classify(parts[i], topics[i]));
+      final free = !asksAll && _escapes(parts[i], reach, asksChange);
+      types.add(
+        kind ?? (free ? null : doubt) ?? _classify(parts[i], topics[i]),
+      );
+      if (own == null || i > 0 && _isRemark(parts[i])) continue;
+      if (own.reach == DoubtReach.itself) continue;
+      doubt = kind;
+      reach = own.reach;
+      asksChange = _actions.mentionsChange(parts[i].normalised);
     }
     for (var i = 0; i < parts.length; i++) {
       if (types[i] != MessageClass.unrelated) {
@@ -217,6 +219,18 @@ class ClauseReader {
     }
     return last;
   }
+
+  /// Whether [part] is a statement although a part before it is in doubt. What
+  /// follows a request is one when it says what has happened or is due; what
+  /// follows a question, when it tells everyone to submit and the question is
+  /// not about a change.
+  bool _escapes(Piece part, DoubtReach reach, bool asksChange) =>
+      switch (reach) {
+        DoubtReach.request =>
+          _acts(part) && _actions.pendingVerb(part.normalised) == null,
+        DoubtReach.question => !asksChange && _doubts.isOrder(part),
+        DoubtReach.itself || DoubtReach.sentence => false,
+      };
 
   /// A final "?" asks about the whole sentence, unless the last part opens a
   /// question of its own.
@@ -374,6 +388,8 @@ class ClauseReader {
       doubted: doubt != null,
       remarks: _lexicon.has('hearsay', text) && !_doubts.isHedge(piece),
       orders: _doubts.isOrder(piece),
+      supposes: _doubts.supposes(piece),
+      pending: _actions.pendingVerb(text) != null,
       deniesDay:
           piece.dates.isNotEmpty &&
           _chooser.first(piece) == null &&

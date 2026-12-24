@@ -1086,6 +1086,103 @@ void main() {
     'C++ record due friday': ['newDeadline - record - 8 -'],
   });
 
+  table('lacking something calls nothing off', {
+    'I dont have OS record': [],
+    'Bro i dont have DBMS assignment 2 questions': [],
+    'DBMS assignment is not there in classroom': [],
+    'No record, no entry to lab': [],
+    'No record or observation accepted after friday': [
+      'newDeadline - record - 8 -',
+    ],
+    'I dont have DBMS quiz tomorrow': ['newDeadline DBMS quiz - 5 -'],
+  });
+
+  table('a condition does not reach back', {
+    'DBMS record due friday, will inform if any change': [
+      'newDeadline DBMS record - 8 -',
+      'hearsay DBMS record - - -',
+    ],
+    'DBMS quiz moved to friday, let me know if any changes': [
+      'change DBMS quiz - 8 -',
+      'hearsay DBMS quiz - - -',
+    ],
+    'DBMS quiz friday, please inform if any change': [
+      'newDeadline DBMS quiz - 8 -',
+      'hearsay DBMS quiz - - -',
+    ],
+    'DBMS quiz friday if any change i will tell': [
+      'newDeadline DBMS quiz - 8 -',
+      'hearsay DBMS quiz - - -',
+    ],
+    'Sir will extend DBMS assignment to friday if we ask': [
+      'hearsay DBMS assignment - 8 -',
+    ],
+  });
+
+  table('a doubt about something else', {
+    'DBMS quiz tomorrow dont know anything': ['newDeadline DBMS quiz - 5 -'],
+    'DBMS quiz on friday portions not confirmed yet': [
+      'newDeadline DBMS quiz - 8 -',
+    ],
+    'DBMS quiz tomorrow enna panradhu': ['newDeadline DBMS quiz - 5 -'],
+    'DBMS quiz moved to friday, not confirmed': ['hearsay DBMS quiz - 8 -'],
+    'DBMS quiz moved to friday not confirmed yet': ['hearsay DBMS quiz - 8 -'],
+  });
+
+  table('a timetable names no tasks', {
+    'Tomorrow\'s timetable:\nDBMS\nOS': [],
+    'Friday:\nDBMS\nOS': [],
+    'Friday:\nDBMS\nQuiz': ['newDeadline DBMS quiz - 8 -'],
+  });
+
+  table('what an earlier doubt covers', {
+    'Have you all submitted OS record, last date is friday': [
+      'question OS record - - -',
+      'newDeadline OS record - 8 -',
+    ],
+    'I heard OS record got extended, last date is friday': [
+      'hearsay OS record - - -',
+      'hearsay OS record - 8 -',
+    ],
+    'I heard OS record got extended, submit by friday': [
+      'hearsay OS record - - -',
+      'hearsay OS record - 8 -',
+    ],
+    'Can you extend DBMS assignment to friday, OS record to saturday': [
+      'question DBMS assignment - 8 -',
+      'question OS record - 9 -',
+    ],
+    'Please postpone DBMS quiz to friday sir, OS quiz also': [
+      'question DBMS quiz - 8 -',
+      'question OS quiz - - -',
+    ],
+  });
+
+  table('a change to something that is no task', {
+    'Trip moved to friday': [],
+    'DBMS record due thursday, trip moved to friday': [
+      'newDeadline DBMS record - 7 -',
+    ],
+    'DBMS record due thursday. Trip is moved to friday': [
+      'newDeadline DBMS record - 7 -',
+    ],
+    'DBMS quiz tomorrow room changed': ['newDeadline DBMS quiz - 5 -'],
+    'OS quiz tomorrow, trip cancelled': ['newDeadline OS quiz - 5 -'],
+    'DBMS assignment due friday otherwise marks cancelled': [
+      'newDeadline DBMS assignment - 8 -',
+    ],
+    'Submit DBMS assignment by friday, else sir will cancel marks': [
+      'newDeadline DBMS assignment - 8 -',
+    ],
+    'Though OS class is cancelled DBMS quiz is on friday': [
+      'newDeadline DBMS quiz - 8 -',
+    ],
+    'Move to lab 2 for DBMS quiz tomorrow': ['newDeadline DBMS quiz - 5 -'],
+    'As sir postponed DBMS quiz to friday': ['change DBMS quiz - 8 -'],
+    'What a day, DBMS quiz tomorrow': ['newDeadline DBMS quiz - 5 -'],
+    'DBMS quiz date changed to friday': ['change DBMS quiz - 8 -'],
+  });
+
   group('deleted messages', () {
     test('a placeholder gives nothing', () {
       expect(read('This message was deleted', deleted: true), isEmpty);
