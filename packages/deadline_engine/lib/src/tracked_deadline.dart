@@ -26,8 +26,9 @@ class TrackedDeadline {
 
   final _stated = <StatedDate>[];
 
-  /// Who gave the current date themselves since it was set.
-  final _confirmedBy = <String>{};
+  /// Who gave the current date themselves since it was set, each with the last
+  /// message that did.
+  final _confirmedBy = <String, String>{};
 
   TrackedDeadline(this.deadline, this.mentionedAt, {required this.datedBy});
 
@@ -77,8 +78,10 @@ class TrackedDeadline {
     _confirmedBy.clear();
   }
 
-  /// The sender of [message] gave the date the deadline already has.
-  void confirmDate(ChatMessage message) => _confirmedBy.add(message.sender);
+  /// The sender of [message] gave the date the deadline already has, or passed
+  /// on the move that set it.
+  void confirmDate(ChatMessage message) =>
+      _confirmedBy[message.sender] = message.id;
 
   /// What was said before no longer counts, as after a cancellation.
   void forgetStated() {
@@ -97,19 +100,22 @@ class TrackedDeadline {
       _stated.any((s) => _isSoonAfter(s, message) && agree(date, s.before.due));
 
   /// The date [message] goes back to by denying a recent move to a later date
-  /// without naming one. Null when nothing was moved, or only by its sender, or
-  /// when its sender gave the new date too.
-  DueDate? dateBeforeMove(ChatMessage message) {
+  /// without naming one. Null when nothing was moved.
+  ///
+  /// Also null when its sender made the move or gave the new date too, unless
+  /// the message [retracts] that. One that gives the date itself does not.
+  DueDate? dateBeforeMove(ChatMessage message, {required bool retracts}) {
     final move = lastMove;
-    if (move == null ||
-        move.message.sender == message.sender ||
-        _confirmedBy.contains(message.sender)) {
-      return null;
-    }
+    if (move == null) return null;
+    final own = {
+      if (move.message.sender == message.sender) move.message.id,
+      ?_confirmedBy[message.sender],
+    };
+    if (own.isNotEmpty && (!retracts || own.contains(message.id))) return null;
     final earlier = [
       for (final s in _stated)
         if (_isSoonAfter(s, message) &&
-            s.message.sender != message.sender &&
+            (retracts || s.message.sender != message.sender) &&
             s.before.due.compareTo(deadline.due) < 0)
           s.before.due,
     ]..sort();

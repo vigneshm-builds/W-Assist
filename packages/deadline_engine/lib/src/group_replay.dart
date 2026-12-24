@@ -3,6 +3,7 @@ library;
 
 import 'announcement.dart';
 import 'clause.dart';
+import 'clause_words.dart';
 import 'date_reader.dart';
 import 'deadline_book.dart';
 import 'lexicon.dart';
@@ -17,6 +18,20 @@ class GroupReplay {
   final Lexicon _lexicon;
   final _book = DeadlineBook();
   var _position = 0;
+
+  /// A class as the place or time of something: "in the DBMS class", "after 2nd
+  /// hour". In "at 9 am class is not cancelled" it is the class itself.
+  late final _inClass = unicodeRegExp(
+    '$notAfterWord${anyOf(_lexicon.words('placeWord'))} '
+    r'(?!\d+(?:[.:]\d+)? ?(?:am|pm)? )(?:[^\s,.;]+ ){0,2}?'
+    '${anyOf(_lexicon.words('classWord'))}$notBeforeWord',
+  );
+
+  /// A class that something is said about, not "lab sir told it".
+  late final _classItself = unicodeRegExp(
+    '$notAfterWord${anyOf(_lexicon.words('classWord'))}$notBeforeWord'
+    '(?!.*$notAfterWord${anyOf(_lexicon.words('reportWord'))}$notBeforeWord)',
+  );
 
   GroupReplay(this._lexicon);
 
@@ -174,6 +189,9 @@ class GroupReplay {
   void _change(Said said) {
     if (_cancelledAlready(said) case final cancelled
         when cancelled.isNotEmpty) {
+      for (final known in cancelled) {
+        _book.cancelAgain(known, said);
+      }
       if (cancelled.length == 1) {
         _book.questions.confirmCancelled(
           cancelled.single.deadline.id,
@@ -287,7 +305,9 @@ class GroupReplay {
       if (!isAsked && !known.isEcho(said.message, days)) {
         return _book.setDate(known, said, extended, reasons, counted: true);
       }
-      known.countChange(said.message);
+      known
+        ..countChange(said.message)
+        ..confirmDate(said.message);
       _book.askDates(known, said, QuestionKind.whichDate, {
         deadline.due,
         extended,
@@ -373,11 +393,16 @@ class GroupReplay {
         (_has('cancel', said) || _has('furtherWord', said))) {
       return const {};
     }
+    // The apology may stand in another sentence than the denial.
+    final retracts = _lexicon.has(
+      'retraction',
+      _lexicon.normalise(said.message.text),
+    );
     return {
       for (final t in _named(said))
         t: ?reading != null
             ? _justMovedFrom(reading, t, said)
-            : t.dateBeforeMove(said.message),
+            : t.dateBeforeMove(said.message, retracts: retracts),
     };
   }
 
@@ -417,17 +442,20 @@ class GroupReplay {
   /// deny its own cancellation.
   List<TrackedDeadline> _denied(Said said) {
     final aboutClass = _deniesClassCancelled(said);
+    final topic = said.clause.topic;
+    if (aboutClass && topic.kind == null && topic.number == null) {
+      return const [];
+    }
     final takesBack = !aboutClass && _has('cancel', said);
     final cancelled = [
       for (final t in _book.tracked.values)
         if (t.deadline.status == DeadlineStatus.cancelled &&
-            couldName(said.clause.topic, t.deadline.topic) &&
+            couldName(topic, t.deadline.topic) &&
             !isLongPast(t.deadline, said.message.sentAt) &&
             (takesBack || t.deadline.history.last.messageId != said.message.id))
           t,
     ];
     if (cancelled.isEmpty || !_namesNothing(said)) return cancelled;
-    if (aboutClass) return const [];
     final reading = said.clause.date;
     final isAbout = _has('cancel', said)
         ? (Deadline _) => true
@@ -442,8 +470,8 @@ class GroupReplay {
   }
 
   /// Whether [said] denies that a class is cancelled: it names one, and no
-  /// work, before the word itself. In "It is not cancelled, come to class" the
-  /// class is only the place.
+  /// work, before the word itself. In "Sir told in class it is not cancelled"
+  /// and "It is not cancelled, come to class" the class is only the place.
   bool _deniesClassCancelled(Said said) {
     final text = _lexicon.normalise(said.clause.text);
     final starts = [
@@ -451,8 +479,8 @@ class GroupReplay {
         if (text.indexOf(word) case final at when at >= 0) at,
     ]..sort();
     if (starts.isEmpty) return false;
-    final before = text.substring(0, starts.first);
-    return _lexicon.has('classWord', before) &&
+    final before = text.substring(0, starts.first).replaceAll(_inClass, '');
+    return _classItself.hasMatch(before) &&
         !before.split(' ').any((word) => _lexicon.kindOf(word) != null);
   }
 

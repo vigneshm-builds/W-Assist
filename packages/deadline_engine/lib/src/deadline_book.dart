@@ -220,6 +220,14 @@ class DeadlineBook {
     questions.settleCancelled(known.deadline.id);
   }
 
+  /// [known] is cancelled already, and [said] says so again.
+  void cancelAgain(TrackedDeadline known, Said said) => known.record(
+    said.message,
+    said.position,
+    null,
+    const ['cancelled again'],
+  );
+
   void postpone(TrackedDeadline known, Said said, List<String> reasons) {
     mention(known, said, reasons);
     known

@@ -60,7 +60,11 @@ void main() {
         'Priya 7 -> 7',
         'Priya 7 -> 7',
       ]);
-      expect(story('quiz#0'), ['Arun null -> 14', 'Arun 14 -> null']);
+      expect(story('quiz#0'), [
+        'Arun null -> 14',
+        'Arun 14 -> null',
+        'Bala 14 -> null',
+      ]);
       expect(story('os1#0'), ['Priya null -> 13', 'Priya 13 -> 15']);
     });
 

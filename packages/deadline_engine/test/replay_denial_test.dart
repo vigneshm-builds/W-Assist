@@ -528,6 +528,66 @@ void main() {
     });
   });
 
+  group('a retraction', () {
+    final confirmed = say('DBMS assignment 2 due 8 Jan', at(5, 10));
+    final senders = {
+      'Arun': [a2, moved, confirmed],
+      'Priya': [a2, moved],
+    };
+
+    for (final MapEntry(key: by, value: before) in senders.entries) {
+      for (final text in [
+        'Sorry guys, DBMS assignment 2 is not extended',
+        'That was wrong, DBMS assignment 2 is not extended',
+        'Sent by mistake. DBMS assignment 2 is not extended',
+      ]) {
+        test('by $by asks: $text', () {
+          final result = run([...before, say(text, at(5, 12), by: by)]);
+          expect(kinds(result), [QuestionKind.conflict]);
+          final d = result.deadlines.single;
+          expect(d.due, jan(8));
+          expect(d.reminderDates, [jan(6), jan(8)]);
+        });
+      }
+
+      test('by $by is not one that names the date', () {
+        for (final text in [
+          'Sorry for the spam, assignment 2 due 8 Jan. No extension',
+          'DBMS assignment 2 due 8 Jan. No extension, sorry',
+          'Sorry, DBMS assignment 2 extended to 8 Jan. No extension',
+          'Sorry, no further extension for DBMS assignment 2',
+        ]) {
+          final result = run([...before, say(text, at(5, 12), by: by)]);
+          expect(result.questions, isEmpty, reason: text);
+        }
+      });
+    }
+
+    test('is not an apology in the message that moves the date', () {
+      final result = run([
+        a2,
+        say('Sorry guys, ${moved.text}. No extension', at(5, 9), by: 'Priya'),
+      ]);
+      expect(result.questions, isEmpty);
+    });
+  });
+
+  for (final text in [
+    'DBMS assignment 2 extended by 2 days. No extension',
+    'Sorry guys, DBMS assignment 2 extended by 2 days. No extension',
+  ]) {
+    test('asks one question when passed on: $text', () {
+      final result = run([
+        a2,
+        say('DBMS assignment 2 extended by 2 days', at(5, 9), by: 'Priya'),
+        say(text, at(5, 10), by: 'Bala'),
+      ]);
+      expect(kinds(result), [QuestionKind.whichDate]);
+      final q = result.questions.single;
+      expect((q.proposed, q.alternative), (jan(8), jan(10)));
+    });
+  }
+
   for (final text in [
     'No extension after this',
     'No extension after that',
@@ -552,6 +612,10 @@ void main() {
       'Class is not cancelled, come on time',
       'Lab is not cancelled',
       'Class is not cancelled tomorrow',
+      'In class sir said lab is not cancelled',
+      'At 9 am class is not cancelled',
+      'DBMS class is not cancelled',
+      'DBMS lab is not cancelled tomorrow',
     ]) {
       test('a message about a class is silent: $text', () {
         final result = after(text);
@@ -559,6 +623,43 @@ void main() {
         expect(listed(result), ['DBMS quiz: 6 cancelled']);
       });
     }
+
+    for (final text in [
+      'Sir told in class it is not cancelled',
+      'Sir said in class that it is not cancelled',
+      'sir told in lab not cancelled',
+      'After class sir said it is not cancelled',
+      'The one in class is not cancelled',
+      'The one in our class is not cancelled',
+      'sir told in 2nd hour not cancelled',
+      'sir told in DBMS class not cancelled',
+      'Lab sir told it is not cancelled',
+      'Class teacher said not cancelled',
+    ]) {
+      test('a denial given in class asks: $text', () {
+        expect(kinds(after(text)), [QuestionKind.conflict]);
+      });
+    }
+
+    for (final text in [
+      'DBMS quiz is cancelled, not postponed',
+      'Yes DBMS quiz is cancelled. Class is not cancelled',
+    ]) {
+      test('the same news from someone else is silent: $text', () {
+        final result = after(text);
+        expect(result.questions, isEmpty);
+        expect(listed(result), ['DBMS quiz: 6 cancelled']);
+        final history = result.deadlines.single.history;
+        expect([for (final h in history) h.to], [jan(6), null, null]);
+      });
+    }
+
+    test('someone else can still take it back', () {
+      expect(
+        kinds(after('DBMS quiz is cancelled. Sorry, it is not cancelled')),
+        [QuestionKind.conflict],
+      );
+    });
 
     test('one that only mentions a class asks', () {
       for (final text in [
@@ -568,6 +669,8 @@ void main() {
         'It is not cancelled, come in 1 hour',
         'No change, Wednesday class only',
         'Class test is not cancelled',
+        'DBMS lab test is not cancelled',
+        'DBMS is not cancelled',
       ]) {
         expect(kinds(after(text)), [QuestionKind.conflict], reason: text);
       }
