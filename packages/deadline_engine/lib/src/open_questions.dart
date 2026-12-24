@@ -2,54 +2,87 @@
 library;
 
 import 'announcement.dart';
+import 'clause.dart';
 import 'model.dart';
 
 /// A question with the message that raised it.
 typedef AskedQuestion = ({Question question, ChatMessage message});
 
 class OpenQuestions {
-  final _open = <({AskedQuestion asked, Topic topic})>[];
+  final _open = <_Open>[];
 
-  Iterable<AskedQuestion> get all => _open.map((q) => q.asked);
+  Iterable<AskedQuestion> get all =>
+      _open.map((q) => (question: q.question, message: q.message));
 
-  /// Adds [question] about [topic], unless the same is already being asked.
-  void add(Question question, ChatMessage message, Topic topic) {
+  /// Adds [question], raised by [clause], unless the same is already being
+  /// asked.
+  void add(Question question, ChatMessage message, Clause clause) {
     final known = _open.any(
-      (q) => q.topic == topic && _asksTheSame(q.asked.question, question),
+      (q) =>
+          q.clause.topic == clause.topic && _asksTheSame(q.question, question),
     );
-    if (known) return;
-    _open.add((asked: (question: question, message: message), topic: topic));
+    if (!known) {
+      _open.add(_Open(question, message, clause, _datesOf(question)));
+    }
   }
 
-  /// Whether a question about [deadlineId], of [kind] if given, already has
-  /// [date] as a possible date.
-  bool offers(String deadlineId, DueDate date, {QuestionKind? kind}) =>
-      _open.any((q) {
-        final question = q.asked.question;
-        return question.deadlineIds.contains(deadlineId) &&
-            (kind == null || question.kind == kind) &&
-            _offers(question, date);
-      });
+  /// The dates in the conflict about [deadlineId], or null when there is none.
+  Set<DueDate>? conflictDates(String deadlineId) =>
+      _open.where((q) => q.isConflictOf(deadlineId)).firstOrNull?.dates;
 
-  /// [deadlineId] moved to [date], or was cancelled when that is null. Its
-  /// questions are settled. One that names other deadlines too stays open for
-  /// those, unless this was the date it asked about.
-  void settle(String deadlineId, DueDate? date) {
+  /// Asks [question] about a conflict between [dates], in place of the one
+  /// already open for its deadline. The question itself holds only the first and
+  /// the last of them.
+  void replaceConflict(
+    Question question,
+    ChatMessage message,
+    Clause clause,
+    Set<DueDate> dates,
+  ) => _open
+    ..removeWhere((q) => q.isConflictOf(question.deadlineIds.single))
+    ..add(_Open(question, message, clause, dates));
+
+  /// Whether a question about [deadlineId], of one of [kinds] if given, has
+  /// [date] as a possible date.
+  bool offers(String deadlineId, DueDate date, {Set<QuestionKind>? kinds}) =>
+      _open.any(
+        (q) =>
+            q.names(deadlineId) &&
+            (kinds == null || kinds.contains(q.question.kind)) &&
+            q.offers(date),
+      );
+
+  /// [deadlineId] moved to [date]. A question that offers this date is
+  /// answered. Any other stays open for the other deadlines it names, and for
+  /// what may be new work.
+  void settle(String deadlineId, DueDate date) =>
+      _settle(deadlineId, (q) => q.offers(date));
+
+  /// [deadlineId] was cancelled, which also answers which one was meant by an
+  /// earlier cancellation.
+  void settleCancelled(String deadlineId) =>
+      _settle(deadlineId, (q) => q.clause.type == MessageClass.cancellation);
+
+  void _settle(String deadlineId, bool Function(_Open) isAnswered) {
     for (var i = _open.length - 1; i >= 0; i--) {
-      final (:asked, :topic) = _open[i];
-      final question = asked.question;
-      if (!question.deadlineIds.contains(deadlineId)) continue;
+      final open = _open[i];
+      if (!open.names(deadlineId)) continue;
       final others = [
-        for (final id in question.deadlineIds)
+        for (final id in open.question.deadlineIds)
           if (id != deadlineId) id,
       ];
-      if (others.isEmpty || (date != null && _offers(question, date))) {
+      if (isAnswered(open)) {
+        _open.removeAt(i);
+      } else if (open.question.kind == QuestionKind.newOrChange) {
+        continue;
+      } else if (others.isEmpty) {
         _open.removeAt(i);
       } else {
-        final rest = _withDeadlines(question, others);
-        _open[i] = (
-          asked: (question: rest, message: asked.message),
-          topic: topic,
+        _open[i] = _Open(
+          _copy(open.question, deadlineIds: others),
+          open.message,
+          open.clause,
+          open.dates,
         );
       }
     }
@@ -58,39 +91,61 @@ class OpenQuestions {
   /// [deadlineId] was said again to be due on [date], its date already. That
   /// answers only a choice between dates that has this one: the sender may not
   /// know of any other proposal.
-  void confirm(String deadlineId, DueDate date) => _open.removeWhere((q) {
-    final question = q.asked.question;
-    return question.deadlineIds.contains(deadlineId) &&
-        (question.kind == QuestionKind.whichDate ||
-            question.kind == QuestionKind.conflict) &&
-        _offers(question, date);
-  });
+  void confirm(String deadlineId, DueDate date) => _open.removeWhere(
+    (q) =>
+        q.names(deadlineId) &&
+        datesInDoubt.contains(q.question.kind) &&
+        q.offers(date),
+  );
+
+  /// A new deadline about [topic] on [date] is what a change without a deadline
+  /// to change was about.
+  void settleNew(Topic topic, DueDate date) => _open.removeWhere(
+    (q) =>
+        (q.question.kind == QuestionKind.newOrChange ||
+            q.question.kind == QuestionKind.lateExtension) &&
+        sameWork(q.clause.topic, topic) &&
+        q.offers(date),
+  );
 
   /// Every possible date by deadline id.
   Map<String, Set<DueDate>> get possibleDates {
     final dates = <String, Set<DueDate>>{};
-    for (final (:question, message: _) in all) {
-      for (final id in question.deadlineIds) {
-        dates.putIfAbsent(id, () => {}).addAll([
-          ?question.proposed,
-          ?question.alternative,
-        ]);
+    for (final open in _open) {
+      for (final id in open.question.deadlineIds) {
+        dates.putIfAbsent(id, () => {}).addAll(open.dates);
       }
     }
     return dates;
   }
 }
 
-bool _asksTheSame(Question a, Question b) =>
-    a == _copy(b, id: a.id, messageId: a.messageId);
+/// The questions about which of several dates a known deadline has.
+const datesInDoubt = {QuestionKind.whichDate, QuestionKind.conflict};
 
-bool _offers(Question question, DueDate date) => [
+class _Open {
+  final Question question;
+  final ChatMessage message;
+  final Clause clause;
+  final Set<DueDate> dates;
+
+  _Open(this.question, this.message, this.clause, this.dates);
+
+  bool names(String deadlineId) => question.deadlineIds.contains(deadlineId);
+
+  bool isConflictOf(String deadlineId) =>
+      question.kind == QuestionKind.conflict && names(deadlineId);
+
+  bool offers(DueDate date) => dates.any((d) => agree(d, date));
+}
+
+Set<DueDate> _datesOf(Question question) => {
   ?question.proposed,
   ?question.alternative,
-].any((offered) => agree(offered, date));
+};
 
-Question _withDeadlines(Question question, List<String> deadlineIds) =>
-    _copy(question, deadlineIds: deadlineIds);
+bool _asksTheSame(Question a, Question b) =>
+    a == _copy(b, id: a.id, messageId: a.messageId);
 
 Question _copy(
   Question question, {

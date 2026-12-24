@@ -10,6 +10,12 @@ bool fitsAnnouncement(Topic named, Topic known) =>
     named.kind == known.kind &&
     (named.number == null || named.number == known.number);
 
+/// Whether both can be the same work: one may leave out the number.
+bool sameWork(Topic a, Topic b) =>
+    _subjectWord(a) == _subjectWord(b) &&
+    a.kind == b.kind &&
+    (a.number == null || b.number == null || a.number == b.number);
+
 /// Whether nothing in [named] speaks against [known].
 bool couldName(Topic named, Topic known) =>
     (!namesSubject(named) || _subjectWord(named) == _subjectWord(known)) &&
@@ -17,6 +23,13 @@ bool couldName(Topic named, Topic known) =>
     (named.number == null || named.number == known.number);
 
 bool namesSubject(Topic topic) => _subjectWord(topic) != null;
+
+Topic withNumber(Topic topic, int? number) => Topic(
+  subject: topic.subject,
+  kind: topic.kind,
+  number: number,
+  unknownSubject: topic.unknownSubject,
+);
 
 String? _subjectWord(Topic topic) =>
     (topic.subject ?? topic.unknownSubject)?.toLowerCase();
@@ -28,25 +41,6 @@ String titleOf(Topic topic, String text) {
   if (subject == null && kind == null) return text.trim();
   return [?subject, ?kind?.name, ?topic.number].join(' ');
 }
-
-/// Whether [deadline] has passed at [at]. No time means the end of the day, and
-/// a postponed deadline waiting for its new date never passes. The matcher
-/// counts the same way.
-bool isPastDue(Deadline deadline, DateTime at) {
-  if (deadline.flags.contains(DeadlineFlag.postponedNoDate)) return false;
-  if (isLongPast(deadline, at)) return true;
-  final DueDate(:day, :minuteOfDay) = deadline.due;
-  return minuteOfDay == null
-      ? !at.isBefore(DateTime(day.year, day.month, day.day + 1))
-      : at.isAfter(DateTime(day.year, day.month, day.day, 0, minuteOfDay));
-}
-
-/// Whether [deadline] passed so long ago that the matcher, which looks back two
-/// days, surely ignores it. A quick check, so that old deadlines do not slow
-/// down a long chat.
-bool isLongPast(Deadline deadline, DateTime at) =>
-    !deadline.flags.contains(DeadlineFlag.postponedNoDate) &&
-    at.difference(deadline.due.day) > const Duration(days: 5);
 
 /// Whether two dates can be the same one: a date without a time agrees with any
 /// time that day.

@@ -116,7 +116,7 @@ MatchOutcome matchChange(
       .where(
         (c) =>
             c.score >= _minimumScore ||
-            (_isPastDue(c.deadline, message.sentAt) &&
+            (isPastDue(c.deadline, message.sentAt) &&
                 _sharesSubjectOrNumber(clause.topic, c.deadline.topic)),
       )
       .toList();
@@ -133,7 +133,7 @@ MatchOutcome matchChange(
   if (rivals.isEmpty &&
       best.score >= needed &&
       !_neverWins(clause, best.deadline) &&
-      !_isPastDue(best.deadline, message.sentAt)) {
+      !isPastDue(best.deadline, message.sentAt)) {
     return Winner(best);
   }
   // A rival dropped for its low score is still one of the choices.
@@ -149,7 +149,7 @@ bool _isRival(
 ) {
   // A deadline just past due may be the one being extended, so it is compared
   // without its penalty.
-  final score = _isPastDue(other.deadline, message.sentAt)
+  final score = isPastDue(other.deadline, message.sentAt)
       ? other.score - _pastDuePoints
       : other.score;
   if (score >= _minimumScore && best.score - score < _leadToWin) return true;
@@ -204,7 +204,7 @@ bool _ruledOut(Topic named, Deadline deadline, DateTime sentAt) {
   return deadline.status != DeadlineStatus.open ||
       differentSubject ||
       differentNumber ||
-      (_isPastDue(deadline, sentAt) &&
+      (isPastDue(deadline, sentAt) &&
           _calendarDays(deadline.due.day, sentAt) > _maxDaysPastDue);
 }
 
@@ -256,8 +256,7 @@ Candidate _score(
   }
   if (onlyOne) {
     score += _onlyCandidatePoints;
-    if (!_neverWins(clause, deadline) &&
-        !_isPastDue(deadline, message.sentAt)) {
+    if (!_neverWins(clause, deadline) && !isPastDue(deadline, message.sentAt)) {
       reasons.add('only open deadline that fits');
     }
   }
@@ -271,7 +270,7 @@ Candidate _score(
       add(_sameSenderPoints, 'same sender as the announcement');
     }
   }
-  if (_isPastDue(deadline, message.sentAt)) {
+  if (isPastDue(deadline, message.sentAt)) {
     add(_pastDuePoints, 'already past due');
   }
   return Candidate(deadline: deadline, score: score, reasons: reasons);
@@ -325,9 +324,17 @@ bool _movesLater(Clause clause, Deadline deadline) {
       (clause.extendByDays ?? 0) > 0;
 }
 
-/// No time means the end of the day. A postponed deadline is waiting for its
-/// new date, so its old one never counts as past.
-bool _isPastDue(Deadline deadline, DateTime at) {
+/// Whether [deadline] passed so long before [at] that [matchChange] surely
+/// ignores it. Much quicker than [isPastDue], for skipping the old deadlines of
+/// a long chat.
+bool isLongPast(Deadline deadline, DateTime at) =>
+    !deadline.flags.contains(DeadlineFlag.postponedNoDate) &&
+    at.difference(deadline.due.day) > const Duration(days: _maxDaysPastDue + 2);
+
+/// Whether [deadline] has passed at [at]. No time means the end of the day. A
+/// postponed deadline is waiting for its new date, so its old one never counts
+/// as past.
+bool isPastDue(Deadline deadline, DateTime at) {
   if (deadline.flags.contains(DeadlineFlag.postponedNoDate)) return false;
   final due = deadline.due;
   final day = due.day;

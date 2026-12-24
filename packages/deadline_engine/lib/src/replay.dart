@@ -74,15 +74,22 @@ int _preferred(ChatMessage a, ChatMessage b) => _firstDifference([
 ]);
 
 /// Exports give no seconds, so messages of one minute have no known order.
-/// Announcements go first: a change needs something to change.
+/// What takes a date away goes first, so that it never hits a date given in the
+/// same minute. A change comes last, as it needs something to change.
 int _inOrder(_Read a, _Read b) => _firstDifference([
   a.message.sentAt.compareTo(b.message.sentAt),
-  _falseFirst(!_announces(a), !_announces(b)),
+  _rank(a).compareTo(_rank(b)),
   a.message.id.compareTo(b.message.id),
 ]);
 
-bool _announces(_Read read) =>
-    read.clauses.any((c) => c.type == MessageClass.newDeadline);
+int _rank(_Read read) {
+  final types = {for (final c in read.clauses) c.type};
+  if (types.contains(MessageClass.cancellation) ||
+      types.contains(MessageClass.postponedNoDate)) {
+    return 0;
+  }
+  return types.contains(MessageClass.newDeadline) ? 1 : 2;
+}
 
 int _byDueDate(Deadline a, Deadline b) => _firstDifference([
   a.due.compareTo(b.due),

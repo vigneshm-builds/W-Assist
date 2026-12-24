@@ -5,6 +5,7 @@ import 'announcement.dart';
 import 'model.dart';
 
 const _conflictWindow = Duration(hours: 6);
+const _echoWindow = Duration(hours: 24);
 
 /// A new date someone gave, and the deadline as it was before.
 typedef StatedDate = ({ChatMessage message, Deadline before, DueDate date});
@@ -15,12 +16,15 @@ class TrackedDeadline {
   /// Position in the chat of the last message in its history.
   int mentionedAt;
 
-  /// The date before the last move, if the current date comes from one.
-  DueDate? movedFrom;
+  /// The change that set the current date, if one did.
+  StatedDate? lastMove;
+
+  /// The message that last gave this deadline a date.
+  String datedBy;
 
   final _stated = <StatedDate>[];
 
-  TrackedDeadline(this.deadline, this.mentionedAt);
+  TrackedDeadline(this.deadline, this.mentionedAt, {required this.datedBy});
 
   /// Adds [message] to the history as having left the deadline at [to].
   void record(
@@ -62,7 +66,42 @@ class TrackedDeadline {
   /// What was said before no longer counts, as after a cancellation.
   void forgetStated() {
     _stated.clear();
-    movedFrom = null;
+    lastMove = null;
+  }
+
+  /// Whether [message] names [date] only because its sender has not heard of
+  /// the last move: it is the later date that move did away with.
+  bool isOldNews(ChatMessage message, DueDate date) {
+    final move = lastMove;
+    return move != null &&
+        _isSoonAfter(move, message) &&
+        date.compareTo(deadline.due) > 0 &&
+        agree(date, move.before.due);
+  }
+
+  /// Whether an extension by [days] is most likely the last move, passed on by
+  /// someone else.
+  bool isEcho(ChatMessage message, int days) {
+    final move = lastMove;
+    return move != null &&
+        _isSoonAfter(move, message) &&
+        move.message.sender != message.sender &&
+        addDays(move.before.due, days).day == deadline.due.day;
+  }
+
+  bool _isSoonAfter(StatedDate move, ChatMessage message) =>
+      message.sentAt.difference(move.message.sentAt) <= _echoWindow;
+
+  /// Whether the sender of [message] gave [date] before and nobody else stands
+  /// by it.
+  bool isWithdrawn(ChatMessage message, DueDate date) {
+    final last = {for (final s in _stated) s.message.sender: s.date};
+    return _stated.any(
+          (s) => s.message.sender == message.sender && agree(s.date, date),
+        ) &&
+        !last.entries.any(
+          (e) => e.key != message.sender && agree(e.value, date),
+        );
   }
 
   /// The deadline before every date given recently as [message] was sent, also

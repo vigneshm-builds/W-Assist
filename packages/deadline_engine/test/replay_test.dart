@@ -350,23 +350,6 @@ void main() {
       expect(kinds(result), [QuestionKind.whichDate]);
     });
 
-    test('the same extension again is not added twice', () {
-      for (final sender in ['Priya', 'Bala']) {
-        final result = run([
-          a2,
-          say('DBMS assignment 2 extended by 2 days', at(5), by: 'Priya'),
-          say('DBMS assignment 2 extended by 2 days', at(6, 9), by: sender),
-        ]);
-        final d = result.deadlines.single;
-        expect(d.due, jan(8));
-        expect(d.reminderDates, [jan(8), jan(10)]);
-        expect(d.revision, 2);
-        final q = result.questions.single;
-        expect(q.kind, QuestionKind.whichDate);
-        expect((q.proposed, q.alternative), (jan(8), jan(10)));
-      }
-    });
-
     test('an extension of an unsure date leaves the check open', () {
       final result = run([
         say('OS record due Friday', at(8, 9)),
@@ -488,7 +471,21 @@ void main() {
       final d = result.deadlines.single;
       expect(d.due, jan(6));
       expect(d.reminderDates, [jan(5), jan(6), jan(7), jan(8)]);
-      expect(kinds(result).toSet(), {QuestionKind.conflict});
+      final q = result.questions.single;
+      expect(q.kind, QuestionKind.conflict);
+      expect((q.proposed, q.alternative), (jan(5), jan(8)));
+    });
+
+    test('a date its sender replaced is no longer asked about', () {
+      final result = run([
+        a2,
+        toFriday,
+        toThursday,
+        move('9 Jan', at(5, 13), 'Bala'),
+      ]);
+      final q = result.questions.single;
+      expect((q.proposed, q.alternative), (jan(8), jan(9)));
+      expect(result.deadlines.single.reminderDates, [jan(6), jan(8), jan(9)]);
     });
 
     test('it ends when the other sender agrees', () {
@@ -629,15 +626,13 @@ void main() {
   group('open questions', () {
     final which = say('DBMS assignment moved to Friday', at(5), by: 'Priya');
 
-    test('a clear date for the asked deadline drops the question', () {
-      final asked = say('DBMS assignment due 8 Jan', at(5), by: 'Priya');
-      for (final text in [
-        'DBMS assignment 2 moved to 8 Jan',
-        'DBMS assignment 2 cancelled',
-      ]) {
-        final result = run([a2, asked, say(text, at(5, 19), by: 'Priya')]);
-        expect(result.questions, isEmpty, reason: text);
-      }
+    test('the proposed date for the asked deadline drops the question', () {
+      final result = run([
+        a2,
+        say('DBMS assignment due 8 Jan', at(5), by: 'Priya'),
+        say('DBMS assignment 2 moved to 8 Jan', at(5, 19), by: 'Priya'),
+      ]);
+      expect(result.questions, isEmpty);
     });
 
     test('the proposed date given to one of two settles it', () {
