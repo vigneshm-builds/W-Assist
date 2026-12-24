@@ -27,9 +27,17 @@ class TopicReader {
   final SubjectPatterns _subjects;
   final RegExp _changeStart, _kindNumber, _aNumber, _notNumber;
   final RegExp _paperAfter, _groupBefore, _groupAfter, _linking;
+  final RegExp _nextInList, _monthAfter;
 
   TopicReader(Lexicon lexicon, this._subjects)
     : _lexicon = lexicon,
+      _nextInList = unicodeRegExp(
+        '^[ \\t]*(?:(?:${lexicon.words('listJoiner').map(RegExp.escape).join('|')})'
+        '[ \\t]*)+(\\d{1,2})$notBeforeWord',
+      ),
+      _monthAfter = unicodeRegExp(
+        '^[ \\t]*${anyOf(lexicon.words('months'))}$notBeforeWord',
+      ),
       _changeStart = unicodeRegExp(
         '^${anyOf([...lexicon.words('change'), ...lexicon.words('postponed'), ...lexicon.words('extend'), ...lexicon.words('cancel')])}$notBeforeWord',
       ),
@@ -97,9 +105,10 @@ class TopicReader {
     for (final (pattern, _) in _subjects) {
       rest = rest.replaceAll(pattern, '');
     }
+    final unknown = topic(piece).unknownSubject;
+    if (unknown != null) rest = rest.replaceFirst(unknown, '');
     final filler = [
-      ..._lexicon.words('article'),
-      ..._lexicon.words('submit'),
+      for (final c in ['article', 'submit', 'bareWord']) ..._lexicon.words(c),
     ].expand((phrase) => phrase.split(' ')).toSet();
     return _word
         .allMatches(_lexicon.normalise(rest))
@@ -111,6 +120,43 @@ class TopicReader {
               _aNumber.stringMatch(w) != w,
         )
         .every((w) => !_anyLetter.hasMatch(w));
+  }
+
+  /// The numbers listed after the first, as 3 is in "assignment 2 and 3".
+  List<int> moreNumbers(Piece piece) {
+    final text = piece.normalised;
+    return [
+      for (final (start, end) in _listed(text))
+        ?_numberAt(piece, text.substring(start, end), start, end),
+    ];
+  }
+
+  /// [normalised] with listed numbers blanked out, so that "2 and 3 by
+  /// Friday" is not read as 3 o'clock.
+  String withoutListed(String normalised) {
+    var text = normalised;
+    for (final (start, end) in _listed(normalised)) {
+      text = text.replaceRange(start, end, ' ' * (end - start));
+    }
+    return text;
+  }
+
+  /// Where each further number of a list after a kind of work lies, stopping
+  /// at one that belongs to a date, a time or a count.
+  Iterable<(int, int)> _listed(String text) sync* {
+    for (final word in kindWords(text)) {
+      final first = _kindNumber.firstMatch(text.substring(word.end));
+      if (first == null) continue;
+      var end = word.end + first.end;
+      while (true) {
+        final next = _nextInList.firstMatch(text.substring(end));
+        if (next == null) break;
+        end += next.end;
+        final after = text.substring(end);
+        if (_notNumber.hasMatch(after) || _monthAfter.hasMatch(after)) break;
+        yield (end - next[1]!.length, end);
+      }
+    }
   }
 
   /// Every word or pair of words that names a kind of work, and where it ends.

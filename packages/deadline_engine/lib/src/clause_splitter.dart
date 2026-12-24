@@ -89,6 +89,7 @@ class ClauseSplitter {
     String sentence,
     Piece Function(String) read,
     PartTraits Function(Piece) traits,
+    List<int> Function(Piece) listedNumbers,
   ) {
     final spans = _spans(sentence);
     Piece between(int from, int to) =>
@@ -98,7 +99,12 @@ class ClauseSplitter {
     var first = 0;
     for (var i = 1; i < spans.length; i++) {
       final next = traits(between(i, i));
-      if (_standsAlone(next) &&
+      // "assignment 2 and 3 moved": the 3 is part of the list before it.
+      final listed =
+          listedNumbers(between(first, i)).length >
+          listedNumbers(between(first, i - 1)).length;
+      if (!listed &&
+          _standsAlone(next) &&
           !_leadsInto(between(first, i - 1), next, traits)) {
         parts.add((first, i - 1));
         first = i;

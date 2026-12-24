@@ -219,11 +219,7 @@ void main() {
       }
     });
 
-    test('each part is checked for hearsay on its own', () {
-      expect(types('I think DBMS A2 friday, OS record thursday'), [
-        MessageClass.hearsay,
-        MessageClass.newDeadline,
-      ]);
+    test('hearsay covers its part and every later one', () {
       expect(types('I think, quiz moved to friday'), [MessageClass.hearsay]);
     });
   });
@@ -478,8 +474,7 @@ void main() {
     'assignment due friday, DBMS': ['newDeadline DBMS assignment - 8 -'],
     'Friday, DBMS quiz': ['newDeadline DBMS quiz - 8 -'],
     'DBMS, assignment due friday': ['newDeadline DBMS assignment - 8 -'],
-    // Sent on a Monday evening, so "monday" is read as that day.
-    'Not friday, quiz moved to monday': ['change - quiz - 4 -'],
+    'Not friday, quiz moved to monday': ['change - quiz - 11 8'],
   });
 
   table('classes are not tasks', {
@@ -594,6 +589,90 @@ void main() {
   table('full stops that do not end a sentence', {
     'record submit by 10 a.m. on friday': ['newDeadline - record - 8 -'],
     'bring any file e.g. record on friday': ['newDeadline - record - 8 -'],
+  });
+
+  table('questions change nothing', {
+    'Is DBMS quiz moved to friday and OS quiz cancelled?': [
+      'question DBMS quiz - 8 -',
+      'question OS quiz - - -',
+    ],
+    'DBMS quiz moved to friday, OS quiz cancelled?': [
+      'question DBMS quiz - 8 -',
+      'question OS quiz - - -',
+    ],
+    'Is DBMS quiz friday, OS record monday?': [
+      'question DBMS quiz - 8 -',
+      'question OS record - 4 -',
+    ],
+    'I think DBMS A2 friday, OS record thursday': [
+      'hearsay DBMS assignment 2 8 -',
+      'hearsay OS record - 7 -',
+    ],
+    'DBMS A2 friday, anyone done?': [
+      'newDeadline DBMS assignment 2 8 -',
+      'question DBMS assignment 2 - -',
+    ],
+    'OS record thursday, I think DBMS A2 friday': [
+      'newDeadline OS record - 7 -',
+      'hearsay DBMS assignment 2 8 -',
+    ],
+  });
+
+  table('number lists', {
+    'DBMS assignment 2 and 3 by friday': [
+      'newDeadline DBMS assignment 2 8 -',
+      'newDeadline DBMS assignment 3 8 -',
+    ],
+    'DBMS assignments 2, 3 by friday': [
+      'newDeadline DBMS assignment 2 8 -',
+      'newDeadline DBMS assignment 3 8 -',
+    ],
+    'DBMS assignment 2 and 3 moved to friday': [
+      'change DBMS assignment 2 8 -',
+      'change DBMS assignment 3 8 -',
+    ],
+    'DBMS assignment 2 and 9/1': ['newDeadline DBMS assignment 2 9 -'],
+    'DBMS assignment 2, 5 pm friday': ['newDeadline DBMS assignment 2 8 -'],
+  });
+
+  test('a listed number is not read as a time', () {
+    for (final c in read('DBMS assignment 2 and 3 by friday')) {
+      expect(c.date!.due, jan(8));
+    }
+  });
+
+  table('also and too', {
+    'Submit DBMS record friday, OS also': [
+      'newDeadline DBMS record - 8 -',
+      'newDeadline OS record - 8 -',
+    ],
+    'Submit DBMS record friday, OS too': [
+      'newDeadline DBMS record - 8 -',
+      'newDeadline OS record - 8 -',
+    ],
+  });
+
+  table('"not" with a date refuses nothing', {
+    'quiz is not on thursday it is moved to friday': ['change - quiz - 8 7'],
+  });
+
+  table('"no" and a kind', {
+    'no record book available': [],
+    'no quiz': ['cancellation - quiz - - -'],
+    'no quiz on friday': ['cancellation - quiz - - 8'],
+  });
+
+  table('two dates around a topic', {
+    'Friday quiz moved to Monday': ['change - quiz - 11 8'],
+    'quiz moved to Monday': ['change - quiz - 4 -'],
+  });
+
+  table('words of its own', {
+    'DBMS assignment is hard, OS quiz friday': ['newDeadline OS quiz - 8 -'],
+    'DBMS final assignment and OS record friday': [
+      'newDeadline DBMS assignment - 8 -',
+      'newDeadline OS record - 8 -',
+    ],
   });
 
   group('deleted messages', () {

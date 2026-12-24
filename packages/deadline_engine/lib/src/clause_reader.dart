@@ -41,6 +41,8 @@ class ClauseReader {
 
   final RegExp _closingTag, _illaEnd, _negation, _noBefore;
   final RegExp _questionStart, _kindNumber, _aNumber;
+  final RegExp _askOpener, _alsoWord, _notDay, _notBefore, _dayFollows;
+  final RegExp _weekdayWord;
   final RegExp _newDateCue, _oldDateCueBefore, _oldDateCueAfter;
 
   ClauseReader(Lexicon lexicon, List<Subject> subjects)
@@ -64,6 +66,33 @@ class ClauseReader {
         '$notBeforeWord)[ \\t]*)*(\\d{1,2}|iii|ii)$notBeforeWord',
       ),
       _aNumber = unicodeRegExp('${notAfterWord}a(\\d{1,2})$notBeforeWord'),
+      _askOpener = unicodeRegExp(
+        '^${anyOf(lexicon.words('askOpener'))}$notBeforeWord',
+      ),
+      _alsoWord = unicodeRegExp(
+        '$notAfterWord${anyOf(lexicon.words('also'))}$notBeforeWord',
+      ),
+      _notDay = unicodeRegExp(
+        '$notAfterWord${anyOf(lexicon.words('notWord'))}[ \\t]+'
+        '(?=(?:(?:${anyOf([...lexicon.words('dateLink'), ...lexicon.words('article'), ...lexicon.words('beforeDay')])})[ \\t]+)*'
+        '(?:${anyOf([
+          for (final c in ['weekdays', 'today', 'tomorrow', 'dayAfter']) ...lexicon.words(c),
+        ])}$notBeforeWord'
+        '|\\d{1,2}(?:[/.\\-]\\d|st|nd|rd|th|[ \\t]+${anyOf(lexicon.words('months'))})))',
+      ),
+      _notBefore = unicodeRegExp(
+        '$notAfterWord${anyOf(lexicon.words('notWord'))}[ \\t]+'
+        '(?:(?:${anyOf([...lexicon.words('dateLink'), ...lexicon.words('article')])})[ \\t]+)*\$',
+      ),
+      // What may follow "no quiz" when it calls the quiz off.
+      _dayFollows = unicodeRegExp(
+        '^(?:[^\\p{L}\\p{N}]*\$|[ \\t]*'
+        '(?:(?:${anyOf([...lexicon.words('dateLink'), ...lexicon.words('article'), ...lexicon.words('beforeDay')])})[ \\t]+)*'
+        '(?:\\p{N}|${anyOf([
+          for (final c in ['weekdays', 'today', 'tomorrow', 'dayAfter', 'months', 'dayWord']) ...lexicon.words(c),
+        ])}$notBeforeWord))',
+      ),
+      _weekdayWord = unicodeRegExp(anyOf(lexicon.words('weekdays'))),
       _closingTag = unicodeRegExp(
         '(?:[,;][ \\t]*|[ \\t]+|^)$notAfterWord'
         '${anyOf(lexicon.words('closingTag'))}[ \\t]*\\?+[^\\p{L}\\p{N}]*\$',
@@ -119,6 +148,7 @@ class ClauseReader {
         bare,
         (text) => _readPiece(text, message.sentAt),
         _traits,
+        _topics.moreNumbers,
       );
       final topics = [for (final part in parts) _topics.topic(part)];
       if (_hasSubject(header) &&
@@ -127,11 +157,23 @@ class ClauseReader {
       }
       _share(parts, topics, header);
 
+      // A final "?" asks about the whole sentence, unless the last part
+      // opens a question of its own.
+      final last = parts.last.normalised.replaceFirst(_leadingMarks, '');
+      var doubt =
+          _endsAsking.hasMatch(whole.normalised) &&
+              !(parts.length > 1 && _askOpener.hasMatch(last))
+          ? MessageClass.question
+          : null;
+
       final types = <MessageClass>[];
       for (var i = 0; i < parts.length; i++) {
         // A topic from an earlier sentence needs something to happen to it.
         if (isEmptyTopic(topics[i]) && _acts(parts[i])) topics[i] = previous;
-        types.add(_doubt(parts[i]) ?? _classify(parts[i], topics[i]));
+        // A doubt covers its own part and every later one.
+        final own = _doubt(parts[i]);
+        doubt = own ?? doubt;
+        types.add(doubt ?? _classify(parts[i], topics[i]));
         previous = topics[i];
       }
 
@@ -140,14 +182,27 @@ class ClauseReader {
         var type = types[i];
         var source = parts[i];
         if (type == MessageClass.unrelated) {
-          final donor = _donor(parts, types, topics, i);
+          final donor = _donor(parts, types, i);
           if (donor == null) continue;
           type = types[donor];
           source = parts[donor];
         }
         final text = parts.length == 1 ? sentence : parts[i].text;
-        final clause = _clause(type, topics[i], source, text);
-        if (!found.any((c) => _saysTheSame(c, clause))) found.add(clause);
+        final topic = topics[i];
+        final numbers = [
+          topic.number,
+          if (topic.number != null) ..._topics.moreNumbers(parts[i]),
+        ];
+        for (final number in numbers) {
+          final numbered = Topic(
+            subject: topic.subject,
+            kind: topic.kind,
+            number: number,
+            unknownSubject: topic.unknownSubject,
+          );
+          final clause = _clause(type, numbered, source, text, message.sentAt);
+          if (!found.any((c) => _saysTheSame(c, clause))) found.add(clause);
+        }
       }
       clauses.addAll(found);
     }
@@ -186,7 +241,7 @@ class ClauseReader {
       final t = topics[i];
       if (!_hasSubject(t) ||
           t.kind != null ||
-          parts[i].dates.isEmpty ||
+          parts[i].dates.isEmpty && !_alsoWord.hasMatch(parts[i].normalised) ||
           _lexicon.has('classWord', parts[i].normalised)) {
         continue;
       }
@@ -199,23 +254,24 @@ class ClauseReader {
     }
   }
 
-  /// The next part that says what becomes of part [i], which only names a
-  /// topic, as "DBMS" does in "DBMS and OS assignment friday".
-  int? _donor(
-    List<Piece> parts,
-    List<MessageClass> types,
-    List<Topic> topics,
-    int i,
-  ) {
-    final own = _topics.topic(parts[i]);
-    if (parts[i].dates.isNotEmpty || isEmptyTopic(own)) return null;
+  /// The part that says what becomes of part [i], which only names a topic:
+  /// a later one, as for "DBMS" in "DBMS and OS assignment friday", or for
+  /// "OS also" the one before.
+  int? _donor(List<Piece> parts, List<MessageClass> types, int i) {
+    if (parts[i].dates.isNotEmpty ||
+        isEmptyTopic(_topics.topic(parts[i])) ||
+        !_topics.isBare(parts[i])) {
+      return null;
+    }
+    bool says(int j) =>
+        types[j] != MessageClass.unrelated &&
+        (types[j] != MessageClass.question || parts[j].dates.isNotEmpty);
     for (var j = i + 1; j < parts.length; j++) {
-      final question = types[j] == MessageClass.question;
-      if (types[j] == MessageClass.unrelated) continue;
-      if (question && parts[j].dates.isEmpty) continue;
-      // "DBMS record done, quiz cancelled" must not cancel the record.
-      final loose = question || types[j] == MessageClass.newDeadline;
-      return loose || _topics.isBare(parts[i]) ? j : null;
+      if (says(j)) return j;
+    }
+    if (!_alsoWord.hasMatch(parts[i].normalised)) return null;
+    for (var j = i - 1; j >= 0; j--) {
+      if (says(j)) return j;
     }
     return null;
   }
@@ -244,7 +300,7 @@ class ClauseReader {
       topic: topic,
       acts: changes || _lexicon.has('submit', text),
       changes: changes,
-      negates: _negation.hasMatch(text),
+      negates: _negated(text),
       asks: doubt == MessageClass.question && piece.dates.isEmpty,
       doubts: _lexicon.has('hearsay', text),
       onlySubject: _hasSubject(topic) && !_anyLetter.hasMatch(rest),
@@ -253,6 +309,11 @@ class ClauseReader {
 
   bool _acts(Piece piece) => _traits(piece).acts;
 
+  /// Whether [text] says no to something other than a day, as "not on
+  /// Thursday" does.
+  bool _negated(String text) =>
+      _negation.hasMatch(text.replaceAll(_notDay, ''));
+
   /// "Postpone panna mudiyathu", "no chance of extension".
   bool _refuses(String text) =>
       _lexicon.has('noExtension', text) ||
@@ -260,7 +321,7 @@ class ClauseReader {
           .segments(text)
           .any(
             (s) =>
-                _negation.hasMatch(s) &&
+                _negated(s) &&
                 (_changeWords(s) || _lexicon.has('refusable', s)),
           );
 
@@ -275,7 +336,7 @@ class ClauseReader {
     return (
       text: text,
       normalised: normalised,
-      dates: _dates.read(normalised, sentAt),
+      dates: _dates.read(_topics.withoutListed(normalised), sentAt),
     );
   }
 
@@ -316,7 +377,13 @@ class ClauseReader {
         : MessageClass.unrelated;
   }
 
-  Clause _clause(MessageClass type, Topic topic, Piece piece, String text) {
+  Clause _clause(
+    MessageClass type,
+    Topic topic,
+    Piece piece,
+    String text,
+    DateTime sentAt,
+  ) {
     final dates = piece.dates;
     final first = dates.isEmpty ? null : dates.first;
     final (date, oldDate) = switch (type) {
@@ -328,7 +395,9 @@ class ClauseReader {
     return Clause(
       type: type,
       topic: topic,
-      date: date,
+      date: type == MessageClass.change
+          ? _afterOld(piece, date, oldDate, sentAt)
+          : date,
       oldDate: oldDate,
       extendByDays: type == MessageClass.change
           ? _dates.extendByDays(piece.normalised)
@@ -337,11 +406,41 @@ class ClauseReader {
     );
   }
 
+  /// "Friday quiz moved to Monday", sent on a Monday: the new day cannot be
+  /// today, so it is the first Monday after the old date.
+  DateReading? _afterOld(
+    Piece piece,
+    DateReading? date,
+    DueDate? old,
+    DateTime sentAt,
+  ) {
+    if (date == null || old == null || !old.day.isAfter(date.due.day)) {
+      return date;
+    }
+    final today = DateTime(sentAt.year, sentAt.month, sentAt.day);
+    final words = piece.normalised.substring(date.start, date.end);
+    if (date.due.day != today || !_weekdayWord.hasMatch(words)) return date;
+    final gap = (date.due.day.weekday - old.day.weekday) % 7;
+    final day = DateTime(
+      old.day.year,
+      old.day.month,
+      old.day.day + (gap == 0 ? 7 : gap),
+    );
+    return DateReading(
+      due: DueDate(day: day, minuteOfDay: date.due.minuteOfDay),
+      alternative: null,
+      start: date.start,
+      end: date.end,
+    );
+  }
+
   bool _isOld(Piece piece, DateReading date) =>
       _oldDateCueBefore.hasMatch(piece.normalised.substring(0, date.start)) ||
       _oldDateCueAfter.hasMatch(piece.normalised.substring(date.end)) ||
-      // "Friday quiz postponed": the only date names which quiz.
-      piece.dates.length == 1 &&
+      _notBefore.hasMatch(piece.normalised.substring(0, date.start)) ||
+      // "Friday quiz postponed", "Friday quiz moved to Monday": a date right
+      // before the topic names which one, unless it is the last of several.
+      (piece.dates.length == 1 || date != piece.dates.last) &&
           _startsTopic(piece.normalised.substring(date.end));
 
   bool _startsTopic(String after) {
@@ -401,6 +500,7 @@ class ClauseReader {
 
   /// "No quiz tomorrow".
   bool _noKind(String text) => _topics.kindWords(text).any((word) {
+    if (!_dayFollows.hasMatch(text.substring(word.end))) return false;
     final upTo = text.substring(0, word.end);
     return _word
         .allMatches(upTo)
