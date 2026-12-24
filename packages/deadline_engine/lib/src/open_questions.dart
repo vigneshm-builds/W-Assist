@@ -116,13 +116,19 @@ class OpenQuestions {
   );
 
   /// A deadline about [topic] now due on [date] is what a change without a deadline
-  /// to change was about.
-  void settleNew(Topic topic, DueDate date) => _open.removeWhere(
+  /// to change was about. A question naming a deadline that [isOther] accepts may
+  /// still be about that one.
+  void settleNew(
+    Topic topic,
+    DueDate date, {
+    bool Function(String deadlineId)? isOther,
+  }) => _open.removeWhere(
     (q) =>
         (q.question.kind == QuestionKind.newOrChange ||
             q.question.kind == QuestionKind.lateExtension) &&
         sameWork(q.clause.topic, topic) &&
-        q.offers(date),
+        q.offers(date) &&
+        !(isOther != null && q.question.deadlineIds.any(isOther)),
   );
 
   /// Every possible date by deadline id.

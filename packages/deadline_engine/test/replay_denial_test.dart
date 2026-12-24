@@ -304,6 +304,155 @@ void main() {
     });
   });
 
+  group('a denied cancellation without a subject', () {
+    final cancelled = [
+      say('DBMS quiz on 6 Jan', at(4)),
+      say('DBMS quiz cancelled', at(5, 9), by: 'Priya'),
+    ];
+
+    test('asks', () {
+      for (final (text, dates) in [
+        ('Not cancelled guys, Wednesday only', [jan(6)]),
+        ('Not cancelled guys, it is on 6 Jan', [jan(6)]),
+        ('Not cancelled guys, it is on 7 Jan', [jan(6), jan(7)]),
+        ('It is not cancelled', [jan(6)]),
+        ('No change, Wednesday only', [jan(6)]),
+      ]) {
+        final result = run([...cancelled, say(text, at(5, 10), by: 'Bala')]);
+        final d = result.deadlines.single;
+        expect(kinds(result), [QuestionKind.conflict], reason: text);
+        expect(result.questions.single.deadlineIds, [d.id]);
+        expect(d.reminderDates, dates, reason: text);
+      }
+    });
+
+    test('asks also when other work is due on the new date', () {
+      final result = run([
+        ...cancelled,
+        say('OS record due 7 Jan', at(4)),
+        say('Not cancelled guys, it is on 7 Jan', at(5, 10), by: 'Bala'),
+      ]);
+      expect(kinds(result), [QuestionKind.conflict]);
+      expect(titled(result, 'DBMS quiz').reminderDates, [jan(6), jan(7)]);
+    });
+
+    test('stays silent a day after the cancellation', () {
+      final result = run([
+        say('DBMS quiz on 8 Jan', at(4)),
+        say('DBMS quiz cancelled', at(5, 9), by: 'Priya'),
+        say('Not cancelled guys, Friday only', at(6, 9, 1), by: 'Bala'),
+      ]);
+      expect(result.questions, isEmpty);
+    });
+
+    test('is not read into a refusal about open work of that day', () {
+      final result = run([
+        ...cancelled,
+        a2,
+        say('No extension, Wednesday only', at(5, 10), by: 'Bala'),
+      ]);
+      expect(result.questions, isEmpty);
+    });
+
+    test('is not read into a refusal with another date', () {
+      final result = run([
+        ...cancelled,
+        say("Sir won't extend to Friday", at(5, 10), by: 'Bala'),
+      ]);
+      expect(result.questions, isEmpty);
+    });
+  });
+
+  group('a denial without a date', () {
+    ReplayResult denying(String text, {String by = 'Bala', DateTime? time}) =>
+        run([a2, moved, say(text, time ?? at(5, 10), by: by)]);
+
+    test('asks between the date before the move and the current one', () {
+      for (final text in [
+        'DBMS assignment 2 is not extended',
+        'DBMS assignment 2 is not moved',
+        'No extension for DBMS assignment 2',
+        'It is not extended',
+      ]) {
+        final result = denying(text);
+        final d = result.deadlines.single;
+        expect(d.due, jan(8), reason: text);
+        expect(d.reminderDates, [jan(6), jan(8)], reason: text);
+        final q = result.questions.single;
+        expect(q.kind, QuestionKind.conflict);
+        expect((q.proposed, q.alternative), (jan(6), jan(8)));
+      }
+    });
+
+    test('is silent when it only refuses more', () {
+      for (final text in [
+        'No further extension for DBMS assignment 2',
+        'DBMS assignment 2 no more extension',
+        'DBMS assignment 2 will not be extended again',
+        'DBMS assignment 2 innum extension illa',
+      ]) {
+        final result = denying(text);
+        expect(result.questions, isEmpty, reason: text);
+        expect(result.deadlines.single.reminderDates, [jan(8)]);
+      }
+    });
+
+    test('is silent from the one who moved it', () {
+      final result = denying('DBMS assignment 2 is not extended', by: 'Priya');
+      expect(result.questions, isEmpty);
+    });
+
+    test('is silent more than a day after the move', () {
+      const text = 'DBMS assignment 2 is not extended';
+      expect(kinds(denying(text, time: at(6, 9))), [QuestionKind.conflict]);
+      expect(denying(text, time: at(6, 9, 1)).questions, isEmpty);
+    });
+
+    test('is silent when nothing moved to a later date', () {
+      for (final others in [
+        const <ChatMessage>[],
+        [say('DBMS assignment 2 preponed to 5 Jan', at(4, 20), by: 'Priya')],
+      ]) {
+        final result = run([
+          a2,
+          ...others,
+          say('DBMS assignment 2 is not extended', at(4, 21), by: 'Bala'),
+        ]);
+        expect(result.questions, isEmpty);
+      }
+    });
+
+    test('says nothing about a move when it denies a cancellation', () {
+      final result = denying('DBMS assignment 2 is not cancelled');
+      expect(result.questions, isEmpty);
+    });
+
+    test('goes back past a correction by the mover', () {
+      final result = run([
+        a2,
+        moved,
+        say('DBMS assignment 2 moved to 9 Jan', at(5, 9, 30), by: 'Priya'),
+        say('DBMS assignment 2 is not extended', at(5, 10), by: 'Bala'),
+      ]);
+      expect(result.deadlines.single.reminderDates, [jan(6), jan(9)]);
+      expect(kinds(result), [QuestionKind.conflict]);
+    });
+
+    test('asks which of two moved deadlines', () {
+      final result = run([
+        a2,
+        say('DBMS assignment 1 due 7 Jan', at(4)),
+        moved,
+        say('DBMS assignment 1 moved to 9 Jan', at(5, 9), by: 'Priya'),
+        say('DBMS assignment is not extended', at(5, 10), by: 'Bala'),
+      ]);
+      final q = result.questions.single;
+      expect(q.kind, QuestionKind.whichDeadline);
+      expect(q.deadlineIds, hasLength(2));
+      expect((q.proposed, q.alternative), (jan(6), jan(7)));
+    });
+  });
+
   test('a refused extension stays silent', () {
     for (final messages in [
       [a2],

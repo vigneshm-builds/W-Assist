@@ -4,6 +4,7 @@ library;
 import 'announcement.dart';
 import 'clause.dart';
 import 'date_reader.dart';
+import 'matcher.dart';
 import 'model.dart';
 import 'open_questions.dart';
 import 'tracked_deadline.dart';
@@ -132,7 +133,16 @@ class DeadlineBook {
       after = _without(after, DeadlineFlag.checkDate);
       questions
         ..settle(before.id, to)
-        ..settleNew(before.topic, to);
+        ..settleNew(
+          before.topic,
+          to,
+          isOther: (id) {
+            final other = tracked[id]!.deadline;
+            return id != before.id &&
+                other.status == DeadlineStatus.open &&
+                !isPastDue(other, message.sentAt);
+          },
+        );
     }
     known.deadline = after.copyWith(due: to);
   }

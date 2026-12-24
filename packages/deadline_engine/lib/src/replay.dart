@@ -31,7 +31,7 @@ ReplayResult replay({
 
   final replays = <GroupReplay>[];
   for (final group in groups.values) {
-    final replay = GroupReplay();
+    final replay = GroupReplay(lexicon);
     for (final (:message, :clauses) in group..sort(_inOrder)) {
       replay.read(message, clauses);
     }
@@ -75,7 +75,8 @@ int _preferred(ChatMessage a, ChatMessage b) => _firstDifference([
 
 /// Exports give no seconds, so messages of one minute have no known order.
 /// What takes a date away goes first, so that it never hits a date given in the
-/// same minute. A change comes last, as it needs something to change.
+/// same minute. A change comes after the announcements, as it needs something to
+/// change, and a refusal last, as it needs something to deny.
 int _inOrder(_Read a, _Read b) => _firstDifference([
   a.message.sentAt.compareTo(b.message.sentAt),
   _rank(a).compareTo(_rank(b)),
@@ -88,7 +89,9 @@ int _rank(_Read read) {
       types.contains(MessageClass.postponedNoDate)) {
     return 0;
   }
-  return types.contains(MessageClass.newDeadline) ? 1 : 2;
+  if (types.contains(MessageClass.newDeadline)) return 1;
+  if (types.contains(MessageClass.change)) return 2;
+  return types.contains(MessageClass.confirmation) ? 3 : 2;
 }
 
 int _byDueDate(Deadline a, Deadline b) => _firstDifference([

@@ -30,6 +30,20 @@ void main() {
     });
   });
 
+  test('the date given to other work leaves the question open', () {
+    final result = run([
+      a2,
+      say('DBMS assignment due 14 Jan', at(5)),
+      say('DBMS assignment 3 due 16 Jan', at(5, 19)),
+      say('DBMS assignment 3 moved to 14 Jan', at(5, 20)),
+    ]);
+    expect(kinds(result), [QuestionKind.newOrChange]);
+    expect(titled(result, 'DBMS assignment 2').reminderDates, [
+      jan(6),
+      jan(14),
+    ]);
+  });
+
   group('a clear announcement', () {
     test('answers which Friday an announcement meant', () {
       final result = run([

@@ -80,6 +80,26 @@ class TrackedDeadline {
   bool wasJustDue(ChatMessage message, DueDate date) =>
       _stated.any((s) => _isSoonAfter(s, message) && agree(date, s.before.due));
 
+  /// The date [message] goes back to by denying a recent move to a later date
+  /// without naming one. Null when nothing was moved, or only by its sender.
+  DueDate? dateBeforeMove(ChatMessage message) {
+    final move = lastMove;
+    if (move == null || move.message.sender == message.sender) return null;
+    final earlier = [
+      for (final s in _stated)
+        if (_isSoonAfter(s, message) &&
+            s.message.sender != message.sender &&
+            s.before.due.compareTo(deadline.due) < 0)
+          s.before.due,
+    ]..sort();
+    return earlier.firstOrNull;
+  }
+
+  /// Whether this deadline was cancelled shortly before [message].
+  bool wasJustCancelled(ChatMessage message) =>
+      deadline.status == DeadlineStatus.cancelled &&
+      message.sentAt.difference(deadline.history.last.at) <= _echoWindow;
+
   /// Whether an extension by [days] is most likely the last move, passed on by
   /// someone else.
   bool isEcho(ChatMessage message, int days) {

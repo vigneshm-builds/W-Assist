@@ -66,6 +66,33 @@ void main() {
     }
   });
 
+  test('a move denied in its own minute asks', () {
+    for (final denial in [
+      'No, DBMS assignment 2 is not moved, Wednesday only',
+      'DBMS assignment 2 is not moved',
+    ]) {
+      for (final (moveId, denialId) in [('a', 'b'), ('b', 'a')]) {
+        final result = run([
+          say('DBMS assignment 2 due 6 Jan', at(4)),
+          say('DBMS assignment 2 moved to 8 Jan', at(5), id: moveId),
+          say(denial, at(5), by: 'Bala', id: denialId),
+        ]);
+        expect(listed(result), ['DBMS assignment 2: 8']);
+        expect(result.deadlines.single.reminderDates, [jan(6), jan(8)]);
+        expect(kinds(result), [QuestionKind.conflict]);
+      }
+    }
+  });
+
+  test('a cancellation denied in its own minute asks', () {
+    bothWays(
+      [say('DBMS quiz on 7 Jan', at(4))],
+      'DBMS quiz cancelled',
+      'DBMS quiz is not cancelled',
+      (result) => expect(kinds(result), [QuestionKind.conflict]),
+    );
+  });
+
   group('three dates in one minute', () {
     test('are one question that loses none', () {
       for (final days in [

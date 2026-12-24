@@ -5,6 +5,7 @@ import 'announcement.dart';
 import 'clause.dart';
 import 'date_reader.dart';
 import 'deadline_book.dart';
+import 'lexicon.dart';
 import 'matcher.dart';
 import 'model.dart';
 import 'open_questions.dart';
@@ -13,8 +14,11 @@ import 'tracked_deadline.dart';
 /// Replays one group. Feed it the messages in order; the results can be read
 /// between any two of them.
 class GroupReplay {
+  final Lexicon _lexicon;
   final _book = DeadlineBook();
   var _position = 0;
+
+  GroupReplay(this._lexicon);
 
   List<Deadline> get deadlines => _book.deadlines;
 
@@ -294,50 +298,51 @@ class GroupReplay {
   /// "No extension, Wednesday only" never changes a date. It asks when it
   /// denies news that is already in the list: a later date or a cancellation.
   void _confirm(Said said) {
-    final topic = said.clause.topic;
     final reading = said.clause.date;
-    final date = reading?.due;
-    final namesNothing =
-        !namesSubject(topic) && topic.kind == null && topic.number == null;
-    final cancelled = namesNothing ? const <TrackedDeadline>[] : _denied(said);
+    final cancelled = _denied(said);
     final sameDate = [
       for (final t in cancelled)
         if (reading != null && _reads(reading, t.deadline.due)) t,
     ];
-    final moved = [
-      for (final t in _current(said, (d) => couldName(topic, d.topic)))
-        if (reading != null)
-          if (_justMovedFrom(reading, t, said) case final old?) (t, old),
-    ];
-    if (reading != null && moved.isNotEmpty) {
-      if (moved.length > 1 || sameDate.isNotEmpty) {
-        return _book.askAbout(said, QuestionKind.whichDeadline, [
-          for (final (known, _) in moved) known,
-          ...sameDate,
-        ], reading);
-      }
-      final (known, old) = moved.single;
+    final moved = _deniedMoves(said);
+    if (moved.length + sameDate.length > 1) {
+      final dates = moved.isEmpty
+          ? [reading!.due]
+          : (moved.values.toList()..sort());
+      return _book.ask(
+        said,
+        QuestionKind.whichDeadline,
+        [for (final t in moved.keys.followedBy(sameDate)) t.deadline.id],
+        proposed: dates.first,
+        alternative: dates.last == dates.first ? null : dates.last,
+      );
+    }
+    if (moved.isNotEmpty) {
+      final MapEntry(key: known, value: old) = moved.entries.single;
       _book.mention(known, said, const ['denies a recent change']);
       return _deny(known, said, old);
     }
-    if (sameDate.isNotEmpty) return _askCancelled(sameDate, said, date);
+    if (sameDate.isNotEmpty) return _askCancelled(sameDate, said);
+    // Without a name, only what the text surely denies is left.
+    if (cancelled.isNotEmpty && _namesNothing(said)) {
+      return _askCancelled(cancelled, said);
+    }
 
     final outcome = _match(said);
     final winner = outcome is Winner ? _trackedOf(outcome.candidate) : null;
     if (outcome is Winner) {
       _book.mention(winner!, said, outcome.candidate.reasons);
     }
-    if (namesNothing) return;
-    if (reading != null && date != null) {
-      final open = winner != null
-          ? [winner]
-          : _current(said, (d) => couldName(topic, d.topic));
+    if (reading != null) {
+      final date = reading.due;
+      final open = winner != null ? [winner] : _named(said);
       if (open.any((t) => _names(reading, t.deadline.due))) return;
       final later = [
         for (final t in open)
           if (t.deadline.due.compareTo(date) > 0) t,
       ];
-      if (later.isNotEmpty) {
+      // "Sir won't extend to Friday" says nothing about later work.
+      if (later.isNotEmpty && !_namesNothing(said)) {
         return winner != null
             ? _deny(winner, said, date)
             : _book.ask(said, QuestionKind.whichDeadline, [
@@ -345,7 +350,35 @@ class GroupReplay {
               ], proposed: date);
       }
     }
-    if (cancelled.isNotEmpty) _askCancelled(cancelled, said, date);
+    if (cancelled.isNotEmpty) _askCancelled(cancelled, said);
+  }
+
+  bool _namesNothing(Said said) {
+    final topic = said.clause.topic;
+    return !namesSubject(topic) && topic.kind == null && topic.number == null;
+  }
+
+  /// The open deadlines [said] can be about.
+  List<TrackedDeadline> _named(Said said) =>
+      _current(said, (d) => couldName(said.clause.topic, d.topic));
+
+  bool _has(String category, Said said) =>
+      _lexicon.has(category, _lexicon.normalise(said.clause.text));
+
+  /// The deadlines whose recent move to a later date [said] denies, each with
+  /// the date from before. "No further extension" denies nothing.
+  Map<TrackedDeadline, DueDate> _deniedMoves(Said said) {
+    final reading = said.clause.date;
+    if (reading == null &&
+        (_has('cancel', said) || _has('furtherWord', said))) {
+      return const {};
+    }
+    return {
+      for (final t in _named(said))
+        t: ?reading != null
+            ? _justMovedFrom(reading, t, said)
+            : t.dateBeforeMove(said.message),
+    };
   }
 
   /// The date in [reading] from which [known] was just moved to a later one, or
@@ -377,19 +410,33 @@ class GroupReplay {
 
   /// The cancelled deadlines [said] can be about, also those whose old date
   /// just passed: a denial may bring a new one.
-  List<TrackedDeadline> _denied(Said said) => [
-    for (final t in _book.tracked.values)
-      if (t.deadline.status == DeadlineStatus.cancelled &&
-          couldName(said.clause.topic, t.deadline.topic) &&
-          !isLongPast(t.deadline, said.message.sentAt))
-        t,
-  ];
+  ///
+  /// When it names no work, only a recent cancellation counts, and only if the
+  /// text speaks of one or gives a date that no open deadline has.
+  List<TrackedDeadline> _denied(Said said) {
+    final cancelled = [
+      for (final t in _book.tracked.values)
+        if (t.deadline.status == DeadlineStatus.cancelled &&
+            couldName(said.clause.topic, t.deadline.topic) &&
+            !isLongPast(t.deadline, said.message.sentAt))
+          t,
+    ];
+    if (cancelled.isEmpty || !_namesNothing(said)) return cancelled;
+    final reading = said.clause.date;
+    final isAbout = _has('cancel', said)
+        ? (Deadline _) => true
+        : reading == null ||
+              _named(said).any((t) => _names(reading, t.deadline.due))
+        ? (Deadline _) => false
+        : (Deadline d) => _names(reading, d.due);
+    return [
+      for (final t in cancelled)
+        if (t.wasJustCancelled(said.message) && isAbout(t.deadline)) t,
+    ];
+  }
 
-  void _askCancelled(
-    List<TrackedDeadline> cancelled,
-    Said said,
-    DueDate? date,
-  ) {
+  void _askCancelled(List<TrackedDeadline> cancelled, Said said) {
+    final date = said.clause.date?.due;
     if (cancelled.length == 1) {
       return _book.askDates(cancelled.single, said, QuestionKind.conflict, {
         ?date,

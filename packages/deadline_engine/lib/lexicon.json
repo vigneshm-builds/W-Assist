@@ -166,6 +166,7 @@
     "listJoiner": ["and", "&", ","],
     "refusable": ["extend", "extension", "postpone", "change", "cancel", "shift", "prepone", "move"],
     "noWord": ["no"],
+    "furtherWord": ["further", "more", "again", "anymore", "innum"],
     "classWord": ["class", "classes", "lecture", "lectures", "lab", "labs", "period", "periods", "hour", "hours", "session", "sessions", "meeting", "meetings"],
     "linkingWord": ["is", "was", "has", "got", "has been", "is been"],
     "fileEnding": ["pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx", "txt", "jpg", "jpeg", "png", "zip", "com", "org", "edu", "gle"],
