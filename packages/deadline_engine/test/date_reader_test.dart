@@ -535,6 +535,18 @@ void main() {
     }
     reads('submit 9/1', [jan(9)]);
 
+    // "From" starts a range only when "to" comes straight after the day.
+    reads('from 9th jan to 12th jan', [jan(9), jan(12)]);
+    reads('from 2nd topic upload to drive', []);
+    reads('from 2nd topic. send it to sir', []);
+    reads('from 2nd topic\nreply to me', []);
+    reads('from 3rd we have to submit', []);
+
+    // A comma between the weekday and the week.
+    reads('friday, next week', [jan(15)]);
+    reads('last week, friday', []);
+    reads('friday, last week', []);
+
     // A cue, or an ordinary next word, makes "may" the month.
     reads('exam 9 may', [day(5, 9)]);
     reads('assignment 9 may', [day(5, 9)]);

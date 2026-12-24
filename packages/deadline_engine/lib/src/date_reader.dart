@@ -170,7 +170,10 @@ class DateReader {
         '(?:${_any(_lexicon, ['article'])}[ \\t]+)?\$',
       ),
       _dateCueBefore = _regExp('${_word(_lexicon, ['dateCue'])}[ \\t]+\$'),
-      _rangeAfter = _regExp(_word(_lexicon, ['rangeWord'])),
+      _rangeAfter = _regExp(
+        '^[ \\t]+(?:${_any(_lexicon, ['months'])}[ \\t]+)?'
+        '${_any(_lexicon, ['rangeWord'])}(?![\\p{L}\\p{N}])',
+      ),
       _rangeEnd = _regExp(
         '${_word(_lexicon, ['rangeStart'])}[ \\t]+'
         '(?:${_any(_lexicon, ['article'])}[ \\t]+)?'
@@ -185,13 +188,14 @@ class DateReader {
       _verbAfterMay = _leading(_lexicon, ['verbAfterMay']),
       _weekday = _regExp(
         '(?<![\\p{L}\\p{N}])'
-        '(?:(${_any(_lexicon, ['past', 'pastWeek'])})[ \\t]+'
+        '(?:((?:${_any(_lexicon, ['past'])}[ \\t]+'
+        '|${_any(_lexicon, ['pastWeek'])}[ \\t,]+))'
         '(?:${_any(_lexicon, ['weekLink'])}[ \\t]+)?'
         '|(${_any(_lexicon, ['nextWeek'])})[ \\t,]+'
         '(?:${_any(_lexicon, ['weekLink'])}[ \\t]+)?'
         '|(${_any(_lexicon, ['next'])})[ \\t]+)?'
         '(${_any(_lexicon, ['weekdays'])})'
-        '(?:[ \\t]+(?:${_any(_lexicon, ['weekLink'])}[ \\t]+)?'
+        '(?:[ \\t,]+(?:${_any(_lexicon, ['weekLink'])}[ \\t]+)?'
         '(?:(${_any(_lexicon, ['nextWeek'])})'
         '|(${_any(_lexicon, ['pastWeek'])})))?'
         '(?![\\p{L}\\p{N}])',
