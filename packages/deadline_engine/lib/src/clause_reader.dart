@@ -79,6 +79,8 @@ class ClauseReader {
     var previous = noTopic;
     // Where the clauses of the sentence before start.
     var latest = 0;
+    // The tasks named by the lines right above, still without a day.
+    final undated = <Topic>[];
     for (final sentence in _splitter.sentences(message.text)) {
       // The tag only asks for a nod; the clause still keeps it in its text.
       final bare = sentence.replaceFirst(_closingTag, '').trim();
@@ -142,7 +144,12 @@ class ClauseReader {
           previous = headings.add(topic);
           final day = headings.day;
           // "Friday:", then "DBMS": perhaps a timetable, not a task.
-          if (day == null || previous.kind == null) continue;
+          if (day == null || previous.kind == null) {
+            if (hasSubject(previous) && previous.kind != null) {
+              undated.add(previous);
+            }
+            continue;
+          }
           clauses.addAll(
             _numbered(
               MessageClass.newDeadline,
@@ -203,6 +210,15 @@ class ClauseReader {
         );
       }
       if (found.isNotEmpty) headings.use();
+      // "DBMS assignment", then "OS record due friday": both are.
+      final due = found.firstOrNull;
+      if (due != null && due.type == MessageClass.newDeadline) {
+        for (final topic in undated) {
+          if (found.any((c) => _isSameTask(c.topic, topic))) continue;
+          clauses.add(_withTopic(due, topic));
+        }
+      }
+      undated.clear();
       clauses.addAll(found);
     }
     return clauses;
@@ -482,6 +498,20 @@ class ClauseReader {
       _besideDate.hasMatch(
         part.normalised.substring(0, part.dates.first.start),
       );
+
+  bool _isSameTask(Topic a, Topic b) =>
+      sameSubject(a, b) &&
+      a.kind == b.kind &&
+      (a.number == b.number || a.number == null || b.number == null);
+
+  Clause _withTopic(Clause c, Topic topic) => Clause(
+    type: c.type,
+    topic: topic,
+    date: c.date,
+    oldDate: c.oldDate,
+    extendByDays: c.extendByDays,
+    text: c.text,
+  );
 
   bool _saysTheSame(Clause a, Clause b) =>
       a.type == b.type &&

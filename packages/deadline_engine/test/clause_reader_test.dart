@@ -1422,6 +1422,25 @@ void main() {
     ],
   });
 
+  table('a task line right above another task', {
+    'DBMS assignment\nOS record due friday': [
+      'newDeadline DBMS assignment - 8 -',
+      'newDeadline OS record - 8 -',
+    ],
+    'DBMS assignment 1\nDBMS assignment 2 due friday': [
+      'newDeadline DBMS assignment 1 8 -',
+      'newDeadline DBMS assignment 2 8 -',
+    ],
+    'DBMS quiz\nPortions unit 1\nOS record due friday': [
+      'newDeadline OS record - 8 -',
+    ],
+    'DBMS quiz\nOS record moved to friday': ['change OS record - 8 -'],
+    'Exams\nDBMS - 8/1\nOS - 9/1': [
+      'newDeadline DBMS exam - 8 -',
+      'newDeadline OS exam - 9 -',
+    ],
+  });
+
   group('deleted messages', () {
     test('a placeholder gives nothing', () {
       expect(read('This message was deleted', deleted: true), isEmpty);
