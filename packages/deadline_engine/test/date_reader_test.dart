@@ -266,7 +266,6 @@ void main() {
     test('"may" as a verb after a number', () {
       expectNothing('assignment 2 may be postponed');
       expectNothing('assignment 2 may get extended');
-      expectNothing('section 2 may submit later');
       expectDate(
         '2 may',
         DueDate(day: DateTime(2027, 5, 2), minuteOfDay: null),
@@ -317,12 +316,136 @@ void main() {
       expectDate('naalaiku kulla 5 pm', jan(5, 1020));
     });
 
-    test('"may" followed by another word is a verb', () {
-      expectNothing('assignment 2 may go to next week');
+    test('"may" after a number is the month unless a listed verb follows', () {
+      for (final verb in [
+        'be',
+        'get',
+        'move',
+        'change',
+        'extend',
+        'postpone',
+      ]) {
+        expectNothing('assignment 2 may $verb');
+      }
+      expectDate(
+        '9 may exam',
+        DueDate(day: DateTime(2027, 5, 9), minuteOfDay: null),
+      );
       final may2 = DueDate(day: DateTime(2027, 5, 2), minuteOfDay: null);
       expectDate('by 2 may submit the record', may2);
       expectDate('2 may ku', may2);
       expectDate('2 may friday', jan(8), alternative: may2);
+    });
+  });
+
+  group('mixed phrasing', () {
+    DueDate may(int day) =>
+        DueDate(day: DateTime(2027, 5, day), minuteOfDay: null);
+
+    test('a relative day beside a date or weekday is one reading', () {
+      expectDate('tomorrow 5/1', jan(5));
+      expectDate('tomorrow (tuesday)', jan(5));
+      expectDate('tomorrow (friday)', jan(5), alternative: jan(8));
+      expectDate('naalaiku friday', jan(5), alternative: jan(8));
+      expectDate('friday, tomorrow', jan(5), alternative: jan(8));
+      expectDate('tomorrow 8/1', jan(5), alternative: jan(8));
+      expectDate(
+        'naalaiku friday 5 pm',
+        jan(5, 1020),
+        alternative: jan(8, 1020),
+      );
+      expect(spans('submit tomorrow (friday) ok'), ['tomorrow (friday']);
+    });
+
+    test('two dates linked by "till" stay apart', () {
+      expect(dates('today till friday'), [(jan(4), null), (jan(8), null)]);
+    });
+
+    test('an ordinal beside a weekday is the date', () {
+      expectDate('friday 15th', jan(15));
+      expectDate('15th friday', jan(15));
+      expectDate('friday 15th submit pannunga', jan(15));
+      expectDate('friday 1st hour', jan(8));
+      expectDate('friday 3rd yr', jan(8));
+      expectDate('friday 2nd assignment', jan(8));
+      expect(spans('friday 15th'), ['friday 15th']);
+    });
+
+    test('next week', () {
+      expectDate('next week friday', jan(15));
+      expectDate('friday next week', jan(15));
+      expectDate('next week on friday', jan(15));
+      expectDate('next week friday', jan(15), sentAt: saturday);
+      expectDate('friday next week 5 pm', jan(15, 1020));
+    });
+
+    test('a weekday that has gone by', () {
+      for (final text in [
+        'last friday',
+        'previous friday',
+        'pona friday',
+        'last week friday',
+        'last friday 5 pm',
+      ]) {
+        expectNothing(text, DateTime(2027, 1, 4, 10));
+      }
+      expectDate('last date friday', jan(8));
+    });
+
+    test('scores and 24/7 are not dates', () {
+      for (final text in [
+        '24/7',
+        '9/10 marks',
+        '9/10 mark',
+        '9/10 score',
+        'marks 9/10',
+        'mark 9/10',
+        'score 9/10',
+      ]) {
+        expectNothing(text);
+      }
+      expectDate(
+        '24/7/2027',
+        DueDate(day: DateTime(2027, 7, 24), minuteOfDay: null),
+      );
+    });
+
+    test('a number before "may"', () {
+      expectDate('9 may exam', may(9));
+    });
+
+    test('part of day decides am or pm', () {
+      expectDate('friday night 8 manikku', jan(8, 1200));
+      expectDate('friday 8 night', jan(8, 1200));
+      expectDate('friday morning 7', jan(8, 420));
+      expectDate('friday kaalaila 7 manikku', jan(8, 420));
+      expectDate('friday 6 manikku morning', jan(8, 360));
+      expectDate('friday saayandhiram 6', jan(8, 1080));
+      expectDate('friday afternoon 2:30', jan(8, 870));
+      expectDate('friday evening 5.30', jan(8, 1050));
+      expectDate('friday morning 9 am', jan(8, 540));
+      expectDate('friday afternoon 12', jan(8, 720));
+      expect(spans('submit friday 8 night ok'), ['friday 8 night']);
+    });
+
+    test('night 12 is the end of the day', () {
+      expectDate('friday night 12', jan(8));
+      expectDate('friday 12 night', jan(8));
+      expectDate('friday night 12 manikku', jan(8));
+    });
+
+    test('a part of day alone, or beside a count, sets no time', () {
+      expectDate('friday night', jan(8));
+      expectDate('friday morning 2 hours', jan(8));
+      expectDate('friday evening 3 assignments', jan(8));
+      expectDate('jan 9 morning', jan(9));
+      expectDate('unit 5 night friday', jan(8));
+      expectNothing('night');
+    });
+
+    test('a part of day with no date is today if still ahead', () {
+      expectDate('night 8 manikku', jan(4, 1200));
+      expectNothing('morning 7');
     });
   });
 
