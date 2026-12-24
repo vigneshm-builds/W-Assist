@@ -152,7 +152,7 @@ bool _isRival(
   final score = _isPastDue(other.deadline, message.sentAt)
       ? other.score - _pastDuePoints
       : other.score;
-  if (best.score - score < _leadToWin) return true;
+  if (score >= _minimumScore && best.score - score < _leadToWin) return true;
 
   // Told apart only by a number, which [other] does not have.
   final number = clause.topic.number;

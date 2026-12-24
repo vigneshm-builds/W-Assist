@@ -305,6 +305,14 @@ void main() {
       expect(asked(outcome), ['a2', 'a1']);
     });
 
+    test('a candidate below 1 point is not brought back as a rival', () {
+      final outcome = match(clause(topic(null, TaskKind.assignment)), [
+        deadline('a', assignment),
+        deadline('o', topic('OS')),
+      ]);
+      expect(asked(outcome), ['a']);
+    });
+
     test('a number without a subject asks beside an unnumbered one', () {
       final os = deadline('os', topic('OS', TaskKind.assignment, 2));
       final change = clause(topic(null, TaskKind.assignment, 2));
