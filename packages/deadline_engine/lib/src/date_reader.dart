@@ -77,7 +77,7 @@ class DateReader {
   final Lexicon _lexicon;
   final List<String> _weekdays, _months;
   final RegExp _numeric, _dayMonth, _monthDay, _ordinal;
-  final RegExp _cueBefore, _cueAfter, _verbAfterMay, _weekday;
+  final RegExp _cueBefore, _cueAfter, _notAfterOrdinal, _weekday;
   final RegExp _time, _endOfDay, _link, _punctuation, _notDateBefore;
   final RegExp _extension;
 
@@ -111,8 +111,8 @@ class DateReader {
       _cueAfter = _regExp(
         '^[ \\t]*${_any(_lexicon, 'ordinalSuffixCue')}(?![\\p{L}\\p{N}])',
       ),
-      _verbAfterMay = _regExp(
-        '^[ \\t]+${_any(_lexicon, 'verbAfterMay')}(?![\\p{L}\\p{N}])',
+      _notAfterOrdinal = _regExp(
+        '^[ \\t]+${_any(_lexicon, 'notAfterOrdinal')}(?![\\p{L}\\p{N}])',
       ),
       _weekday = _regExp(
         '(?<![\\p{L}\\p{N}])(?:(${_any(_lexicon, 'next')})[ \\t]+)?'
@@ -217,8 +217,7 @@ class DateReader {
           _followsTaskWord(text, m.start)) {
         continue;
       }
-      if (m[2] == 'may' &&
-          _verbAfterMay.hasMatch(text.substring(monthStart + 3))) {
+      if (m[2] == 'may' && _isVerbMay(text, m.start, monthStart + 3)) {
         continue;
       }
       add(m.start, m.end, _calendarDay(int.parse(m[1]!), month, m[3], sentAt));
@@ -229,15 +228,33 @@ class DateReader {
     }
 
     for (final m in _ordinal.allMatches(text)) {
+      final after = text.substring(m.end);
+      // "By 1st hour" numbers the hour, not the day.
       final cued =
-          _cueBefore.hasMatch(text.substring(0, m.start)) ||
-          _cueAfter.hasMatch(text.substring(m.end));
+          _cueAfter.hasMatch(after) ||
+          (_cueBefore.hasMatch(text.substring(0, m.start)) &&
+              !_notAfterOrdinal.hasMatch(after));
       final day = int.parse(m[1]!);
       if (cued && day >= 1 && day <= 31) {
         add(m.start, m.end, _nextDayOfMonth(day, sentAt));
       }
     }
     return found;
+  }
+
+  /// Whether the "may" after a number is the verb, as in "assignment 2 may
+  /// change": nothing before the number marks a date and an ordinary word
+  /// follows.
+  bool _isVerbMay(String text, int numberStart, int mayEnd) {
+    if (_cueBefore.hasMatch(text.substring(0, numberStart))) return false;
+    final next = _regExp(r'^[ \t]+(\p{L}+)').firstMatch(text.substring(mayEnd));
+    if (next == null) return false;
+    return ![
+      'dateLink',
+      'weekdays',
+      'endOfDay',
+      'clockWord',
+    ].any((category) => _lexicon.words(category).contains(next[1]));
   }
 
   bool _followsTaskWord(String text, int start) {

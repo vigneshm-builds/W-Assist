@@ -74,7 +74,7 @@ void main() {
         '9th january',
         '09-01-2027',
         '9.1.27',
-        '9th of january',
+        '9th of jan',
         '9 jan 2027',
         'january 9, 2027',
         '9/1ku',
@@ -285,6 +285,37 @@ void main() {
     test('numbers inside longer runs', () {
       expectNothing('version 1.9/1');
       expectNothing('9/1/2027/4');
+    });
+  });
+
+  group('everyday phrasing', () {
+    DueDate feb(int day) =>
+        DueDate(day: DateTime(2027, 2, day), minuteOfDay: null);
+
+    test('"of" before a short month', () {
+      expectDate('by 9th of feb', feb(9));
+    });
+
+    test('an ordinal that numbers something else is not a date', () {
+      expectDate('submit by 1st hour tomorrow', jan(5));
+      expectNothing('from 2nd year');
+      expectNothing('on 2nd floor');
+      expectNothing('by 9th of next month');
+    });
+
+    test('words between a date and its time', () {
+      expectDate('tomorrow morning 9 am', jan(5, 540));
+      expectDate('friday night 11:59 pm', jan(8, 1439));
+      expectDate('tomorrow within 5 pm', jan(5, 1020));
+      expectDate('naalaiku kulla 5 pm', jan(5, 1020));
+    });
+
+    test('"may" followed by another word is a verb', () {
+      expectNothing('assignment 2 may go to next week');
+      final may2 = DueDate(day: DateTime(2027, 5, 2), minuteOfDay: null);
+      expectDate('by 2 may submit the record', may2);
+      expectDate('2 may ku', may2);
+      expectDate('2 may friday', jan(8), alternative: may2);
     });
   });
 

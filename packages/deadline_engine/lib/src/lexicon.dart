@@ -65,14 +65,15 @@ final _weekendDay = () {
   return _regExp('(?<=$cue)$day|$day(?=[ \\t]+ku(?!$_wordChar))');
 }();
 
-/// A short month with a day or year number just before or after it.
+/// A short month with a day or year number just before or after it, or "of"
+/// and a number before it.
 final _shortMonth = () {
   const number = r'\d+(?:st|nd|rd|th)?';
   const gap = r'[ \t]*(?:[-/.][ \t]*)?';
   final month =
       '(?<![\\p{L}\\p{M}])(?:${_months.keys.join('|')})'
       r'(?![\p{L}\p{M}])';
-  final before = '(?<=(?<!$_wordChar)$number$gap)';
+  final before = '(?<=(?<!$_wordChar)$number(?:[ \\t]+of[ \\t]+|$gap))';
   final after = '(?=$gap$number(?!$_wordChar))';
   return _regExp('$before$month|$month$after');
 }();
