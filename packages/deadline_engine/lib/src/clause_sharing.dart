@@ -29,9 +29,7 @@ class Sharer {
   late final _alsoWord = wholeWord(_lexicon.words('also'));
 
   late final _besideDate = besideDay(_lexicon);
-  late final _reasonFirst = unicodeRegExp(
-    '^[^\\p{L}\\p{N}]*${anyOf(_lexicon.words('reasonWord'))}$notBeforeWord',
-  );
+  late final _reasonFirst = opensWith(_lexicon, 'reasonWord');
 
   /// "Done", but not "to be done", after the task.
   late final _finished = unicodeRegExp(

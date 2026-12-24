@@ -1716,10 +1716,73 @@ void main() {
     'Hope DBMS quiz is tomorrow and not today': ['newDeadline DBMS quiz - 5 -'],
   });
 
+  table('a reason is no deadline', {
+    'Due to holiday tomorrow, OS record submission moved to thursday': [
+      'change OS record - 7 -',
+    ],
+    'Instead of OS quiz tomorrow, submit DBMS record friday': [
+      'newDeadline DBMS record - 8 -',
+    ],
+    'As discussed tomorrow DBMS quiz': ['newDeadline DBMS quiz - 5 -'],
+    'Because of exam tomorrow DBMS record due friday': [
+      'newDeadline DBMS record - 8 -',
+    ],
+    'As discussed DBMS quiz tomorrow': ['newDeadline DBMS quiz - 5 -'],
+    'Due to rain tomorrow DBMS quiz is on friday': [
+      'newDeadline DBMS quiz - 8 -',
+    ],
+  });
+
+  table('small rules', {
+    'Can everyone bring OS record tomorrow': ['newDeadline OS record - 5 -'],
+    'Can you please bring OS record tomorrow': ['question OS record - 5 -'],
+    'Can you bring my OS record tomorrow': ['question OS record - 5 -'],
+    'DBMS quiz Today preponed to thursday': ['change DBMS quiz - 7 -'],
+    'DBMS quiz friday preponed to thursday': ['change DBMS quiz - 7 8'],
+    'DBMS assignment due friday\nOS record?': [
+      'newDeadline DBMS assignment - 8 -',
+    ],
+    'OS record?\nDBMS assignment due friday': [
+      'newDeadline DBMS assignment - 8 -',
+    ],
+    'DBMS quiz postponed. Sir told it will be on friday': [
+      'postponedNoDate DBMS quiz - - -',
+      'change DBMS quiz - 8 -',
+    ],
+  });
+
+  only(
+    'a date called wrong or fake',
+    {MessageClass.hearsay},
+    [
+      '8 Jan is wrong for DBMS assignment 2',
+      'DBMS assignment 2 due 8 Jan is fake',
+      'DBMS assignment 2 due 8 Jan is not true',
+      'DBMS quiz moved to friday is fake news',
+      'DBMS quiz on friday is a rumour',
+      'DBMS assignment 2 due 8 Jan, that is wrong',
+      'DBMS assignment 2 due 8 Jan is wrong guys',
+      'DBMS assignment 2 due 8 Jan, sir told its fake',
+      'Fake news DBMS quiz on friday',
+      'Its not true that DBMS quiz is on friday',
+      '8 Jan for DBMS assignment 2 is wrong',
+    ],
+  );
+
   table('a date put right', {
     'Sorry wrong date, DBMS assignment 2 is due 8 Jan': [
       'newDeadline DBMS assignment 2 8 -',
     ],
+    '8 Jan is wrong for DBMS assignment 2, correct date is 9 Jan': [
+      'hearsay DBMS assignment 2 8 -',
+      'newDeadline DBMS assignment 2 9 -',
+    ],
+    for (final remark in [
+      'last time marks were wrong',
+      'wrong answers have negative marks',
+      'fake submissions get zero',
+    ])
+      'DBMS quiz tomorrow, $remark': ['newDeadline DBMS quiz - 5 -'],
     'Wrong date sorry DBMS assignment 2 is due 8 Jan': [
       'newDeadline DBMS assignment 2 8 -',
     ],

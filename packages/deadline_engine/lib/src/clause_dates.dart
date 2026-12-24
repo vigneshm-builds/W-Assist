@@ -13,7 +13,7 @@ class DateChooser {
   final TopicReader _topics;
   final DateReader _reader;
   final RegExp _newCue, _targetAfter, _fromBefore, _oneAfter, _notBefore;
-  final RegExp _weekday, _announced, _reason;
+  final RegExp _weekday, _announced, _reason, _earlier;
 
   DateChooser(Lexicon lexicon, this._topics, this._reader)
     : _newCue = _before(lexicon, ['rangeWord', 'upTo', 'isNow'], ['article']),
@@ -31,6 +31,7 @@ class DateChooser {
         '$notAfterWord(?:will|be)[ \\t]+${anyOf(lexicon.words('announceWord'))}'
         '[ \\t]+(?:${anyOf(wordsOf(lexicon, ['dateLink', 'article']))}[ \\t]+)*\$',
       ),
+      _earlier = wholeWord(lexicon.words('movedEarlier')),
       _reason = wholeWord(lexicon.words('reasonWord')),
       _weekday = unicodeRegExp(anyOf(lexicon.words('weekdays')));
 
@@ -79,7 +80,13 @@ class DateChooser {
     final date = _moved(piece, action);
     if (date == null) return (date: null, old: _old(piece, null, action.turn));
     final chosen = piece.dates.firstWhere((d) => d.start == date.start);
-    return (date: date, old: _old(piece, chosen, action.turn));
+    final old = _old(piece, chosen, action.turn);
+    // "Today preponed to thursday": the task cannot be leaving an earlier day.
+    final wrongWay =
+        old != null &&
+        old.day.isBefore(date.due.day) &&
+        _earlier.hasMatch(piece.normalised);
+    return (date: date, old: wrongWay ? null : old);
   }
 
   DateReading? _moved(Piece piece, ClauseAction action) {

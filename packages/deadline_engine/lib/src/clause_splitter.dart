@@ -26,6 +26,8 @@ class ClauseSplitter {
       _separator = unicodeRegExp(
         // "C++" is one name.
         '[,;&]|(?<!\\+)\\+(?!\\+)|$notAfterWord'
+        // "Because of the exam" gives a reason, "because" joins two parts.
+        '(?!${anyOf(lexicon.words('reasonWord'))}$notBeforeWord)'
         '${anyOf(lexicon.words('conjunction'))}$notBeforeWord',
         caseSensitive: false,
       ),
@@ -183,6 +185,7 @@ class ClauseSplitter {
     // any change", unless the change is still to come. "Assignment 1
     // friday and 2 monday" are two.
     final separate =
+        lead.disowns && next.hasDate ||
         next.wishes && lead.hasDate && lead.complete ||
         next.remarks && lead.complete ||
         next.supposes && lead.complete && !lead.pending ||
@@ -281,13 +284,27 @@ class ClauseSplitter {
         (at, end),
       ];
     }
-    if (_reason.hasMatch(sentence.substring(start, end))) {
+    final reason = _reason.matchAsPrefix(sentence.substring(start, end));
+    if (reason != null) {
+      // Past a task that is the reason itself, else before the first task.
+      int? first, cut;
+      final after = start + reason.end;
       for (final at in gaps) {
-        if (startsWithTopic(_near(sentence, at, end)) && leads(start, at)) {
-          spans.add((start, at));
-          start = at;
-          break;
-        }
+        if (at <= after) continue;
+        if (!startsWithTopic(_near(sentence, at, end))) continue;
+        // "As sir postponed DBMS quiz to friday" is one statement.
+        final lead = traits(read(sentence.substring(start, at)));
+        // "Instead of OS quiz": the quiz belongs to the subject before it.
+        final inside = traits(read(sentence.substring(after, at))).onlySubject;
+        if (!lead.changes && !inside) first ??= at;
+        if (!leads(start, at)) continue;
+        cut = at;
+        break;
+      }
+      cut ??= first;
+      if (cut != null) {
+        spans.add((start, cut));
+        start = cut;
       }
     }
     while (true) {

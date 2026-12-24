@@ -31,7 +31,14 @@ class DoubtReader {
       _teacherEnd,
       _if,
       _hedge;
-  final RegExp _order, _classOrder, _asksAfter, _wish, _attempt, _truth;
+  final RegExp _order,
+      _classOrder,
+      _asksAfter,
+      _wish,
+      _attempt,
+      _truth,
+      _fakeNews,
+      _wrong;
   final Set<String> _hedgeWords, _asking;
 
   DoubtReader(Lexicon lexicon, this._topics, this._actions)
@@ -93,9 +100,23 @@ class DoubtReader {
       ),
       _classOrder = unicodeRegExp(
         '^${anyOf(lexicon.words('askModal'))}[ \\t]+'
-        '${anyOf(lexicon.words('classAddress'))}[ \\t]+'
+        // "Can you bring my record" asks a friend.
+        '(?!${anyOf(lexicon.words('classAddress'))}[ \\t]+'
+        '(?:${anyOf(lexicon.words('polite'))}[ \\t]+)*'
+        '${anyOf(lexicon.words('bringWord'))}$notBeforeWord)'
+        '${anyOf(wordsOf(lexicon, ['classAddress', 'wholeClass']))}[ \\t]+'
         '(?:${anyOf(wordsOf(lexicon, ['polite', 'also']))}[ \\t]+)*'
-        '${anyOf(lexicon.words('submit'))}$notBeforeWord',
+        '${anyOf(wordsOf(lexicon, ['submit', 'bringWord']))}$notBeforeWord',
+      ),
+      _fakeNews = unicodeRegExp(
+        '^${_pointing(lexicon)}${anyOf(lexicon.words('fakeWord'))}(?=[ \\t]+'
+        '${anyOf(lexicon.words('newsWord'))}$notBeforeWord|[ \\t]*[,:;.!-])',
+      ),
+      _wrong = unicodeRegExp(
+        '^${_pointing(lexicon)}'
+        '${anyOf(wordsOf(lexicon, ['fakeWord', 'wrongWord']))}(?=[ \\t]+'
+        '${anyOf(lexicon.words('newsWord'))}$notBeforeWord|(?:[^\\p{L}\\p{N}]|'
+        '${anyOf(lexicon.words('vocative'))}$notBeforeWord)*\$)',
       ),
       _truth = wholeWord(lexicon.words('truthWord')),
       _asking = singleWords(lexicon, const [
@@ -107,6 +128,7 @@ class DoubtReader {
         'question',
         'questionEnd',
         'classAddress',
+        'wholeClass',
         'hearsay',
         'hedge',
         'hedgeWord',
@@ -126,7 +148,7 @@ class DoubtReader {
       ]),
       _wish = unicodeRegExp(
         '$notAfterWord${anyOf(lexicon.words('wishWord'))}$notBeforeWord'
-        '(?![ \\t]+${anyOf(lexicon.words('classAddress'))}$notBeforeWord)',
+        '(?![ \\t]+${anyOf(wordsOf(lexicon, ['classAddress', 'wholeClass']))}$notBeforeWord)',
       ),
       _attempt = unicodeRegExp(
         '$notAfterWord${anyOf(lexicon.words('attemptWord'))}[ \\t]+'
@@ -144,6 +166,11 @@ class DoubtReader {
   static RegExp _start(Iterable<String> words) =>
       unicodeRegExp('^${anyOf(words)}$notBeforeWord');
 
+  /// What may stand before "wrong" when it is about the day, as in "that is".
+  static String _pointing(Lexicon lexicon) =>
+      '(?:[^\\p{L}\\p{N}]|\\d|${anyOf(wordsOf(lexicon, ['linkingWord', 'taskPronoun', 'itIs', 'article', 'oneWord', 'dayFor', 'onlyWord', 'teacher', 'toldWord']))}'
+      '$notBeforeWord)*';
+
   /// Whether [text] ends in a question mark.
   static bool endsAsking(String text) => _endsAsking.hasMatch(text);
 
@@ -157,7 +184,7 @@ class DoubtReader {
     if (_asks(piece)) {
       return (kind: DoubtKind.question, reach: DoubtReach.question);
     }
-    if (_isCondition(text) || isWish(text)) {
+    if (_isCondition(text) || isWish(text) || disowns(piece)) {
       return (kind: DoubtKind.hearsay, reach: DoubtReach.itself);
     }
     return _lexicon.has('hearsay', text) || _closesInHedge(piece)
@@ -240,6 +267,22 @@ class DoubtReader {
     if (cue == null) return false;
     return _actions.mentionsChange(text.substring(cue.end)) ||
         _actions.pendingVerb(text.substring(0, cue.start)) != null;
+  }
+
+  /// "8 Jan is wrong", "due 8 Jan is fake". In "sorry wrong date, it is due 8
+  /// Jan" the day is the right one.
+  bool disowns(Piece piece) {
+    if (piece.dates.isEmpty) return false;
+    if (_fakeNews.hasMatch(piece.normalised)) return true;
+    var rest = piece.normalised.substring(piece.dates.first.end);
+    // "8 Jan for DBMS assignment 2 is wrong" is about 8 Jan too.
+    for (final kind in _topics.kindWords(rest).toList().reversed) {
+      rest = rest.replaceRange(kind.start, kind.end, ' ');
+    }
+    for (final name in _topics.subjectsIn(piece)) {
+      rest = rest.replaceAll(name, ' ');
+    }
+    return _wrong.hasMatch(rest);
   }
 
   /// "Hope the quiz is postponed", "sir is thinking of postponing it": the

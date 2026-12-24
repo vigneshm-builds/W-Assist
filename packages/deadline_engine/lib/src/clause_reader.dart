@@ -46,7 +46,11 @@ class ClauseReader {
     'isNow',
     'newDate',
     'newDay',
+    'teacher',
+    'toldWord',
   ]);
+  late final _reasonFirst = opensWith(_lexicon, 'reasonWord');
+  late final _reasonNounFirst = opensWith(_lexicon, 'reasonNoun');
   late final _closingTag = unicodeRegExp(
     '(?:[,;][ \\t]*|[ \\t]+|^)$notAfterWord'
     '${anyOf(_lexicon.words('closingTag'))}[ \\t]*\\?+[^\\p{L}\\p{N}]*\$',
@@ -149,7 +153,9 @@ class ClauseReader {
           final day = headings.day;
           // "Friday:", then "DBMS": perhaps a timetable, not a task.
           if (day == null || previous.kind == null) {
-            if (hasSubject(previous) && previous.kind != null) {
+            if (hasSubject(previous) &&
+                previous.kind != null &&
+                !DoubtReader.endsAsking(whole.normalised)) {
               undated.add(previous);
             }
             continue;
@@ -400,6 +406,16 @@ class ClauseReader {
       _chooser.first(whole) != null &&
       _isOnlyDate(whole, _besideNewDay);
 
+  /// "Due to holiday tomorrow", "instead of OS quiz friday": the day of a
+  /// reason. "As discussed tomorrow DBMS quiz" still announces the quiz.
+  bool _isReason(Piece part) {
+    final text = part.normalised;
+    if (!_reasonFirst.hasMatch(text)) return false;
+    final kind = _topics.kindWords(text).firstOrNull;
+    return kind == null ||
+        _reasonNounFirst.hasMatch(text) && kind.start < part.dates.first.start;
+  }
+
   /// "Friday:", "Due tomorrow:": a day for the lines below.
   bool _isDayLine(Piece whole, List<Topic> topics) {
     if (whole.dates.length != 1 || !topics.every(isEmptyTopic)) return false;
@@ -476,6 +492,7 @@ class ClauseReader {
       asks: doubt?.kind == DoubtKind.question && piece.dates.isEmpty,
       doubted: doubt != null,
       remarks: _lexicon.has('hearsay', text) && !_doubts.isHedge(piece),
+      disowns: _doubts.disowns(piece),
       wishes: _doubts.isWish(text),
       orders: _doubts.isOrder(piece),
       supposes: _doubts.supposes(piece),
@@ -531,7 +548,9 @@ class ClauseReader {
           ? MessageClass.postponedNoDate
           : MessageClass.unrelated;
     }
-    if (_chooser.first(piece) == null) return MessageClass.unrelated;
+    if (_chooser.first(piece) == null || _isReason(piece)) {
+      return MessageClass.unrelated;
+    }
     return _lexicon.has('submit', text) ||
             topic.kind != null ||
             _isTopicDashDate(piece, topic)

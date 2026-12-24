@@ -60,6 +60,11 @@ RegExp kindNumber(Lexicon lexicon) => unicodeRegExp(
   '$notBeforeWord)[ \\t]*)*(\\d{1,2}|iii|ii)$notBeforeWord',
 );
 
+/// Finds a text that opens with a word of [category].
+RegExp opensWith(Lexicon lexicon, String category) => unicodeRegExp(
+  '^[^\\p{L}\\p{N}]*${anyOf(lexicon.words(category))}$notBeforeWord',
+);
+
 /// What may stand beside a date in a text that holds nothing else: links such
 /// as "on the", and the words of the [more] categories and [others].
 RegExp besideDay(
@@ -124,6 +129,9 @@ typedef PartTraits = ({
 
   /// Hearsay with something to say, unlike "I think" or "not sure".
   bool remarks,
+
+  /// Calls its day wrong or fake.
+  bool disowns,
 
   /// Wishes for a change or tries to get one.
   bool wishes,
