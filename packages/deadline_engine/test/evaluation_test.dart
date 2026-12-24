@@ -1,0 +1,384 @@
+import 'package:deadline_engine/src/evaluation.dart';
+import 'package:deadline_engine/src/model.dart';
+import 'package:test/test.dart';
+
+DueDate on(int day, [int? minuteOfDay]) =>
+    DueDate(day: DateTime(2027, 1, day), minuteOfDay: minuteOfDay);
+
+Topic about(
+  String? subject, {
+  TaskKind? kind = TaskKind.assignment,
+  int? number,
+  String? unknownSubject,
+}) => Topic(
+  subject: subject,
+  kind: kind,
+  number: number,
+  unknownSubject: unknownSubject,
+);
+
+Deadline deadline(
+  String id,
+  DueDate due, {
+  Topic? topic,
+  DeadlineStatus status = DeadlineStatus.open,
+  bool ticked = false,
+}) => Deadline(
+  id: id,
+  groupId: 'g',
+  topic: topic ?? about('DBMS'),
+  title: id,
+  due: due,
+  status: status,
+  ticked: ticked,
+  flags: const {},
+  reminderDates: [due],
+  history: const [],
+  messageIds: const {},
+  revision: 0,
+);
+
+Expected label(DueDate due, {Topic? topic}) =>
+    Expected(topic: topic ?? about('DBMS'), due: due);
+
+Question question(String id, List<String> deadlineIds) => Question(
+  id: id,
+  kind: QuestionKind.whichDate,
+  messageId: 'm',
+  deadlineIds: deadlineIds,
+  proposed: null,
+  alternative: null,
+  subjectWord: null,
+);
+
+Score score(
+  List<Deadline> deadlines,
+  List<Expected> expected, [
+  List<Question> questions = const [],
+]) => evaluate(
+  ReplayResult(deadlines: deadlines, questions: questions),
+  expected,
+);
+
+/// The counts in the order correct, missed, false, wrong, later, questions.
+List<int> counts(Score s) => [
+  s.correct,
+  s.missed,
+  s.falseDeadlines,
+  s.wrongDates,
+  s.wrongLaterDates,
+  s.questions,
+];
+
+void main() {
+  group('counts', () {
+    test('a perfect result has only correct ones', () {
+      final s = score(
+        [
+          deadline('a', on(8)),
+          deadline('b', on(9, 600), topic: about('OS', kind: TaskKind.record)),
+        ],
+        [
+          label(on(9, 600), topic: about('OS', kind: TaskKind.record)),
+          label(on(8)),
+        ],
+      );
+      expect(counts(s), [2, 0, 0, 0, 0, 0]);
+    });
+
+    test('a label with no deadline is missed', () {
+      expect(counts(score([], [label(on(8))])), [0, 1, 0, 0, 0, 0]);
+    });
+
+    test('a deadline with no label is false', () {
+      expect(counts(score([deadline('a', on(8))], [])), [0, 0, 1, 0, 0, 0]);
+    });
+
+    test('an earlier day is wrong but not later', () {
+      final s = score([deadline('a', on(7))], [label(on(8))]);
+      expect(counts(s), [0, 0, 0, 1, 0, 0]);
+    });
+
+    test('a later day is wrong and later', () {
+      final s = score([deadline('a', on(9))], [label(on(8))]);
+      expect(counts(s), [0, 0, 0, 1, 1, 0]);
+    });
+
+    test('a question naming no deadline counts once', () {
+      final s = score([], [], [question('q1', []), question('q2', [])]);
+      expect(counts(s), [0, 0, 0, 0, 0, 2]);
+    });
+
+    test('toString puts one count on each line', () {
+      const s = Score(
+        correct: 1,
+        missed: 2,
+        falseDeadlines: 3,
+        wrongDates: 4,
+        wrongLaterDates: 5,
+        questions: 6,
+      );
+      expect(
+        s.toString(),
+        'correct: 1\n'
+        'missed: 2\n'
+        'false deadlines: 3\n'
+        'wrong dates: 4\n'
+        'wrong dates that are later: 5\n'
+        'questions: 6',
+      );
+    });
+  });
+
+  group('times', () {
+    test('a label without a time ignores the engine time', () {
+      final s = score([deadline('a', on(8, 600))], [label(on(8))]);
+      expect(counts(s), [1, 0, 0, 0, 0, 0]);
+    });
+
+    test('an earlier time is wrong but not later', () {
+      final s = score([deadline('a', on(8, 600))], [label(on(8, 1020))]);
+      expect(counts(s), [0, 0, 0, 1, 0, 0]);
+    });
+
+    test('a later time is wrong and later', () {
+      final s = score([deadline('a', on(8, 1080))], [label(on(8, 1020))]);
+      expect(counts(s), [0, 0, 0, 1, 1, 0]);
+    });
+
+    test('a missing time is later than the labelled time', () {
+      final s = score([deadline('a', on(8))], [label(on(8, 1020))]);
+      expect(counts(s), [0, 0, 0, 1, 1, 0]);
+    });
+  });
+
+  group('which deadlines are scored', () {
+    test('cancelled and dismissed ones are not', () {
+      final s = score(
+        [
+          deadline('a', on(8), status: DeadlineStatus.cancelled),
+          deadline('b', on(9), status: DeadlineStatus.dismissed),
+        ],
+        [label(on(8))],
+      );
+      expect(counts(s), [0, 1, 0, 0, 0, 0]);
+    });
+
+    test('ticked ones are', () {
+      final s = score([deadline('a', on(8), ticked: true)], [label(on(8))]);
+      expect(counts(s), [1, 0, 0, 0, 0, 0]);
+    });
+  });
+
+  group('pairing', () {
+    test('ignores the case of the subject', () {
+      final s = score(
+        [deadline('a', on(8), topic: about('dbms'))],
+        [label(on(8))],
+      );
+      expect(counts(s), [1, 0, 0, 0, 0, 0]);
+    });
+
+    test('takes an unknown subject as the subject', () {
+      final s = score(
+        [deadline('a', on(8), topic: about(null, unknownSubject: 'dbms'))],
+        [label(on(8))],
+      );
+      expect(counts(s), [1, 0, 0, 0, 0, 0]);
+    });
+
+    test('needs the same subject, kind and number', () {
+      for (final other in [
+        about('OS'),
+        about(null),
+        about('DBMS', kind: TaskKind.record),
+        about('DBMS', number: 2),
+      ]) {
+        final s = score([deadline('a', on(8), topic: other)], [label(on(8))]);
+        expect(counts(s), [0, 1, 1, 0, 0, 0], reason: '$other');
+      }
+    });
+
+    test('takes exact dates first, whatever the label order', () {
+      final deadlines = [deadline('a', on(10)), deadline('b', on(12))];
+      for (final expected in [
+        [label(on(9)), label(on(10))],
+        [label(on(10)), label(on(9))],
+      ]) {
+        expect(counts(score(deadlines, expected)), [1, 0, 0, 1, 1, 0]);
+      }
+    });
+
+    test('then takes the nearest date', () {
+      final s = score(
+        [deadline('a', on(20)), deadline('b', on(9))],
+        [label(on(8))],
+      );
+      // 'b' pairs as one day late; 'a' is left over.
+      expect(counts(s), [0, 0, 1, 1, 1, 0]);
+    });
+
+    test('takes the exact time first on the same day', () {
+      final s = score(
+        [deadline('a', on(8, 600)), deadline('b', on(8, 1020))],
+        [label(on(8)), label(on(8, 600))],
+      );
+      expect(counts(s), [2, 0, 0, 0, 0, 0]);
+    });
+
+    test('uses each deadline and label once', () {
+      expect(
+        counts(score([deadline('a', on(8))], [label(on(8)), label(on(8))])),
+        [1, 1, 0, 0, 0, 0],
+      );
+      expect(
+        counts(
+          score([deadline('a', on(8)), deadline('b', on(8))], [label(on(8))]),
+        ),
+        [1, 0, 1, 0, 0, 0],
+      );
+    });
+  });
+
+  group('open questions', () {
+    test('a questioned deadline is only a question, and not missed', () {
+      final s = score([deadline('a', on(9))], [label(on(8))], [
+        question('q', ['a']),
+      ]);
+      expect(counts(s), [0, 0, 0, 0, 0, 1]);
+    });
+
+    test('a questioned deadline without a label is not false', () {
+      final s = score(
+        [deadline('a', on(8))],
+        [],
+        [
+          question('q', ['a']),
+        ],
+      );
+      expect(counts(s), [0, 0, 0, 0, 0, 1]);
+    });
+
+    test('a deadline named twice counts once', () {
+      final s = score([deadline('a', on(8))], [label(on(8))], [
+        question('q1', ['a']),
+        question('q2', ['a']),
+      ]);
+      expect(counts(s), [0, 0, 0, 0, 0, 1]);
+    });
+
+    test('every deadline a question names counts', () {
+      final s = score(
+        [deadline('a', on(8)), deadline('b', on(9))],
+        [label(on(8))],
+        [
+          question('q', ['a', 'b']),
+        ],
+      );
+      expect(counts(s), [0, 0, 0, 0, 0, 2]);
+    });
+  });
+
+  group('parseLabels', () {
+    test('reads subjects and deadlines', () {
+      final labels = parseLabels('''
+{"subjects": [{"name": "DBMS", "aliases": ["db"]}],
+ "deadlines": [
+   {"subject": "DBMS", "kind": "assignment", "number": 2, "due": "2027-01-08"},
+   {"kind": "fee", "due": "2027-01-09", "time": "17:05"}
+ ]}''');
+
+      expect(labels.subjects, [
+        const Subject(name: 'DBMS', aliases: ['db']),
+      ]);
+      expect(labels.deadlines.map((d) => d.topic), [
+        about('DBMS', number: 2),
+        about(null, kind: TaskKind.fee),
+      ]);
+      expect(labels.deadlines.map((d) => d.due), [on(8), on(9, 1025)]);
+    });
+
+    void rejects(String name, String json, String where) {
+      test('rejects $name and names it', () {
+        expect(
+          () => parseLabels(json),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              contains(where),
+            ),
+          ),
+        );
+      });
+    }
+
+    String withDeadline(String entry) =>
+        '{"subjects": [], "deadlines": '
+        '[{"kind": "fee", "due": "2027-01-08"}, $entry]}';
+
+    rejects('text that is not JSON', 'nope', 'labels');
+    rejects('a list at the top', '[]', 'labels');
+    rejects('missing subjects', '{"deadlines": []}', 'subjects');
+    rejects('missing deadlines', '{"subjects": []}', 'deadlines');
+    rejects(
+      'a subject that is not an object',
+      '{"subjects": ["DBMS"], "deadlines": []}',
+      'subjects[0]',
+    );
+    rejects(
+      'a subject without a name',
+      '{"subjects": [{"aliases": []}], "deadlines": []}',
+      'subjects[0].name',
+    );
+    rejects(
+      'an alias that is not text',
+      '{"subjects": [{"name": "OS", "aliases": [1]}], "deadlines": []}',
+      'subjects[0].aliases',
+    );
+    rejects(
+      'a deadline that is not an object',
+      withDeadline('3'),
+      'deadlines[1]',
+    );
+    rejects(
+      'a missing kind',
+      withDeadline('{"due": "2027-01-08"}'),
+      'deadlines[1].kind',
+    );
+    rejects(
+      'an unknown kind',
+      withDeadline('{"kind": "homework", "due": "2027-01-08"}'),
+      'deadlines[1].kind',
+    );
+    rejects(
+      'a number written as text',
+      withDeadline('{"kind": "fee", "number": "2", "due": "2027-01-08"}'),
+      'deadlines[1].number',
+    );
+    rejects(
+      'a subject that is not text',
+      withDeadline('{"kind": "fee", "subject": 2, "due": "2027-01-08"}'),
+      'deadlines[1].subject',
+    );
+    rejects(
+      'a missing date',
+      withDeadline('{"kind": "fee"}'),
+      'deadlines[1].due',
+    );
+    for (final due in ['8/1/2027', '2027-02-30', '2027-13-01']) {
+      rejects(
+        'the date $due',
+        withDeadline('{"kind": "fee", "due": "$due"}'),
+        'deadlines[1].due',
+      );
+    }
+    for (final time in ['5pm', '24:00', '17:60']) {
+      rejects(
+        'the time $time',
+        withDeadline('{"kind": "fee", "due": "2027-01-08", "time": "$time"}'),
+        'deadlines[1].time',
+      );
+    }
+  });
+}
