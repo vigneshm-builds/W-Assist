@@ -15,8 +15,8 @@ class TrackedDeadline {
   /// Position in the chat of the last message in its history.
   int mentionedAt;
 
-  /// The days of the extension that set the current date, if one did.
-  int? extendedBy;
+  /// The date before the last move, if the current date comes from one.
+  DueDate? movedFrom;
 
   final _stated = <StatedDate>[];
 
@@ -62,7 +62,7 @@ class TrackedDeadline {
   /// What was said before no longer counts, as after a cancellation.
   void forgetStated() {
     _stated.clear();
-    extendedBy = null;
+    movedFrom = null;
   }
 
   /// The recent dates that disagree with [date] from [message], oldest first.

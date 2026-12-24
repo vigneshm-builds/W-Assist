@@ -329,14 +329,25 @@ void main() {
     test('extended by 2 days counts from the current date', () {
       final result = run([
         a2,
-        moved,
+        say('DBMS assignment 2 moved to 7 Jan', at(5), by: 'Priya'),
         say('DBMS assignment 2 extended by 2 days', at(6, 10), by: 'Priya'),
       ]);
       final d = result.deadlines.single;
-      expect(d.due, jan(10));
-      expect(d.reminderDates, [jan(10)]);
-      expect(d.history.last.from, jan(8));
+      expect(d.due, jan(9));
+      expect(d.reminderDates, [jan(9)]);
+      expect(d.history.last.from, jan(7));
       expect(d.revision, 2);
+    });
+
+    test('days that only repeat the last move are not added to it', () {
+      final result = run([
+        a2,
+        moved,
+        say('DBMS assignment 2 extended by 2 days', at(6, 10), by: 'Bala'),
+      ]);
+      expect(result.deadlines.single.due, jan(8));
+      expect(result.deadlines.single.reminderDates, [jan(8), jan(10)]);
+      expect(kinds(result), [QuestionKind.whichDate]);
     });
 
     test('the same extension again is not added twice', () {

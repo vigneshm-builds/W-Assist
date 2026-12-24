@@ -243,10 +243,12 @@ class GroupReplay {
       _askAbout(said, QuestionKind.whichDate, [tracked], reading);
     } else if (days != null) {
       final extended = addDays(deadline.due, days);
-      if (tracked.extendedBy != days) {
-        return _setDate(tracked, said, extended, reasons, extendedBy: days);
+      final from = tracked.movedFrom;
+      if (from == null || addDays(from, days).day != deadline.due.day) {
+        return _setDate(tracked, said, extended, reasons, counted: true);
       }
-      // Most likely the same extension, passed on by someone.
+      // The last move was already this many days: most likely the same news,
+      // passed on by someone.
       tracked.countChange(said.message);
       _ask(
         said,
@@ -259,13 +261,14 @@ class GroupReplay {
   }
 
   /// [said] gives [date] for [tracked]: a repeat, a change, or a conflict with
-  /// what someone else just said.
+  /// what someone else just said. [counted] when it was counted from the
+  /// current date.
   void _setDate(
     TrackedDeadline tracked,
     _Said said,
     DueDate date,
     List<String> reasons, {
-    int? extendedBy,
+    bool counted = false,
   }) {
     final (:message, :clause, index: _, :position) = said;
     final before = tracked.deadline;
@@ -283,12 +286,11 @@ class GroupReplay {
     }
     tracked
       ..countChange(message)
-      ..addStated((message: message, before: before, date: to))
-      ..extendedBy = extendedBy;
+      ..addStated((message: message, before: before, date: to));
+    if (to != before.due) tracked.movedFrom = before.due;
     var after = _without(tracked.deadline, DeadlineFlag.postponedNoDate);
     // Two days after an unsure date is still unsure.
-    final unsure =
-        extendedBy != null && before.flags.contains(DeadlineFlag.checkDate);
+    final unsure = counted && before.flags.contains(DeadlineFlag.checkDate);
     if (!unsure) {
       after = _without(after, DeadlineFlag.checkDate);
       _questions.settle(before.id, to);
@@ -312,7 +314,7 @@ class GroupReplay {
         'disagrees with another recent change',
       ])
       ..countChange(message)
-      ..extendedBy = null;
+      ..movedFrom = null;
     tracked.deadline = tracked.deadline.copyWith(
       due: before.due,
       flags: {
