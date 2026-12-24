@@ -95,8 +95,13 @@
     "dateLink": ["at", "by", "before", "on", "due", "till", "within", "ku", "kku", "kulla", "morning", "kaalaila", "afternoon", "evening", "night", "saayandhiram"],
     "notDate": ["batch", "batches", "team", "teams", "group", "groups", "section", "sections", "unit", "units", "chapter", "chapters", "page", "pages", "marks", "mark", "module", "modules", "score", "scores"],
     "notAfterOrdinal": ["of", "next", "half", "halves", "week", "bench", "std", "hour", "period", "year", "yr", "yrs", "sem", "semester", "floor", "block", "lab", "unit", "units", "module", "chapter", "page", "batch", "class", "standard", "internal", "internals", "review", "time", "room", "building", "slot", "session", "round", "phase"],
+    "ordinalNoun": ["installment", "copy", "draft", "term", "cabin", "hall", "row"],
+    "hallTicket": ["hall ticket", "hall tickets"],
     "countNoun": ["marks", "mark", "units", "unit", "questions", "question", "hours", "hour", "mins", "minutes", "pages", "chapters", "programs", "sums"],
     "rangeWord": ["to", "till"],
+    "upTo": ["upto", "up to"],
+    "dayMoved": ["pushed"],
+    "movedEarlier": ["preponed"],
     "sameDateLink": ["on", "ku", "kku", "kulla", "the"],
     "nextWeek": ["next week"],
     "past": ["last", "previous", "pona"],
@@ -107,6 +112,8 @@
     "deadlineCue": ["last date", "due date", "deadline", "submission"],
     "deadlineLink": ["is", "was", "on", "by", "before", "now", "date"],
     "countLink": ["for", "of", "and"],
+    "dayFor": ["for"],
+    "currency": ["rs"],
     "timeLink": ["at", "by", "before", "on"],
     "dateCue": ["by", "on", "before", "till", "due"],
     "kindCue": ["by", "before", "till", "due"],
@@ -118,6 +125,8 @@
     "evening": ["afternoon", "evening", "saayandhiram"],
     "night": ["night"],
     "extend": ["extended", "extend", "extension"],
-    "extendFiller": ["by", "of", "for", "another", "more", "date"]
+    "extendFiller": ["by", "of", "for", "another", "more", "date"],
+    "numberWord": ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"],
+    "oneWord": ["a"]
   }
 }

@@ -746,6 +746,128 @@ void main() {
     reads('submit before 9/1 batch 2', [jan(9)]);
     reads('batch 1/2 lab friday', [jan(8)]);
     reads('9/1 submit', [jan(9)]);
+
+    // An ordinal after a cue but no link word, with words after it.
+    for (final text in [
+      'last date for fees 10th, pay fast',
+      'last date for fees 10th so pay fast',
+      'last date for fees 10th only',
+      'last date for fees 10th da',
+      'last date for fees 10th (without fine)',
+      'deadline for assignment 10th, submit fast',
+      'due date for record 10th please submit on time',
+      'last date for fees 10th da, office is on 2nd floor',
+    ]) {
+      reads(text, [jan(10)]);
+    }
+    reads('last date for fees 10th 5 pm sharp', [jan(10, 1020)]);
+    reads('submission of record 10th 2 pm lab', [jan(10, 840)]);
+    reads('last date for fees 10th to 12th', [jan(10), jan(12)]);
+    reads('last date for fees 10th - 12th', [jan(10)]);
+    reads('last date for fees 10th, 2nd installment on 15th', [
+      jan(10),
+      jan(15),
+    ]);
+    reads('last date for fees 10th for A batch, exam on friday', [
+      jan(10),
+      jan(8),
+    ]);
+
+    // Another date in the sentence does not hide a day that ends its clause.
+    reads('last date for fees 10th, exam on friday', [jan(10), jan(8)]);
+    reads('last date for fees - 10th, exam on friday', [jan(10), jan(8)]);
+    reads('last date for fees, 10th, exam on friday', [jan(10), jan(8)]);
+    reads('last date :- 10th only, exam on friday', [jan(10), jan(8)]);
+    reads('exam friday, last date for fees - 10th', [jan(8), jan(10)]);
+    reads('last date - 10th only, exam on friday', [jan(10), jan(8)]);
+    reads('last date - 10th only, exam on 12th', [jan(10), jan(12)]);
+    reads('exam friday, last date - 10th only', [jan(8), jan(10)]);
+    for (final time in ['at 5 pm', 'by 5 pm', '5 pm']) {
+      reads('exam friday, last date for fees 10th $time', [
+        jan(8),
+        jan(10, 1020),
+      ]);
+    }
+    reads('exam friday, last date for fees 10th evening', [jan(8), jan(10)]);
+
+    // It does hide an ordinal that may count something.
+    reads('last date for fees, 2nd lot friday', [jan(8)]);
+    reads('last date for fees, 2nd lot is 10th', [jan(10)]);
+    for (final years in [
+      '2nd, 3rd',
+      '2nd & 3rd',
+      '2nd/3rd',
+      '2nd, 3rd and 4th',
+    ]) {
+      reads('deadline for cse $years year is friday', [jan(8)]);
+    }
+    reads('deadline for 2nd group, 3rd group is friday', [jan(8)]);
+
+    // After a comma and an earlier date.
+    reads('record submission on 8/1, 2nd group on 11/1', [jan(8), jan(11)]);
+    reads('last date for fees is 8 jan, 2nd installment 15 jan', [
+      jan(8),
+      jan(15),
+    ]);
+    reads('last date for exam fees 8 jan, 2nd installment later', [jan(8)]);
+    reads('last date for fees is 8 jan, 2nd, hurry', [jan(8)]);
+    reads('record submission tomorrow, 2nd group friday', [jan(5), jan(8)]);
+    reads('record submission friday, 2nd group monday 11 jan', [
+      jan(8),
+      jan(11),
+    ]);
+
+    // After a change word, the month already named goes on.
+    reads('exam on 3rd feb postponed to 5th', [day(2, 3), day(2, 5)]);
+    reads('test on 10th feb is postponed to 12th', [day(2, 10), day(2, 12)]);
+    reads('last date 10th feb extended to 15th', [day(2, 10), day(2, 15)]);
+    reads('exam on 30th march postponed to 2nd', [day(3, 30), day(4, 2)]);
+    reads('exam on 10/2 preponed to 5th', [day(2, 10), day(2, 5)]);
+    reads('exam on 15th march preponed to 28th', [day(3, 15), day(2, 28)]);
+    reads('exam on 30th march preponed to 5th', [day(3, 30), day(3, 5)]);
+    reads('exam on 10th feb. test postponed to 12th', [day(2, 10), jan(12)]);
+    // Not a month that was only worked out, nor a day already gone.
+    reads('last date was 3rd, extended to 12th', [day(2, 3), jan(12)]);
+    reads('exam on 3rd feb preponed to 30th', [day(2, 3), jan(30)]);
+    reads('last date 28 dec extended to 30th', [
+      DueDate(day: DateTime(2026, 12, 28), minuteOfDay: null),
+      jan(30),
+    ]);
+
+    // More nouns that an ordinal numbers.
+    for (final noun in [
+      'installment',
+      'copy',
+      'draft',
+      'term',
+      'cabin',
+      'hall',
+      'row',
+    ]) {
+      reads('moved to 2nd $noun', []);
+    }
+    reads('on 10th hall tickets will be given', [jan(10)]);
+    reads('exam friday morning 10 hall 2', [jan(8, 600)]);
+
+    // "Upto" and "pushed".
+    reads('extended upto 10th', [jan(10)]);
+    reads('extended up to 10th', [jan(10)]);
+    reads('exam pushed to 12th', [jan(12)]);
+    reads('exam on 3rd feb pushed to 5th', [day(2, 3), day(2, 5)]);
+    reads('exam friday upto 2nd topic', [jan(8)]);
+
+    // The cue's line may say more before its colon.
+    for (final line in ['Last date for fees:', 'Submission date:']) {
+      reads('$line\n10th', [jan(10)]);
+      reads('$line\n- 10th', [jan(10)]);
+    }
+    reads('Deadline for records:\n- 2nd group friday', [jan(8)]);
+
+    // A point inside a sentence.
+    reads('last date for B.Tech fees is 10th', [jan(10)]);
+    reads('last date to pay Rs. 500 is 10th', [jan(10)]);
+    reads('last date for B.Tech fees 10th, exam on friday', [jan(10), jan(8)]);
+    reads('last date over.the 10th is a holiday', []);
   });
 
   group('extendByDays', () {
@@ -759,6 +881,28 @@ void main() {
         expect(reader.extendByDays(text), 2, reason: text);
       }
       expect(reader.extendByDays('extended by 1 day'), 1);
+    });
+
+    test('reads weeks and number words', () {
+      for (final (text, days) in [
+        ('extended by one week', 7),
+        ('extended by a week', 7),
+        ('extended by 1 week', 7),
+        ('extended by one day', 1),
+        ('extended by two days', 2),
+        ('extended by 2 weeks', 14),
+        ('one week extension', 7),
+      ]) {
+        expect(reader.extendByDays(text), days, reason: text);
+      }
+      for (final text in [
+        'extended by one to two weeks',
+        'extra week extension',
+        'preponed by one week',
+        'no extension by one week',
+      ]) {
+        expect(reader.extendByDays(text), isNull, reason: text);
+      }
     });
 
     test('is null otherwise', () {

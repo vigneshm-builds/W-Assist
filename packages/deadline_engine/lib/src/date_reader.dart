@@ -107,8 +107,7 @@ const _freshStart = r'(?<![\p{L}\p{N}]|\p{N}[/.:\-])';
 /// No letter follows, other than a joined "ku" or "kulla".
 const _noLetter = r'(?!(?!(?:k?ku|kulla)(?!\p{L}))\p{L})';
 
-/// Text within one sentence. The point in "2.1" or "rs.500" does not end it.
-const _sameSentence = r'(?:[^.!?\n]|\.(?=\p{N}))*';
+const _dashes = r'\-–—';
 
 /// The number does not carry on.
 const _freshEnd = '(?!\\p{N}|[/.:\\-]\\p{N})$_noLetter';
@@ -137,6 +136,13 @@ RegExp _leading(
   String gap = r'[ \t]+',
 }) => _regExp('^$gap${_any(lexicon, categories)}(?![\\p{L}\\p{N}])');
 
+/// Text within one sentence. The point in "2.1", "b.tech" or "rs. 500" does not
+/// end it.
+String _sameSentence(Lexicon lexicon) =>
+    r'(?:[^.!?\n]|\.(?=\p{N})|(?<=(?<!\p{L})\p{L})\.(?=\p{L})'
+    '|(?<=(?<![\\p{L}\\p{N}])${_any(lexicon, ['currency'])})'
+    r'\.(?=[ \t]+\p{N}))*';
+
 /// A weekday that may stand, bracketed or not, beside the "to" of a range.
 String _weekdayAside(Lexicon lexicon) =>
     '(?:\\(?${_any(lexicon, ['weekdays'])}\\)?[ \\t,.]*)?';
@@ -147,17 +153,20 @@ String _plainTime(Lexicon lexicon, String suffix) =>
     '|[ \\t]*(?:$suffix))|${_any(lexicon, ['endOfDay'])})'
     '(?![\\p{L}\\p{N}])';
 
-/// All that may stand between the first date of a range and "to": times, parts
-/// of day, the words that link them, and punctuation.
-String _rangeAside(Lexicon lexicon, String suffix) {
+/// Times, parts of day and the words that link them.
+String _linkedTime(Lexicon lexicon, String suffix) {
   final part = _any(lexicon, _partsOfDay);
   final number = '\\d{1,2}(?:[:.]\\d{2})?(?:[ \\t]*(?:$suffix))?';
   return '${_plainTime(lexicon, suffix)}'
       '|(?<![\\p{L}\\p{N}])(?:$part(?:[ \\t]*$number)?|$number[ \\t]*$part)'
       '(?![\\p{L}\\p{N}])'
-      '|${_word(lexicon, ['timeLink'])}'
-      r'|[\-–—;:=>→()@]';
+      '|${_word(lexicon, ['timeLink'])}';
 }
+
+/// "2 days", "one week": groups for the digits, the number word and "week".
+String _dayCount(Lexicon lexicon) =>
+    r'(?:(?<!\p{N})(\d{1,3})[ \t]*|(?<![\p{L}\p{N}])'
+    '(${_any(lexicon, ['numberWord', 'oneWord'])})[ \\t]+)(?:days?|(weeks?))';
 
 /// Reads English and Tanglish dates and times.
 class DateReader {
@@ -170,14 +179,20 @@ class DateReader {
   final RegExp _extension, _countAfter, _dateCueBefore;
   final RegExp _rangeAfter, _rangeGap, _fromBefore;
   final RegExp _timeAside,
+      _linkedTimes,
       _rangeAsides,
       _moveBefore,
       _changeBefore,
       _countedAfter;
-  final RegExp _deadlineBefore,
+  final RegExp _sentence,
+      _deadline,
+      _deadlineBefore,
       _deadlineLineBefore,
       _deadlineLink,
-      _countBefore;
+      _forAfter,
+      _separatorBefore,
+      _countBefore,
+      _listAfter;
 
   DateReader._(this._lexicon, {required String month, required String suffix})
     : _weekdays = _lexicon.words('weekdays'),
@@ -209,32 +224,49 @@ class DateReader {
       ),
       _dateCueBefore = _regExp('${_word(_lexicon, ['dateCue'])}[ \\t]+\$'),
       _timeAside = _regExp(_plainTime(_lexicon, suffix)),
-      _rangeAsides = _regExp(_rangeAside(_lexicon, suffix)),
+      _linkedTimes = _regExp(_linkedTime(_lexicon, suffix)),
+      // All that may stand between the first date of a range and "to".
+      _rangeAsides = _regExp(
+        '${_linkedTime(_lexicon, suffix)}|[$_dashes;:=>→()@]',
+      ),
       _moveBefore = _regExp(
-        '${_word(_lexicon, ['rangeStart', 'change', 'postponed'])}'
-        '$_sameSentence\$',
+        '${_word(_lexicon, ['rangeStart', 'change', 'postponed', 'dayMoved'])}'
+        '${_sameSentence(_lexicon)}\$',
       ),
       _changeBefore = _regExp(
-        '${_word(_lexicon, ['change', 'postponed'])}[ \\t]+'
-        '(?:${_any(_lexicon, ['rangeWord'])}[ \\t]+)?'
+        '(${_word(_lexicon, ['change', 'postponed', 'dayMoved'])})[ \\t]+'
+        '(?:${_any(_lexicon, ['rangeWord', 'upTo'])}[ \\t]+)?'
         '(?:${_any(_lexicon, ['article'])}[ \\t]+)?\$',
       ),
       _countedAfter = _leading(_lexicon, ['notDate', 'countNoun']),
+      _sentence = _regExp('^${_sameSentence(_lexicon)}\$'),
+      _deadline = _regExp(_word(_lexicon, ['deadlineCue'])),
       _deadlineBefore = _regExp(
-        '${_word(_lexicon, ['deadlineCue'])}$_sameSentence\$',
+        '${_word(_lexicon, ['deadlineCue'])}${_sameSentence(_lexicon)}\$',
       ),
       _deadlineLineBefore = _regExp(
-        '${_word(_lexicon, ['deadlineCue'])}[ \\t]*:[ \\t\\-–—]*\\r?\\n[ \\t]*'
+        '${_word(_lexicon, ['deadlineCue'])}${_sameSentence(_lexicon)}'
+        ':[ \\t$_dashes]*\\r?\\n[ \\t$_dashes]*'
         '(?:${_any(_lexicon, ['article'])}[ \\t]+)?\$',
       ),
       _deadlineLink = _regExp(
-        '(?:${_word(_lexicon, ['deadlineCue', 'deadlineLink'])}|[:,\\-–—])'
+        '(?:${_word(_lexicon, ['deadlineCue', 'deadlineLink'])}'
+        '|:[ \\t]*[$_dashes]*)'
         '[ \\t]*(?:${_any(_lexicon, ['article'])}[ \\t]+)?\$',
+      ),
+      _forAfter = _leading(_lexicon, ['dayFor']),
+      _separatorBefore = _regExp(
+        '[,$_dashes][ \\t]*(?:${_any(_lexicon, ['article'])}[ \\t]+)?\$',
       ),
       _countBefore = _regExp(
         '(?:${_word(_lexicon, ['countLink'])}'
-        '|(?<!\\p{N})\\d{1,2}$_ordinalEnding[ \\t]*[,\\-–—&/])'
+        '|(?<!\\p{N})\\d{1,2}$_ordinalEnding[ \\t]*[,$_dashes&/])'
         '[ \\t]*(?:${_any(_lexicon, ['article'])}[ \\t]+)?\$',
+      ),
+      _listAfter = _regExp(
+        '^[ \\t]*[,$_dashes&/][ \\t]*(\\d{1,2})$_ordinalEnding'
+        '(?:[ \\t]*(?:[,$_dashes&/]|${_any(_lexicon, ['countLink'])})'
+        '[ \\t]*\\d{1,2}$_ordinalEnding)*',
       ),
       _rangeAfter = _regExp(
         '^[ \\t,]*${_weekdayAside(_lexicon)}'
@@ -252,8 +284,10 @@ class DateReader {
         '(?:${_any(_lexicon, ['article'])}[ \\t]+)?\$',
       ),
       _cueAfter = _leading(_lexicon, ['ordinalSuffixCue'], gap: r'[ \t]*'),
+      // An "ordinalNoun" does not make an hour a count: "morning 10 hall 2".
       _notAfterOrdinal = _regExp(
-        '^[ \\t]+${_any(_lexicon, ['notAfterOrdinal'])}(?:e?s)?'
+        '^[ \\t]+(?!${_any(_lexicon, ['hallTicket'])})'
+        '${_any(_lexicon, ['notAfterOrdinal', 'ordinalNoun'])}(?:e?s)?'
         '(?![\\p{L}\\p{N}])',
       ),
       _verbAfterMay = _leading(_lexicon, ['verbAfterMay']),
@@ -300,9 +334,8 @@ class DateReader {
       _extension = _regExp(
         '(?<![\\p{L}\\p{N}])${_any(_lexicon, ['extend'])}'
         '(?:[ \\t]+${_any(_lexicon, ['extendFiller'])})*'
-        r'[ \t]+(\d{1,3})[ \t]*days?(?![\p{L}\p{N}])'
-        r'|(?<!\p{N})(\d{1,3})[ \t]*days?'
-        '(?:[ \\t]+${_any(_lexicon, ['extendFiller'])})*'
+        '[ \\t]+${_dayCount(_lexicon)}(?![\\p{L}\\p{N}])'
+        '|${_dayCount(_lexicon)}(?:[ \\t]+${_any(_lexicon, ['extendFiller'])})*'
         '[ \\t]+${_any(_lexicon, ['extend'])}(?![\\p{L}\\p{N}])',
       );
 
@@ -344,11 +377,18 @@ class DateReader {
     return readings;
   }
 
-  /// The number of days in "extended by 2 days", or null.
+  /// The number of days in "extended by 2 days" or "by one week", or null.
   int? extendByDays(String normalised) {
     if (_lexicon.has('noExtension', normalised)) return null;
     final match = _extension.firstMatch(normalised);
-    return match == null ? null : int.parse(match[1] ?? match[2]!);
+    if (match == null) return null;
+    final digits = match[1] ?? match[4], word = match[2] ?? match[5];
+    final count = digits != null
+        ? int.parse(digits)
+        : _lexicon.words('oneWord').contains(word)
+        ? 1
+        : _lexicon.words('numberWord').indexOf(word!) + 1;
+    return (match[3] ?? match[6]) == null ? count : count * 7;
   }
 
   // Finding days.
@@ -404,14 +444,20 @@ class DateReader {
       add(m.start, m.end, _calendarDay(int.parse(m[2]!), month, m[3], sentAt));
     }
 
+    // The dates so far name their month; an ordinal's is only worked out.
+    final withMonth = [...found];
     for (final m in _ordinal.allMatches(text)) {
       final day = int.parse(m[1]!);
       if (day < 1 || day > 31) continue;
-      final first = _rangeFirst(text, m.start, [...found, ...named], sentAt);
-      if (!_isDayOfMonth(text, m, named, endsRange: first != null)) continue;
+      final others = [...found, ...named];
+      final first = _rangeFirst(text, m.start, others, sentAt);
+      if (!_isDayOfMonth(text, m, named, others, endsRange: first != null)) {
+        continue;
+      }
       final before = text.substring(0, m.start);
+      final change = _changeBefore.firstMatch(before);
       final startsRange =
-          (_fromBefore.hasMatch(before) || _changeBefore.hasMatch(before)) &&
+          (_fromBefore.hasMatch(before) || change != null) &&
           _toFollows(text.substring(m.end));
       add(
         m.start,
@@ -420,7 +466,8 @@ class DateReader {
             ? _secondOfRange(day, first, sentAt)
             : startsRange
             ? _firstOfRange(text, m.end, day, found, sentAt)
-            : _nextDayOfMonth(day, sentAt),
+            : _movedDay(text, change, day, withMonth, sentAt) ??
+                  _nextDayOfMonth(day, sentAt),
       );
     }
     return found;
@@ -511,6 +558,36 @@ class DateReader {
       ? _dayIn(first.year, first.month, day)
       : _nearestDayOfMonth(day, first, sentAt);
 
+  /// The new [day] after a [change] word, counted from the last of [dates]
+  /// before it in its sentence: "3rd february postponed to 5th". Null without
+  /// either, or if that day does not exist or has gone by.
+  DateTime? _movedDay(
+    String text,
+    Match? change,
+    int day,
+    List<_Date> dates,
+    DateTime sentAt,
+  ) {
+    if (change == null) return null;
+    _Date? last;
+    for (final date in dates) {
+      if (date.written != null &&
+          date.end <= change.start &&
+          _sentence.hasMatch(text.substring(date.end, change.end)) &&
+          (last == null || date.start > last.start)) {
+        last = date;
+      }
+    }
+    final old = last?.written;
+    if (old == null) return null;
+    final earlier = _lexicon.words('movedEarlier').contains(change[1]);
+    final moved = earlier
+        ? _dayIn(old.year, day < old.day ? old.month : old.month - 1, day)
+        : _secondOfRange(day, old, sentAt);
+    final today = DateTime(sentAt.year, sentAt.month, sentAt.day);
+    return moved == null || moved.isBefore(today) ? null : moved;
+  }
+
   /// The day in that month, or null if the month is too short.
   DateTime? _dayIn(int year, int month, int day) {
     final date = DateTime(year, month, day);
@@ -523,7 +600,8 @@ class DateReader {
   bool _isDayOfMonth(
     String text,
     Match ordinal,
-    List<_Date> named, {
+    List<_Date> named,
+    List<_Date> others, {
     required bool endsRange,
   }) {
     final after = text.substring(ordinal.end);
@@ -535,7 +613,7 @@ class DateReader {
       return false;
     }
     if (endsRange || _cueAfter.hasMatch(after)) return true;
-    if (_followsDeadline(before, after)) return true;
+    if (_followsDeadline(text, ordinal, others)) return true;
     // "Extended to 10th", or "Deadline:" on the line above.
     if ((_changeBefore.hasMatch(before) ||
             _deadlineLineBefore.hasMatch(before)) &&
@@ -547,6 +625,10 @@ class DateReader {
         (!_lexicon.words('rangeStart').contains(cue) || _toFollows(after))) {
       return true;
     }
+    // In "friday, 2nd group monday" the 2nd is not the friday.
+    if (_separatorBefore.hasMatch(before) && _countedAfter.hasMatch(after)) {
+      return false;
+    }
     return named.any(
       (day) =>
           day.weekday != null &&
@@ -557,17 +639,67 @@ class DateReader {
 
   /// Whether an ordinal is the day of a "last date" or the like earlier in its
   /// sentence. In "last date for 2nd sem fees is 10th" the 10th follows "is",
-  /// but the 2nd follows "for" and so numbers what comes after it. With nothing
-  /// to number, an ordinal that ends the sentence is the day.
-  bool _followsDeadline(String before, String after) =>
-      _deadlineBefore.hasMatch(before) &&
-      !_countBefore.hasMatch(before) &&
-      (_deadlineLink.hasMatch(before) || _endsSentence(after));
+  /// but the 2nd follows "for" and so numbers what comes after it.
+  bool _followsDeadline(String text, Match ordinal, List<_Date> others) {
+    final before = text.substring(0, ordinal.start);
+    final after = text.substring(ordinal.end);
+    if (!_deadlineBefore.hasMatch(before) || _countBefore.hasMatch(before)) {
+      return false;
+    }
+    if (_deadlineLink.hasMatch(before) || _forAfter.hasMatch(after)) {
+      return true;
+    }
 
-  /// Whether no word or number but a time comes before the sentence ends.
-  bool _endsSentence(String after) =>
-      _regExp(r'^[^\p{L}\p{N}.!?\n]*(?:[.!?\n]|$)')
-          .hasMatch(after.split('\n').first.replaceAll(_rangeAsides, ' '));
+    bool inSentence(int from, int to) =>
+        from <= to && _sentence.hasMatch(text.substring(from, to));
+    final dates = others.where((date) => !date.isUnusable);
+    // In "last date is 8 january, 2nd ..." the cue already has its date.
+    final cueHasDate = dates.any(
+      (date) =>
+          inSentence(date.end, ordinal.start) &&
+          !_deadline.hasMatch(text.substring(date.end, ordinal.start)),
+    );
+    final separated = _separatorBefore.hasMatch(before);
+    if (_endsClause(int.parse(ordinal[1]!), after) &&
+        !(separated && cueHasDate)) {
+      return true;
+    }
+
+    // It may number the words after it, unless nothing else can be the day. In
+    // "last date - 10th only, exam on friday" the friday cannot.
+    bool rivals(int start) =>
+        inSentence(ordinal.end, start) &&
+        !(separated && text.substring(ordinal.end, start).contains(','));
+    return !_countedAfter.hasMatch(after) &&
+        !(separated
+            ? cueHasDate
+            : dates.any((date) => inSentence(date.end, ordinal.start))) &&
+        !dates.any((date) => rivals(date.start)) &&
+        !_ordinal
+            .allMatches(text, ordinal.end)
+            .any(
+              (later) =>
+                  rivals(later.start) &&
+                  _deadlineLink.hasMatch(text.substring(0, later.start)) &&
+                  !_numbersNoun(text.substring(later.end)),
+            );
+  }
+
+  bool _numbersNoun(String after) =>
+      _notAfterOrdinal.hasMatch(after) || _countedAfter.hasMatch(after);
+
+  /// Whether no word or number but a time comes straight after [day]. In "2nd,
+  /// 3rd year" the clause goes on, but not in "10th, 2nd installment".
+  bool _endsClause(int day, String after) {
+    final list = _listAfter.firstMatch(after);
+    if (list != null &&
+        int.parse(list[1]!) > day &&
+        _numbersNoun(after.substring(list.end))) {
+      return false;
+    }
+    return _regExp(r'^[ \t]*(?:[^\p{L}\p{N} \t]|$)')
+        .hasMatch(after.split('\n').first.replaceAll(_linkedTimes, ' '));
+  }
 
   /// Whether a kind of work, such as "assignment" or "slip test", comes next.
   bool _isKindNext(String after) {
