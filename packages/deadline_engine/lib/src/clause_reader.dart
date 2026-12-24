@@ -88,18 +88,30 @@ class ClauseReader {
         continue;
       }
 
-      final cut = _tasksOnly(
-        _splitter.parts(
-          bare,
-          read,
-          _traits,
-          _topics.moreNumbers,
-          (text) =>
-              _topics.startsWithTopic(text) ||
-              _topics.startsWithTopic(_lexicon.normalise(text)),
-        ),
+      final all = _splitter.parts(
+        bare,
+        read,
+        _traits,
+        _topics.moreNumbers,
+        (text) =>
+            _topics.startsWithTopic(text) ||
+            _topics.startsWithTopic(_lexicon.normalise(text)),
       );
-      if (cut.isEmpty) continue;
+      final cut = [
+        for (final part in all)
+          if (!_isOfAnother(part.piece)) part,
+      ];
+      final unknown = _ofUnknown(
+        all,
+        sentence,
+        message.sentAt,
+        asksAll: DoubtReader.endsAsking(whole.normalised),
+      ).toList();
+      if (cut.isEmpty) {
+        if (unknown.isNotEmpty) latest = clauses.length;
+        clauses.addAll(unknown);
+        continue;
+      }
       final parts = [for (final part in cut) part.piece];
       final off = [
         for (final clause in clauses.skip(latest))
@@ -211,25 +223,52 @@ class ClauseReader {
         }
       }
       undated.clear();
-      clauses.addAll(found);
+      clauses
+        ..addAll(found)
+        ..addAll(unknown);
     }
     return clauses;
   }
 
-  /// [parts] without those about another thing, such as "seminar moved to
-  /// friday", which would borrow the task beside them.
-  List<Part> _tasksOnly(List<Part> parts) => [
-    for (final part in parts)
-      if (!_isOfAnother(part.piece, alone: parts.length == 1)) part,
-  ];
-
-  bool _isOfAnother(Piece part, {required bool alone}) {
+  /// Whether [part] is about a change to something else than a task. It
+  /// borrows no topic from the parts beside it.
+  bool _isOfAnother(Piece part) {
     final topic = _topics.topic(part);
     return topic.kind == null &&
         topic.number == null &&
         topic.unknownSubject == null &&
-        !(alone && topic.subject != null) &&
-        _actions.isOfAnother(part);
+        _actions.otherThing(part) != null;
+  }
+
+  /// The changes to things nobody knows in [parts], such as "seminar moved to
+  /// friday". What comes before a part may put it in doubt.
+  Iterable<Clause> _ofUnknown(
+    List<Part> parts,
+    String sentence,
+    DateTime sentAt, {
+    required bool asksAll,
+  }) sync* {
+    var doubt = asksAll ? DoubtKind.question : null;
+    for (final (:piece, apart: _) in parts) {
+      doubt ??= _doubts.read(piece)?.kind;
+      if (!_isOfAnother(piece)) continue;
+      final unknown = _actions.otherThing(piece)?.unknown;
+      if (unknown == null) continue;
+      final topic = Topic(
+        subject: null,
+        kind: null,
+        number: null,
+        unknownSubject: unknown,
+      );
+      final type = switch (doubt) {
+        DoubtKind.question => MessageClass.question,
+        DoubtKind.hearsay => MessageClass.hearsay,
+        null => _classify(piece, topic),
+      };
+      if (type == MessageClass.unrelated) continue;
+      final text = parts.length == 1 ? sentence : piece.text;
+      yield _clause(type, topic, piece, text, sentAt);
+    }
   }
 
   /// Decides what each part does and hands every one that says something to

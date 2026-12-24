@@ -1367,12 +1367,15 @@ void main() {
   table('a change to another thing', {
     'DBMS record due thursday, seminar moved to friday': [
       'newDeadline DBMS record - 7 -',
+      'change seminar - - 8 -',
     ],
     'DBMS record due thursday. Seminar is moved to friday': [
       'newDeadline DBMS record - 7 -',
+      'change Seminar - - 8 -',
     ],
     'DBMS record due thursday, seminar cancelled': [
       'newDeadline DBMS record - 7 -',
+      'cancellation seminar - - - -',
     ],
     'DBMS assignment due thursday, now moved to friday': [
       'newDeadline DBMS assignment - 7 -',
@@ -1400,12 +1403,15 @@ void main() {
     ],
     'DBMS record due thursday, sir said seminar moved to friday': [
       'newDeadline DBMS record - 7 -',
+      'change seminar - - 8 -',
     ],
     'DBMS record due thursday. Seminar this week moved to friday': [
       'newDeadline DBMS record - 7 -',
+      'change Seminar - - 8 -',
     ],
     'DBMS record due thursday. Sports day moved to friday': [
       'newDeadline DBMS record - 7 -',
+      'change Sports - - 8 -',
     ],
     'DBMS assignment due thursday. Priya preponed it to wednesday': [
       'newDeadline DBMS assignment - 7 -',
@@ -1413,7 +1419,7 @@ void main() {
     ],
     'DBMS assignment due thursday, management extended to friday': [
       'newDeadline DBMS assignment - 7 -',
-      'change DBMS assignment - 8 -',
+      'change management - - 8 -',
     ],
     'DBMS assignment due thursday. We have hackathon so moved to friday': [
       'newDeadline DBMS assignment - 7 -',
@@ -1426,6 +1432,7 @@ void main() {
     'DBMS quiz thursday, seminar moved to friday, OS record saturday': [
       'newDeadline DBMS quiz - 7 -',
       'newDeadline OS record - 9 -',
+      'change seminar - - 8 -',
     ],
   });
 
@@ -1555,6 +1562,82 @@ void main() {
       'question - - - 5 -',
       'newDeadline DBMS quiz - 8 -',
     ],
+  });
+
+  table('a reply word before a change', {
+    for (final reply in ['Yes', 'Yeah', 'Ya', 'Aama', 'Oh', 'Sorry', 'Wait'])
+      'DBMS quiz friday. $reply preponed to thursday': [
+        'newDeadline DBMS quiz - 8 -',
+        'change DBMS quiz - 7 -',
+      ],
+    'DBMS quiz friday. Yes cancelled': [
+      'newDeadline DBMS quiz - 8 -',
+      'cancellation DBMS quiz - - -',
+    ],
+    'DBMS quiz friday. Yes postponed': [
+      'newDeadline DBMS quiz - 8 -',
+      'postponedNoDate DBMS quiz - - -',
+    ],
+  });
+
+  group('an unknown word before a change', () {
+    for (final (text, type, unknown, day) in [
+      (
+        'DBMS quiz friday. Lakshmi preponed to thursday',
+        MessageClass.change,
+        'Lakshmi',
+        jan(7),
+      ),
+      (
+        'DBMS quiz thursday, seminar moved to friday',
+        MessageClass.change,
+        'seminar',
+        jan(8),
+      ),
+      ('Seminar is moved to friday', MessageClass.change, 'Seminar', jan(8)),
+      (
+        'DBMS quiz thursday. Management extended to friday',
+        MessageClass.change,
+        'Management',
+        jan(8),
+      ),
+      (
+        'DBMS quiz thursday, hackathon cancelled',
+        MessageClass.cancellation,
+        'hackathon',
+        null,
+      ),
+    ]) {
+      test(text, () {
+        final clause = read(text).last;
+        expect(clause.type, type);
+        expect(
+          clause.topic,
+          Topic(
+            subject: null,
+            kind: null,
+            number: null,
+            unknownSubject: unknown,
+          ),
+        );
+        expect(clause.date?.due, day);
+      });
+    }
+
+    for (final text in [
+      'DBMS quiz thursday, trip moved to friday',
+      'DBMS quiz thursday, room changed',
+      'DBMS quiz thursday, class moved to friday',
+    ]) {
+      test(text, () => expect(brief(text), ['newDeadline DBMS quiz - 7 -']));
+    }
+
+    test('a doubt before it covers it', () {
+      expect(
+        read('Is it true, seminar moved to friday').map((c) => c.type),
+        everyElement(MessageClass.question),
+      );
+    });
   });
 
   table('a date put right', {

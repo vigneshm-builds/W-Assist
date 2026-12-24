@@ -47,8 +47,7 @@ class ActionReader {
       _statements,
       _postponing,
       _new,
-      _passing,
-      _extending;
+      _passing;
   final RegExp _mention, _negation, _negationAfter, _negatedVerb, _absent;
   final RegExp _weak,
       _noTo,
@@ -95,9 +94,9 @@ class ActionReader {
           'dayWord',
           'also',
           'moveFiller',
+          'replyWord',
         ]),
       }.expand((w) => w.split(' ')).toSet(),
-      _extending = lexicon.words('extend').toSet(),
       _objectAfter = unicodeRegExp(
         '^[ \\t]+${anyOf(wordsOf(lexicon, ['taskPronoun', 'article']))}'
         '$notBeforeWord',
@@ -362,23 +361,22 @@ class ActionReader {
     return thing != null && _between.hasMatch(before.substring(thing.end));
   }
 
-  /// Whether what changes in [piece] is a thing that is neither a task nor any
-  /// known word: the word nearest before the change decides. "Seminar moved to
-  /// friday" is about the seminar; in "sir finally moved to friday" and "Priya
-  /// moved it to friday" someone moves the task.
-  bool isOfAnother(Piece piece) {
+  /// What changes in [piece] when that is not the task: a known other thing,
+  /// or a word nobody knows, which stands nearest before the change. "Seminar
+  /// moved to friday" and "Lakshmi moved to friday" may mean anything; in "sir
+  /// finally moved to friday" and "Lakshmi moved it" someone moves the task.
+  ({String? unknown})? otherThing(Piece piece) {
     final text = piece.normalised;
     final change = _mention.firstMatch(text);
-    // Only what has a deadline is extended.
-    if (change == null || _extending.contains(change[0])) return false;
+    if (change == null) return null;
     var before = text.substring(0, change.start);
     // "Due to rain postponed to friday".
-    if (_reason.hasMatch(before)) return false;
-    if (_ofOther(text, change.start, change.end)) return true;
+    if (_reason.hasMatch(before)) return null;
+    if (_ofOther(text, change.start, change.end)) return (unknown: null);
     // "No further extensions", "moved it".
     if (isNoun(change[0]!) ||
         _objectAfter.hasMatch(text.substring(change.end))) {
-      return false;
+      return null;
     }
     for (final date in piece.dates.reversed) {
       if (date.end <= change.start) {
@@ -393,7 +391,11 @@ class ActionReader {
         .map((m) => m[0]!)
         .where((w) => !_passing.contains(w) && !w.endsWith('ly'))
         .lastOrNull;
-    return nearest != null && !_lexicon.knows(nearest);
+    if (nearest == null || _lexicon.knows(nearest)) return null;
+    final at = piece.text.toLowerCase().indexOf(nearest);
+    return (
+      unknown: at < 0 ? nearest : piece.text.substring(at, at + nearest.length),
+    );
   }
 
   /// "OS class cancelled quiz on friday": the class is off, not the quiz.
