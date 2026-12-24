@@ -542,6 +542,13 @@ void main() {
     reads('from 2nd topic\nreply to me', []);
     reads('from 3rd we have to submit', []);
 
+    // A month on the first day of a range.
+    reads('moved from 9th january to 12th', [jan(9), jan(12)]);
+    reads('from 9 jan to 12th', [jan(9), jan(12)]);
+    reads('from 30th january to 2nd', [jan(30), day(2, 2)]);
+    reads('from jan 9 to 12th', [jan(9), jan(12)]);
+    reads('from 20th march to 25th', [day(3, 20), day(3, 25)]);
+
     // A comma between the weekday and the week.
     reads('friday, next week', [jan(15)]);
     reads('last week, friday', []);

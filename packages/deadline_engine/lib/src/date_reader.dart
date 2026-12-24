@@ -177,7 +177,12 @@ class DateReader {
       _rangeEnd = _regExp(
         '${_word(_lexicon, ['rangeStart'])}[ \\t]+'
         '(?:${_any(_lexicon, ['article'])}[ \\t]+)?'
-        '\\d{1,2}$_ordinalEnding[ \\t]+${_any(_lexicon, ['rangeWord'])}[ \\t]+'
+        // The first day: "9th", "9 january", "9th of january" or "january 9".
+        '(?:\\d{1,2}$_ordinalEnding?[ \\t]+'
+        '(?:${_any(_lexicon, ['dayOfMonth'])}[ \\t]+)?$month'
+        '|$month[ \\t]+\\d{1,2}$_ordinalEnding?'
+        '|\\d{1,2}$_ordinalEnding)'
+        '[ \\t]+${_any(_lexicon, ['rangeWord'])}[ \\t]+'
         '(?:${_any(_lexicon, ['article'])}[ \\t]+)?\$',
       ),
       _cueAfter = _leading(_lexicon, ['ordinalSuffixCue'], gap: r'[ \t]*'),
@@ -340,10 +345,25 @@ class DateReader {
     for (final m in _ordinal.allMatches(text)) {
       final day = int.parse(m[1]!);
       if (day >= 1 && day <= 31 && _isDayOfMonth(text, m, weekdays)) {
-        add(m.start, m.end, _nextDayOfMonth(day, sentAt));
+        // The second day of a range is counted from the first.
+        final first = _rangeEnd.hasMatch(text.substring(0, m.start))
+            ? _dayBefore(found, m.start)
+            : null;
+        add(m.start, m.end, _nextDayOfMonth(day, first ?? sentAt));
       }
     }
     return found;
+  }
+
+  /// The day of the date in [found] written last before [position], if any.
+  DateTime? _dayBefore(List<_Date> found, int position) {
+    _Date? nearest;
+    for (final date in found) {
+      if (date.end <= position && (nearest == null || date.end > nearest.end)) {
+        nearest = date;
+      }
+    }
+    return nearest?.written;
   }
 
   /// Whether an ordinal is a day of the month: marked by a word such as "by"
@@ -417,12 +437,12 @@ class DateReader {
     return null;
   }
 
-  /// The first such day of a month from the day of sending onwards.
-  DateTime _nextDayOfMonth(int day, DateTime sentAt) {
-    final today = DateTime(sentAt.year, sentAt.month, sentAt.day);
+  /// The first such day of a month from the day of [from] onwards.
+  DateTime _nextDayOfMonth(int day, DateTime from) {
+    final start = DateTime(from.year, from.month, from.day);
     for (var ahead = 0; ; ahead++) {
-      final date = DateTime(sentAt.year, sentAt.month + ahead, day);
-      if (date.day == day && !date.isBefore(today)) return date;
+      final date = DateTime(from.year, from.month + ahead, day);
+      if (date.day == day && !date.isBefore(start)) return date;
     }
   }
 
