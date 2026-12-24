@@ -75,7 +75,10 @@ class NoMatch extends MatchOutcome {
   String toString() => 'NoMatch()';
 }
 
-/// Scores [clause], sent as [message], against the deadlines of its group.
+/// Scores [clause], sent as [message], against [deadlines].
+///
+/// The caller must pass only the deadlines of the message's group; group ids
+/// are not compared here.
 MatchOutcome matchChange(
   Clause clause,
   ChatMessage message,
@@ -99,6 +102,10 @@ MatchOutcome matchChange(
         onlyOne: eligible.length == 1 && identical(eligible.single, deadline),
       ),
   ]..sort(_bestFirst);
+
+  if (_namesNothing(clause)) {
+    return candidates.isEmpty ? const NoMatch() : Ask(candidates);
+  }
 
   // A subject word nobody recognises, and no deadline shares it.
   final unknown = clause.topic.unknownSubject;
@@ -128,6 +135,7 @@ MatchOutcome matchChange(
       : _scoreToMoveEarlier;
   if (clearLead &&
       best.score >= needed &&
+      !_neverWins(clause, best.deadline) &&
       !_isPastDue(best.deadline.due, message.sentAt)) {
     return Winner(best);
   }
@@ -194,10 +202,7 @@ Candidate _score(
     }
   }
   final old = clause.oldDate;
-  if (old != null &&
-      old.day == deadline.due.day &&
-      (old.minuteOfDay == null ||
-          old.minuteOfDay == deadline.due.minuteOfDay)) {
+  if (old != null && _fitsOldDate(old, deadline.due)) {
     add(_oldDatePoints, 'names the old date');
   }
   if (onlyOne) add(_onlyCandidatePoints, 'only open deadline that fits');
@@ -215,6 +220,35 @@ Candidate _score(
     add(_pastDuePoints, 'already past due');
   }
   return Candidate(deadline: deadline, score: score, reasons: reasons);
+}
+
+/// Whether the message names another kind of work or another old date. Such a
+/// deadline keeps its points, so a near one still forces a question.
+bool _neverWins(Clause clause, Deadline deadline) {
+  final kind = clause.topic.kind;
+  final otherKind =
+      kind != null &&
+      deadline.topic.kind != null &&
+      kind != deadline.topic.kind;
+  final old = clause.oldDate;
+  return otherKind || (old != null && !_fitsOldDate(old, deadline.due));
+}
+
+/// The times are compared only when the message gives one.
+bool _fitsOldDate(DueDate old, DueDate due) =>
+    old.day == due.day &&
+    (old.minuteOfDay == null || old.minuteOfDay == due.minuteOfDay);
+
+/// A change that does not say what it is about.
+bool _namesNothing(Clause clause) {
+  final topic = clause.topic;
+  return (clause.type == MessageClass.change ||
+          clause.type == MessageClass.cancellation ||
+          clause.type == MessageClass.postponedNoDate) &&
+      _subjectOf(topic) == null &&
+      topic.kind == null &&
+      topic.number == null &&
+      clause.oldDate == null;
 }
 
 int _bestFirst(Candidate a, Candidate b) {

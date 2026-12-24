@@ -257,6 +257,73 @@ void main() {
     });
   });
 
+  group('another kind or date', () {
+    test('a deadline of another kind never wins', () {
+      final outcome = match(clause(topic('DBMS', TaskKind.assignment, 2)), [
+        deadline('r2', topic('DBMS', TaskKind.record, 2)),
+      ]);
+      expect(asked(outcome), ['r2']);
+      expect((outcome as Ask).candidates.single.score, 6);
+    });
+
+    test('a named old date that does not fit never wins', () {
+      final outcome = match(clause(dbms, old: on(wednesday)), [
+        deadline('a', assignment),
+      ]);
+      expect(asked(outcome), ['a']);
+    });
+
+    test('a named old time that does not fit never wins', () {
+      final outcome = match(clause(dbms, old: on(thursday, 540)), [
+        deadline('a', assignment, due: on(thursday, 600)),
+      ]);
+      expect(asked(outcome), ['a']);
+    });
+
+    test('a blocked candidate within the lead stops a clean one', () {
+      // Clean: 4 + 4 = 8. Blocked by its kind: 4 + 4 - 3 + 1 sender = 6.
+      final outcome = match(clause(topic('DBMS', TaskKind.assignment, 2)), [
+        deadline('clean', topic('DBMS', null, 2)),
+        deadline(
+          'r2',
+          topic('DBMS', TaskKind.record, 2),
+          history: [entry('Zed', DateTime(2026, 2, 1))],
+        ),
+      ]);
+      expect(asked(outcome), ['clean', 'r2']);
+    });
+  });
+
+  group('no topic at all', () {
+    final open = [
+      deadline('b', record, due: on(friday)),
+      deadline('a', assignment),
+      deadline('c', topic('OS')),
+      deadline('x', assignment, status: DeadlineStatus.cancelled),
+    ];
+
+    test('asks with every deadline that is not ruled out, even at 0', () {
+      for (final type in [
+        MessageClass.change,
+        MessageClass.cancellation,
+        MessageClass.postponedNoDate,
+      ]) {
+        final outcome = match(clause(topic(), type: type), open);
+        expect(asked(outcome), ['a', 'c', 'b'], reason: type.name);
+      }
+    });
+
+    test('is no match when every deadline is ruled out', () {
+      expect(match(clause(topic()), [open.last]), isA<NoMatch>());
+      expect(match(clause(topic()), []), isA<NoMatch>());
+    });
+
+    test('does not apply to a confirmation', () {
+      final change = clause(topic(), type: MessageClass.confirmation);
+      expect(match(change, open), isA<NoMatch>());
+    });
+  });
+
   group('old date', () {
     List<Deadline> open(int? minute) => [
       deadline('a', topic(), due: on(wednesday, minute)),
