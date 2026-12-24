@@ -107,6 +107,12 @@ typedef PartTraits = ({
   /// Opens with "if" and speaks of a change.
   bool supposes,
 
+  /// Is in doubt, but about neither a day nor a change.
+  bool open,
+
+  /// Names a day and says more about it, with no change and no doubt.
+  bool states,
+
   /// Speaks of a change that has yet to happen: "extend", not "extended".
   bool pending,
 

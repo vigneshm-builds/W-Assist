@@ -38,6 +38,11 @@ class ClauseReader {
     '${anyOf(wordsOf(_lexicon, ['dateLink', 'article', 'beforeDay']))}'
     '$notBeforeWord)*\$',
   );
+  late final _besideGuess = unicodeRegExp(
+    '^(?:[^\\p{L}\\p{N}]|or$notBeforeWord|'
+    '${anyOf(wordsOf(_lexicon, ['dateLink', 'article', 'beforeDay', 'vocative']))}'
+    '$notBeforeWord)*\$',
+  );
   late final _closingTag = unicodeRegExp(
     '(?:[,;][ \\t]*|[ \\t]+|^)$notAfterWord'
     '${anyOf(_lexicon.words('closingTag'))}[ \\t]*\\?+[^\\p{L}\\p{N}]*\$',
@@ -182,7 +187,7 @@ class ClauseReader {
     var last = previous;
     MessageClass? doubt = asksAll ? MessageClass.question : null;
     var reach = DoubtReach.sentence;
-    var asksChange = false;
+    var asksChange = false, open = false;
     final types = <MessageClass>[];
     for (var i = 0; i < parts.length; i++) {
       // A topic from an earlier sentence needs something to happen to it.
@@ -194,7 +199,10 @@ class ClauseReader {
         DoubtKind.hearsay => MessageClass.hearsay,
         null => null,
       };
-      final free = !asksAll && _escapes(parts[i], reach, asksChange);
+      final free =
+          !asksAll &&
+          (_escapes(parts[i], reach, asksChange) ||
+              open && topics[i].kind != null && _states(parts[i]));
       types.add(
         kind ?? (free ? null : doubt) ?? _classify(parts[i], topics[i]),
       );
@@ -203,6 +211,7 @@ class ClauseReader {
       doubt = kind;
       reach = own.reach;
       asksChange = _actions.mentionsChange(parts[i].normalised);
+      open = _isOpen(parts[i]);
     }
     for (var i = 0; i < parts.length; i++) {
       if (types[i] != MessageClass.unrelated) {
@@ -231,6 +240,20 @@ class ClauseReader {
         DoubtReach.question => !asksChange && _doubts.isOrder(part),
         DoubtReach.itself || DoubtReach.sentence => false,
       };
+
+  /// Whether a doubt in [part] is about no day and no change, so that a day
+  /// stated after it stands. "Not sure" alone is about what follows.
+  bool _isOpen(Piece part) =>
+      part.dates.isEmpty &&
+      !_actions.mentionsChange(part.normalised) &&
+      !_doubts.isHedge(part);
+
+  /// "Submission is tomorrow": a day and more than a day, and no change.
+  /// After "when is the quiz", "friday or monday" is still the question.
+  bool _states(Piece part) =>
+      !_actions.mentionsChange(part.normalised) &&
+      _chooser.first(part) != null &&
+      !_isOnlyDate(part, _besideGuess);
 
   /// A final "?" asks about the whole sentence, unless the last part opens a
   /// question of its own.
@@ -264,13 +287,13 @@ class ClauseReader {
     return _besideDate.hasMatch(rest) ? int.parse(match[1]!) : null;
   }
 
-  bool _isOnlyDate(Piece piece) {
+  bool _isOnlyDate(Piece piece, [RegExp? beside]) {
     if (piece.dates.isEmpty) return false;
     var rest = piece.normalised;
     for (final date in piece.dates.reversed) {
       rest = rest.replaceRange(date.start, date.end, ' ');
     }
-    return _besideDate.hasMatch(rest);
+    return (beside ?? _besideDate).hasMatch(rest);
   }
 
   /// A part with no subject takes the one before; a part with a subject but no
@@ -389,6 +412,8 @@ class ClauseReader {
       remarks: _lexicon.has('hearsay', text) && !_doubts.isHedge(piece),
       orders: _doubts.isOrder(piece),
       supposes: _doubts.supposes(piece),
+      open: doubt != null && _isOpen(piece),
+      states: doubt == null && _states(piece),
       pending: _actions.pendingVerb(text) != null,
       deniesDay:
           piece.dates.isNotEmpty &&

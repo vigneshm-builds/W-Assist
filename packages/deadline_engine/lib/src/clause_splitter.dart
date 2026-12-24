@@ -157,6 +157,8 @@ class ClauseSplitter {
         next.supposes && lead.complete && !lead.pending ||
         next.numberAndDate && lead.topic.number != null ||
         next.orders && (lead.doubted || lead.refuses);
+    // "Did you all submit, tomorrow is the last date".
+    if (lead.open && next.states) return true;
     if (!_standsAlone(next) && !apart) return false;
     // "Not on thursday, it is moved to friday" is one statement.
     if (lead.deniesDay && !hasSubject(next.topic) && next.topic.kind == null) {

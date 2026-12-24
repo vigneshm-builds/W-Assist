@@ -1229,6 +1229,39 @@ void main() {
     'No problem DBMS quiz moved to friday': ['change DBMS quiz - 8 -'],
   });
 
+  table('a deadline after a question or a remark', {
+    'Did you all submit OS record, tomorrow is last date': [
+      'question OS record - - -',
+      'newDeadline OS record - 5 -',
+    ],
+    'Have you submitted DBMS assignment, friday is the last date': [
+      'question DBMS assignment - - -',
+      'newDeadline DBMS assignment - 8 -',
+    ],
+    'Did everyone finish OS record, submission is tomorrow': [
+      'question OS record - - -',
+      'newDeadline OS record - 5 -',
+    ],
+    'Is everyone ready, OS record submission tomorrow': [
+      'question - - - - -',
+      'newDeadline OS record - 5 -',
+    ],
+    'Not sure about portions but DBMS quiz is tomorrow': [
+      'hearsay - - - - -',
+      'newDeadline DBMS quiz - 5 -',
+    ],
+    'When is DBMS quiz, friday or monday': ['question DBMS quiz - 8 -'],
+    'Not sure, DBMS quiz is tomorrow': ['hearsay DBMS quiz - 5 -'],
+    'I think, DBMS quiz is tomorrow': ['hearsay DBMS quiz - 5 -'],
+    'Is it true, DBMS quiz moved to friday': [
+      'question - - - - -',
+      'question DBMS quiz - 8 -',
+    ],
+    'Did you all submit OS record, tomorrow is last date?': [
+      'question OS record - 5 -',
+    ],
+  });
+
   table('orders to the class', {
     'Can you all please submit OS record by tomorrow': [
       'newDeadline OS record - 5 -',
