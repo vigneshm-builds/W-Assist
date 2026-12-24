@@ -88,7 +88,7 @@ class ClauseReader {
         continue;
       }
 
-      final parts = _tasksOnly(
+      final cut = _tasksOnly(
         _splitter.parts(
           bare,
           read,
@@ -99,7 +99,8 @@ class ClauseReader {
               _topics.startsWithTopic(_lexicon.normalise(text)),
         ),
       );
-      if (parts.isEmpty) continue;
+      if (cut.isEmpty) continue;
+      final parts = [for (final part in cut) part.piece];
       final off = [
         for (final clause in clauses.skip(latest))
           if (clause.type == MessageClass.postponedNoDate ||
@@ -181,7 +182,7 @@ class ClauseReader {
         final topics = [...own];
         _sharer.share(parts, topics, header);
         previous = _classifyAll(
-          parts,
+          cut,
           topics,
           previous,
           headings.day,
@@ -217,9 +218,9 @@ class ClauseReader {
 
   /// [parts] without those about another thing, such as "seminar moved to
   /// friday", which would borrow the task beside them.
-  List<Piece> _tasksOnly(List<Piece> parts) => [
+  List<Part> _tasksOnly(List<Part> parts) => [
     for (final part in parts)
-      if (!_isOfAnother(part, alone: parts.length == 1)) part,
+      if (!_isOfAnother(part.piece, alone: parts.length == 1)) part,
   ];
 
   bool _isOfAnother(Piece part, {required bool alone}) {
@@ -234,17 +235,20 @@ class ClauseReader {
   /// Decides what each part does and hands every one that says something to
   /// [emit], with the part that holds its date. Returns the last topic.
   Topic _classifyAll(
-    List<Piece> parts,
+    List<Part> cut,
     List<Topic> topics,
     Topic previous,
     Piece? day, {
     required bool asksAll,
     required void Function(MessageClass type, int part, Piece source) emit,
   }) {
+    final parts = [for (final part in cut) part.piece];
     var last = previous;
     MessageClass? doubt = asksAll ? MessageClass.question : null;
     var reach = DoubtReach.sentence;
-    var asksChange = false, open = false;
+    var asksChange = false, aside = false, dated = false;
+    // Where a comma ends the doubt, if what follows then states a day.
+    int? end;
     final types = <MessageClass>[];
     for (var i = 0; i < parts.length; i++) {
       // A topic from an earlier sentence needs something to happen to it.
@@ -256,10 +260,21 @@ class ClauseReader {
         DoubtKind.hearsay => MessageClass.hearsay,
         null => null,
       };
-      final free =
+      if (aside && cut[i].apart) end ??= i;
+      final kindBeside = dated ? _topics.topic(parts[i]).kind : topics[i].kind;
+      if (end != null &&
+          own == null &&
           !asksAll &&
-          (_escapes(parts[i], reach, asksChange) ||
-              open && topics[i].kind != null && _states(parts[i]));
+          kindBeside != null &&
+          _states(parts[i])) {
+        for (var j = end; j < i; j++) {
+          if (_doubts.read(parts[j]) == null) {
+            types[j] = _classify(parts[j], topics[j]);
+          }
+        }
+        (doubt, aside, end) = (null, false, null);
+      }
+      final free = !asksAll && _escapes(parts[i], reach, asksChange);
       types.add(
         kind ?? (free ? null : doubt) ?? _classify(parts[i], topics[i]),
       );
@@ -268,7 +283,9 @@ class ClauseReader {
       doubt = kind;
       reach = own.reach;
       asksChange = _actions.mentionsChange(parts[i].normalised);
-      open = _isOpen(parts[i]);
+      aside = _doubts.isAside(parts[i]);
+      dated = parts[i].dates.isNotEmpty;
+      end = null;
     }
     for (var i = 0; i < parts.length; i++) {
       final part = parts[i];
@@ -316,13 +333,6 @@ class ClauseReader {
         DoubtReach.question => !asksChange && _doubts.isOrder(part),
         DoubtReach.itself || DoubtReach.sentence => false,
       };
-
-  /// Whether a doubt in [part] is about no day and no change, so that a day
-  /// stated after it stands. "Not sure" alone is about what follows.
-  bool _isOpen(Piece part) =>
-      part.dates.isEmpty &&
-      !_actions.mentionsChange(part.normalised) &&
-      !_doubts.isHedge(part);
 
   /// "Submission is tomorrow": a day and more than a day, and no change.
   /// After "when is the quiz", "friday or monday" is still the question.
@@ -429,7 +439,7 @@ class ClauseReader {
       remarks: _lexicon.has('hearsay', text) && !_doubts.isHedge(piece),
       orders: _doubts.isOrder(piece),
       supposes: _doubts.supposes(piece),
-      open: doubt != null && _isOpen(piece),
+      aside: doubt != null && _doubts.isAside(piece),
       states: doubt == null && _states(piece),
       pending: _actions.pendingVerb(text) != null,
       deniesDay:

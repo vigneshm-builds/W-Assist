@@ -19,7 +19,7 @@ class ClauseSplitter {
   final Lexicon _lexicon;
   final SubjectPatterns _subjects;
   final RegExp _separator, _opener, _numberAbbreviation, _clockAbbreviation;
-  final RegExp _afterClock, _fileEnding, _dateTail, _reason;
+  final RegExp _afterClock, _fileEnding, _dateTail, _reason, _joiner;
 
   ClauseSplitter(Lexicon lexicon, this._subjects)
     : _lexicon = lexicon,
@@ -35,6 +35,10 @@ class ClauseSplitter {
         '|${anyOf(lexicon.words('itIs'))}[ \\t]+'
         '(?:${anyOf(wordsOf(lexicon, ['linkingWord', 'notWord', 'itLink']))}[ \\t]+)*'
         '${anyOf(wordsOf(lexicon, ['onlyWord', 'change', 'postponed', 'cancel', 'extend', 'newDate']))}$notBeforeWord)',
+        caseSensitive: false,
+      ),
+      _joiner = unicodeRegExp(
+        '[&+/]|$notAfterWord${anyOf(lexicon.words('joinWord'))}$notBeforeWord',
         caseSensitive: false,
       ),
       _numberAbbreviation = _abbreviation(lexicon, 'numberAbbreviation'),
@@ -105,7 +109,7 @@ class ClauseSplitter {
 
   /// Cuts [sentence] at commas, "and", "so" and the like wherever what follows
   /// can stand alone, and where a new topic follows a date.
-  List<Piece> parts(
+  List<Part> parts(
     String sentence,
     Piece Function(String) read,
     PartTraits Function(Piece) traits,
@@ -126,7 +130,12 @@ class ClauseSplitter {
       // "assignment 2 and 3 moved": the 3 is part of the list before it.
       final listed =
           listedNumbers(between(first, i)).length > listedNumbers(lead).length;
-      if (!listed && _cutsBefore(traits(between(i, i)), traits(lead))) {
+      if (!listed &&
+          _cutsBefore(
+            traits(between(i, i)),
+            traits(lead),
+            _isApart(sentence, spans[i - 1].$2, spans[i].$1),
+          )) {
         parts.add((first, i - 1));
         first = i;
       }
@@ -144,22 +153,37 @@ class ClauseSplitter {
         parts.last = (parts.last.$1, end);
       }
     }
-    return [for (final (from, to) in parts) between(from, to)];
+    return [
+      for (final (from, to) in parts)
+        (
+          piece: between(from, to),
+          apart:
+              from > 0 &&
+              _isApart(sentence, spans[from - 1].$2, spans[from].$1),
+        ),
+    ];
   }
 
-  bool _cutsBefore(PartTraits next, PartTraits lead) {
+  /// Whether what stands between [from] and [to] ends a thought: a comma or
+  /// "but", with no "and" or "or" to carry it on.
+  bool _isApart(String sentence, int from, int to) =>
+      sentence.substring(from, to).trim().isNotEmpty &&
+      !_joiner.hasMatch(sentence.substring(from, to)) &&
+      _joiner.matchAsPrefix(sentence.substring(to).trimLeft()) == null;
+
+  bool _cutsBefore(PartTraits next, PartTraits lead, bool apart) {
     // "DBMS quiz tomorrow, might be tough" and "is it off, submit by friday":
     // what is settled, or in doubt, does not touch the other. Nor does "if
     // any change", unless the change is still to come. "Assignment 1
     // friday and 2 monday" are two.
-    final apart =
+    final separate =
         next.remarks && lead.complete ||
         next.supposes && lead.complete && !lead.pending ||
         next.numberAndDate && lead.topic.number != null ||
         next.orders && (lead.doubted || lead.refuses);
     // "Did you all submit, tomorrow is the last date".
-    if (lead.open && next.states) return true;
-    if (!_standsAlone(next) && !apart) return false;
+    if (apart && lead.aside && next.states) return true;
+    if (!_standsAlone(next) && !separate) return false;
     // "Not on thursday, it is moved to friday" is one statement.
     if (lead.deniesDay && !hasSubject(next.topic) && next.topic.kind == null) {
       return false;

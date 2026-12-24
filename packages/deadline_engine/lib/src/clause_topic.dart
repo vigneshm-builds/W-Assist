@@ -93,11 +93,14 @@ class TopicReader {
 
   /// Whether [piece] names a topic and says nothing else, apart from "the"
   /// or "submit".
-  bool isBare(Piece piece) {
+  bool isBare(Piece piece) => namesOnly(piece, _fillers);
+
+  /// Whether [piece] holds no words but its topic and [others].
+  bool namesOnly(Piece piece, Set<String> others) {
     final unknown = topic(piece).unknownSubject;
     return _onlyNames(
       unknown == null ? piece.text : piece.text.replaceFirst(unknown, ''),
-      _fillers,
+      others,
     );
   }
 

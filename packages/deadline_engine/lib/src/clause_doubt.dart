@@ -31,8 +31,8 @@ class DoubtReader {
       _teacherEnd,
       _if,
       _hedge;
-  final RegExp _order, _classOrder, _asksAfter, _wish, _attempt;
-  final Set<String> _hedgeWords;
+  final RegExp _order, _classOrder, _asksAfter, _wish, _attempt, _truth;
+  final Set<String> _hedgeWords, _asking;
 
   DoubtReader(Lexicon lexicon, this._topics, this._actions)
     : _lexicon = lexicon,
@@ -97,6 +97,33 @@ class DoubtReader {
         '(?:${anyOf(wordsOf(lexicon, ['polite', 'also']))}[ \\t]+)*'
         '${anyOf(lexicon.words('submit'))}$notBeforeWord',
       ),
+      _truth = wholeWord(lexicon.words('truthWord')),
+      _asking = singleWords(lexicon, const [
+        'questionStart',
+        'askVerb',
+        'askModal',
+        'askedOf',
+        'askFiller',
+        'question',
+        'questionEnd',
+        'classAddress',
+        'hearsay',
+        'hedge',
+        'hedgeWord',
+        'heldWord',
+        'conjunction',
+        'vocative',
+        'polite',
+        'article',
+        'linkingWord',
+        'dateLink',
+        'beforeDay',
+        'onlyWord',
+        'today',
+        'tomorrow',
+        'weekdays',
+        'months',
+      ]),
       _wish = unicodeRegExp(
         '$notAfterWord${anyOf(lexicon.words('wishWord'))}$notBeforeWord'
         '(?![ \\t]+${anyOf(lexicon.words('classAddress'))}$notBeforeWord)',
@@ -233,6 +260,14 @@ class DoubtReader {
   /// and "but not sure" do.
   bool isHedge(Piece piece) =>
       piece.dates.isEmpty && _isHedge(piece.normalised);
+
+  /// Whether a doubt in [piece] is about something else than what follows it,
+  /// as in "did you all submit the record, tomorrow is the last date": it says
+  /// more than names of tasks and does not ask whether the news is true.
+  bool isAside(Piece piece) =>
+      !_actions.mentionsChange(piece.normalised) &&
+      !_truth.hasMatch(piece.normalised) &&
+      !_topics.namesOnly(piece, _asking);
 
   bool _isHedge(String text) =>
       _hedge.hasMatch(text) &&

@@ -48,6 +48,12 @@ String straightApostrophes(String text) =>
 /// "A2", short for assignment 2.
 final aNumber = unicodeRegExp('${notAfterWord}a(\\d{1,2})$notBeforeWord');
 
+/// Every single word in the [categories].
+Set<String> singleWords(Lexicon lexicon, List<String> categories) => {
+  for (final phrase in wordsOf(lexicon, categories))
+    for (final m in word.allMatches(phrase)) m[0]!,
+};
+
 /// The number after a kind of work, as in "assignment no. 2".
 RegExp kindNumber(Lexicon lexicon) => unicodeRegExp(
   '^[ \\t]*(?:(?:[\\-#.(]|${anyOf(lexicon.words('numberLabel'))}'
@@ -94,6 +100,10 @@ Topic joinTopic({required Topic subject, TaskKind? kind, int? number}) => Topic(
 /// One clause as written, and as the lexicon and date reader see it.
 typedef Piece = ({String text, String normalised, List<DateReading> dates});
 
+/// A piece of a sentence. It is [apart] when a comma or a word such as "but"
+/// stands before it, and no "and" or "or" ties it to the piece before.
+typedef Part = ({Piece piece, bool apart});
+
 /// Each subject name and alias with the pattern that finds it.
 typedef SubjectPatterns = List<(RegExp, String)>;
 
@@ -121,8 +131,8 @@ typedef PartTraits = ({
   /// Opens with "if" and speaks of a change.
   bool supposes,
 
-  /// Is in doubt, but about neither a day nor a change.
-  bool open,
+  /// Is in doubt, but about something other than the tasks and days beside it.
+  bool aside,
 
   /// Names a day and says more about it, with no change and no doubt.
   bool states,

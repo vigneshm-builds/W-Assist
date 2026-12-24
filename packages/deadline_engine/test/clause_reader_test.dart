@@ -1508,6 +1508,64 @@ void main() {
     ],
   });
 
+  /// Messages that must be read, but only as [types].
+  void only(String name, Set<MessageClass> types, List<String> texts) =>
+      group(name, () {
+        for (final text in texts) {
+          test(text.replaceAll('\n', ' / '), () {
+            final found = read(text).map((c) => c.type).toSet();
+            expect(found, isNotEmpty);
+            expect(found.difference(types), isEmpty);
+          });
+        }
+      });
+
+  const doubts = {MessageClass.question, MessageClass.hearsay};
+
+  only('a doubt covers the tasks joined to it', doubts, [
+    'Do we have DBMS quiz and OS quiz on friday',
+    'Is DBMS assignment and OS record due friday',
+    'Should we submit DBMS assignment and OS record by friday',
+    'Can anyone confirm if DBMS quiz is on friday',
+    'Do you know if DBMS quiz is tomorrow',
+    'What if DBMS quiz is on monday',
+    'I think DBMS assignment and OS record due friday',
+    'I heard DBMS quiz and OS quiz are on friday',
+    'Heard from CSE B, DBMS quiz is on friday',
+    'Is it true, DBMS quiz on friday',
+    'Is there DBMS quiz tomorrow and OS record submission',
+    'Do we have DBMS quiz, OS quiz on friday',
+    'What about OS record, tomorrow is last date',
+    'Any news, DBMS quiz tomorrow',
+    'Is monday ok, DBMS quiz on monday',
+    'Is it confirmed & DBMS quiz is tomorrow',
+  ]);
+
+  table('a doubt about something else ends at the comma', {
+    'Why are you worried, DBMS quiz is only on friday': [
+      'question - - - - -',
+      'newDeadline DBMS quiz - 8 -',
+    ],
+    'How is it possible, DBMS quiz tomorrow and OS exam friday': [
+      'question - - - - -',
+      'newDeadline DBMS quiz - 5 -',
+      'newDeadline OS exam - 8 -',
+    ],
+    'Is there class tomorrow, DBMS quiz on friday': [
+      'question - - - 5 -',
+      'newDeadline DBMS quiz - 8 -',
+    ],
+  });
+
+  table('a date put right', {
+    'Sorry wrong date, DBMS assignment 2 is due 8 Jan': [
+      'newDeadline DBMS assignment 2 8 -',
+    ],
+    'Wrong date sorry DBMS assignment 2 is due 8 Jan': [
+      'newDeadline DBMS assignment 2 8 -',
+    ],
+  });
+
   group('deleted messages', () {
     test('a placeholder gives nothing', () {
       expect(read('This message was deleted', deleted: true), isEmpty);
