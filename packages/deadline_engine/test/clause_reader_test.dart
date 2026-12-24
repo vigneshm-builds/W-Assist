@@ -1217,6 +1217,25 @@ void main() {
     at('DBMS quiz on friday moved to saturday 2 pm', 9, 14 * 60);
   });
 
+  group('a time without a day', () {
+    test('a time without a day belongs to the day before it', () {
+      final clauses = read('DBMS quiz tomorrow 10 am, OS quiz 2 pm');
+      expect(clauses.map((c) => c.topic.subject), ['DBMS', 'OS']);
+      expect(clauses.map((c) => c.date!.due), [
+        DueDate(day: DateTime(2027, 1, 5), minuteOfDay: 10 * 60),
+        DueDate(day: DateTime(2027, 1, 5), minuteOfDay: 14 * 60),
+      ]);
+    });
+
+    test('also when the time is still to come today', () {
+      final clauses = read('Friday:\nDBMS quiz at 8 pm\nOS record submission');
+      expect(clauses.map((c) => c.date!.due), [
+        DueDate(day: DateTime(2027, 1, 8), minuteOfDay: 20 * 60),
+        jan(8),
+      ]);
+    });
+  });
+
   table('"no to" refuses', {
     'Sir said no to cancel DBMS quiz': ['confirmation DBMS quiz - - -'],
     'Sir said no to postpone DBMS quiz to friday': [
@@ -1292,6 +1311,24 @@ void main() {
     ],
     'DBMS quiz friday ku postpone pannitanga': ['change DBMS quiz - 8 -'],
     'DBMS quiz cancel aayiduchu': ['cancellation DBMS quiz - - -'],
+  });
+
+  table('a task with words of its own takes the day before it', {
+    'Friday:\nDBMS quiz at 10 am\nOS record submission': [
+      'newDeadline DBMS quiz - 8 -',
+      'newDeadline OS record - 8 -',
+    ],
+    'Friday:\nDBMS quiz - online\nOS record - hard copy': [
+      'newDeadline DBMS quiz - 8 -',
+      'newDeadline OS record - 8 -',
+    ],
+    'DBMS quiz friday, OS record submission to mam': [
+      'newDeadline DBMS quiz - 8 -',
+      'newDeadline OS record - 8 -',
+    ],
+    'DBMS quiz moved to friday, OS record submission to mam': [
+      'change DBMS quiz - 8 -',
+    ],
   });
 
   table('a day that is about something else', {

@@ -43,6 +43,14 @@ class ClauseReader {
     '${anyOf(wordsOf(_lexicon, ['dateLink', 'article', 'beforeDay', 'vocative']))}'
     '$notBeforeWord)*\$',
   );
+  late final _reasonFirst = unicodeRegExp(
+    '^[^\\p{L}\\p{N}]*${anyOf(_lexicon.words('reasonWord'))}$notBeforeWord',
+  );
+  late final _described = unicodeRegExp(
+    '$notAfterWord(?:${anyOf(_lexicon.words('finishedWord'))}'
+    '|^[ \\t]+${anyOf(_lexicon.words('linkingWord'))}[ \\t]+\\p{L}+)'
+    '(?:[^\\p{L}\\p{N}]|${anyOf(_lexicon.words('vocative'))}$notBeforeWord)*\$',
+  );
   late final _closingTag = unicodeRegExp(
     '(?:[,;][ \\t]*|[ \\t]+|^)$notAfterWord'
     '${anyOf(_lexicon.words('closingTag'))}[ \\t]*\\?+[^\\p{L}\\p{N}]*\$',
@@ -135,7 +143,9 @@ class ClauseReader {
         headings.day = whole;
         continue;
       }
-      if (whole.dates.isNotEmpty) headings.day = null;
+      if (whole.dates.isNotEmpty && !_chooser.hasOnlyTime(whole)) {
+        headings.day = null;
+      }
 
       if (hasSubject(headings.current) &&
           own.any((t) => hasSubject(t) && !sameSubject(t, headings.current))) {
@@ -214,16 +224,27 @@ class ClauseReader {
       open = _isOpen(parts[i]);
     }
     for (var i = 0; i < parts.length; i++) {
-      if (types[i] != MessageClass.unrelated) {
-        emit(types[i], i, parts[i]);
+      final part = parts[i];
+      if (types[i] == MessageClass.newDeadline && _chooser.hasOnlyTime(part)) {
+        // "DBMS quiz tomorrow 10 am, OS quiz 8 pm" is not about tonight.
+        final from = _dayBefore(parts, types, i) ?? day;
+        emit(
+          types[i],
+          i,
+          from == null ? part : _chooser.withTimeOf(part, from),
+        );
         continue;
       }
-      if (!_namesTask(parts[i])) continue;
+      if (types[i] != MessageClass.unrelated) {
+        emit(types[i], i, part);
+        continue;
+      }
+      if (!_namesTask(part)) continue;
       final donor = _donor(parts, types, i);
       if (donor != null) {
-        emit(types[donor], i, parts[donor]);
+        emit(types[donor], i, _chooser.withTimeOf(part, parts[donor]));
       } else if (day != null && topics[i].kind != null) {
-        emit(MessageClass.newDeadline, i, day);
+        emit(MessageClass.newDeadline, i, _chooser.withTimeOf(part, day));
       }
     }
     return last;
@@ -343,13 +364,41 @@ class ClauseReader {
     }
   }
 
-  /// Whether [part] names a task, or a subject, and says nothing about it.
+  /// Whether [part] names a task without its day: a kind of work of its own,
+  /// whatever else it says of it, or a subject alone.
   bool _namesTask(Piece part) {
     final topic = _topics.topic(part);
-    return part.dates.isEmpty &&
-        !isEmptyTopic(topic) &&
-        _topics.isBare(part) &&
-        (topic.kind != null || !_lexicon.has('classWord', part.normalised));
+    if (part.dates.isNotEmpty || isEmptyTopic(topic)) return false;
+    final bare = _topics.isBare(part);
+    if (_lexicon.has('classWord', part.normalised)) {
+      return bare && topic.kind != null;
+    }
+    return bare ||
+        topic.kind != null &&
+            !_actions.mentionsChange(part.normalised) &&
+            _doubts.read(part) == null &&
+            !_isSettled(part);
+  }
+
+  /// "Record done", "record is tough", "due to the exam": a task that is over,
+  /// only described, or the reason for something else.
+  bool _isSettled(Piece part) {
+    final text = part.normalised;
+    return _reasonFirst.hasMatch(text) ||
+        _topics
+            .kindWords(text)
+            .any((k) => _described.hasMatch(text.substring(k.end)));
+  }
+
+  /// The last deadline before part [i] that names a day.
+  Piece? _dayBefore(List<Piece> parts, List<MessageClass> types, int i) {
+    for (var j = i - 1; j >= 0; j--) {
+      if (types[j] == MessageClass.newDeadline &&
+          !_chooser.hasOnlyTime(parts[j])) {
+        return parts[j];
+      }
+    }
+    return null;
   }
 
   /// The part that says what becomes of part [i], which only names a task: a

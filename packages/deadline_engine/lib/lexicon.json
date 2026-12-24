@@ -179,6 +179,7 @@
       "everybody"],
     "changeStem": ["maath", "math", "thalli vechi", "thalli vechu", "thalli po"],
     "askEnding": ["ngala", "cha", "vaara"],
+    "finishedWord": ["done", "over", "completed", "finished", "submitted"],
     "untilAfter": ["varaikum", "varaikkum", "varai", "varaiku"],
     "conjunction": ["and", "but", "so", "because", "since", "bcoz", "bcz", "coz", "cuz"],
     "oldDateMarker": ["one"],
