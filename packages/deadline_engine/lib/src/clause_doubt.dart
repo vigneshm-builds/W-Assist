@@ -31,7 +31,7 @@ class DoubtReader {
       _teacherEnd,
       _if,
       _hedge;
-  final RegExp _order;
+  final RegExp _order, _classOrder;
   final Set<String> _hedgeWords;
 
   DoubtReader(Lexicon lexicon, this._topics, this._actions)
@@ -91,6 +91,12 @@ class DoubtReader {
         '^(?:${anyOf(lexicon.words('polite'))}[ \\t]+)?'
         '${anyOf(lexicon.words('orderWord'))}$notBeforeWord',
       ),
+      _classOrder = unicodeRegExp(
+        '^${anyOf(lexicon.words('askModal'))}[ \\t]+'
+        '${anyOf(lexicon.words('classAddress'))}[ \\t]+'
+        '(?:${anyOf(wordsOf(lexicon, ['polite', 'also']))}[ \\t]+)*'
+        '${anyOf(lexicon.words('submit'))}$notBeforeWord',
+      ),
       _hedgeWords = lexicon.words('hedgeWord').toSet();
 
   static RegExp _start(Iterable<String> words) =>
@@ -133,6 +139,8 @@ class DoubtReader {
   /// no one after it is a statement: "is now friday", "will be on friday".
   bool _opensQuestion(Piece piece) {
     final text = _opened(piece.normalised);
+    // "Can you all submit the record by friday" tells the class to.
+    if (_classOrder.hasMatch(text)) return false;
     final match =
         _always.firstMatch(text) ??
         _verb.firstMatch(text) ??

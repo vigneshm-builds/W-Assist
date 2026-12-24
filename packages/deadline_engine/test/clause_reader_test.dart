@@ -1229,6 +1229,22 @@ void main() {
     'No problem DBMS quiz moved to friday': ['change DBMS quiz - 8 -'],
   });
 
+  table('orders to the class', {
+    'Can you all please submit OS record by tomorrow': [
+      'newDeadline OS record - 5 -',
+    ],
+    'Can everyone submit the DBMS assignment by friday': [
+      'newDeadline DBMS assignment - 8 -',
+    ],
+    'Will you all submit OS record by friday': ['newDeadline OS record - 8 -'],
+    'Could you guys kindly submit OS record by friday': [
+      'newDeadline OS record - 8 -',
+    ],
+    'Can we submit OS record by friday': ['question OS record - 8 -'],
+    'Can you extend OS record to friday': ['question OS record - 8 -'],
+    'Can everyone submit OS record by friday?': ['question OS record - 8 -'],
+  });
+
   table('a day that is about something else', {
     'Today sir postponed DBMS quiz to friday': ['change DBMS quiz - 8 -'],
     'Tomorrow DBMS quiz is postponed to friday': ['change DBMS quiz - 8 5'],

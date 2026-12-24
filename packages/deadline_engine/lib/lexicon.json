@@ -175,6 +175,8 @@
     "closingTag": ["ok", "okay", "ok va", "right", "got it", "understood", "clear"],
     "illa": ["illa"],
     "refusedLink": ["to", "for"],
+    "classAddress": ["you", "u", "you all", "u all", "you guys", "u guys", "all of you", "all of u", "everyone",
+      "everybody"],
     "untilAfter": ["varaikum", "varaikkum", "varai", "varaiku"],
     "conjunction": ["and", "but", "so", "because", "since", "bcoz", "bcz", "coz", "cuz"],
     "oldDateMarker": ["one"],
