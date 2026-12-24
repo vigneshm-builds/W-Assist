@@ -29,7 +29,8 @@
     "thu": "thursday",
     "thur": "thursday",
     "thurs": "thursday",
-    "fri": "friday"
+    "fri": "friday",
+    "maniku": "manikku"
   },
   "kinds": {
     "assignment": "assignment",
@@ -75,6 +76,19 @@
     "cancel": ["cancelled", "called off", "cancel aagiduchu"],
     "hearsay": ["i think", "maybe", "may be", "they may", "may postpone", "may get", "may move", "may change", "may extend", "might", "heard", "nenaikiren", "solranga"],
     "question": ["irukka", "eppo", "when", "is it", "ah", "aa"],
-    "noExtension": ["no extension", "extension illa", "no change"]
+    "noExtension": ["no extension", "extension illa", "no change"],
+    "weekdays": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"],
+    "months": ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"],
+    "next": ["next"],
+    "dayOfMonth": ["of"],
+    "clockWord": ["manikku", "manikkulla"],
+    "endOfDay": ["eod", "midnight", "end of day", "end of the day"],
+    "ordinalCue": ["by", "on", "before", "till", "due", "from"],
+    "ordinalSuffixCue": ["ku", "kku"],
+    "dateLink": ["at", "by", "before", "on", "due", "till", "ku", "kku", "afternoon", "evening"],
+    "notDate": ["unit", "units", "chapter", "chapters", "page", "pages", "marks", "mark", "module", "modules", "score", "scores"],
+    "verbAfterMay": ["be", "get", "not", "have", "also", "change", "move", "postpone", "extend", "submit", "come", "need", "give", "take", "conduct"],
+    "extend": ["extended", "extend", "extension"],
+    "extendFiller": ["by", "of", "for", "another", "more", "date"]
   }
 }

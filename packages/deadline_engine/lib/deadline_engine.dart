@@ -1,6 +1,7 @@
 /// Reads WhatsApp class group exports and finds deadlines.
 library;
 
+export 'src/date_reader.dart';
 export 'src/export_parser.dart' hide isDeletedPlaceholder;
 export 'src/lexicon.dart';
 export 'src/merge.dart';

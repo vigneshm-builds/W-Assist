@@ -1,0 +1,316 @@
+import 'dart:io';
+
+import 'package:deadline_engine/deadline_engine.dart';
+import 'package:test/test.dart';
+
+void main() {
+  final lexicon = Lexicon.fromJson(File('lib/lexicon.json').readAsStringSync());
+  final reader = DateReader(lexicon);
+
+  // Monday.
+  final monday = DateTime(2027, 1, 4, 18, 42);
+  final friday = DateTime(2027, 1, 8, 18, 42);
+  final saturday = DateTime(2027, 1, 9, 18, 42);
+
+  List<DateReading> read(String text, [DateTime? sentAt]) =>
+      reader.read(lexicon.normalise(text), sentAt ?? monday);
+
+  DueDate jan(int day, [int? minute]) =>
+      DueDate(day: DateTime(2027, 1, day), minuteOfDay: minute);
+
+  List<(DueDate, DueDate?)> dates(String text, [DateTime? sentAt]) => [
+    for (final r in read(text, sentAt)) (r.due, r.alternative),
+  ];
+
+  /// The parts of the normalised text that the readings cover.
+  List<String> spans(String text, [DateTime? sentAt]) {
+    final normalised = lexicon.normalise(text);
+    return [
+      for (final r in reader.read(normalised, sentAt ?? monday))
+        normalised.substring(r.start, r.end),
+    ];
+  }
+
+  void expectDate(
+    String text,
+    DueDate due, {
+    DueDate? alternative,
+    DateTime? sentAt,
+  }) {
+    expect(dates(text, sentAt), [(due, alternative)], reason: text);
+  }
+
+  void expectNothing(String text, [DateTime? sentAt]) {
+    expect(dates(text, sentAt), isEmpty, reason: text);
+  }
+
+  group('the table in the brief', () {
+    test('weekday', () => expectDate('wednesday', jan(6)));
+
+    test('weekday that is today', () {
+      expectDate('friday', jan(8), alternative: jan(15), sentAt: friday);
+    });
+
+    test('next weekday, coming one in the same week', () {
+      expectDate('next friday', jan(8), alternative: jan(15));
+    });
+
+    test('next weekday, coming one in the next week', () {
+      expectDate('next friday', jan(15), sentAt: saturday);
+    });
+
+    test('tomorrow and day after', () {
+      expectDate('tomorrow', jan(5));
+      expectDate('naalaiku', jan(5));
+      expectDate('naalanniku', jan(6));
+      expectDate('day after tomorrow', jan(6));
+    });
+
+    test('explicit dates', () {
+      for (final text in [
+        '9/1',
+        '9 jan',
+        'jan 9',
+        '9th january',
+        '09-01-2027',
+        '9.1.27',
+        '9th of january',
+        '9 jan 2027',
+        'january 9, 2027',
+        '9/1ku',
+      ]) {
+        expectDate(text, jan(9));
+      }
+    });
+
+    test('no year, sent in late December, means next January', () {
+      expectDate('submit by 4/1', jan(4), sentAt: DateTime(2026, 12, 28, 10));
+    });
+
+    test('a date just past stays in this year', () {
+      expectDate('2/1', jan(2));
+    });
+
+    test('impossible dates', () {
+      expectNothing('31/2');
+      expectNothing('45/3');
+      expectNothing('31 february');
+    });
+
+    test('weekday with a time', () {
+      expectDate('friday 5 pm', jan(8, 1020));
+      expectDate('friday 5 manikku', jan(8, 1020));
+      expectDate('friday 17:00', jan(8, 1020));
+      expectDate('friday 10 manikku', jan(8, 600));
+    });
+
+    test('end of day has no time', () => expectDate('friday eod', jan(8)));
+
+    test('time with no date is today only if still ahead', () {
+      expectDate('5 pm', jan(4, 1020), sentAt: DateTime(2027, 1, 4, 10));
+      expectNothing('5 pm');
+    });
+
+    test('unit and marks numbers are not dates', () {
+      expectNothing('unit 3/4');
+      expectNothing('units 3/4');
+      expectNothing('marks 9/10');
+      expectNothing('marks: 9/10');
+      expectNothing('chapter - 3/4, page 2/5, module 1/2, score 9/10');
+    });
+
+    test('extension in days is not a date', () {
+      expect(reader.extendByDays('extended by 2 days'), 2);
+      expectNothing('extended by 2 days');
+    });
+  });
+
+  group('decisions', () {
+    test('weekday beside an agreeing date is one reading', () {
+      expectDate('friday 8/1', jan(8));
+      expectDate('8 jan, friday', jan(8));
+      expectDate('friday 8/1', jan(8), sentAt: DateTime(2026, 12, 28, 10));
+    });
+
+    test('weekday beside a disagreeing date gives the earlier first', () {
+      expectDate('friday 9/1', jan(8), alternative: jan(9));
+      expectDate('9 jan, friday', jan(8), alternative: jan(9));
+      expectDate('friday 7/1', jan(7), alternative: jan(8));
+      expectDate('friday 9/1 5 pm', jan(8, 1020), alternative: jan(9, 1020));
+    });
+
+    test('weekday today with a passed time means next week', () {
+      expectDate('friday 5 pm', jan(15, 1020), sentAt: friday);
+    });
+
+    test('weekday today with a time ahead keeps both', () {
+      expectDate(
+        'friday 11 pm',
+        jan(8, 1380),
+        alternative: jan(15, 1380),
+        sentAt: friday,
+      );
+    });
+
+    test('alternative has the same time', () {
+      expectDate('next friday 5 pm', jan(8, 1020), alternative: jan(15, 1020));
+    });
+
+    test('ordinal alone needs a cue', () {
+      for (final text in [
+        'by 9th',
+        'on 9th',
+        'before 9th',
+        'till 9th',
+        'due 9th',
+        'from 9th',
+        '9th ku',
+        '9thku',
+      ]) {
+        expectDate(text, jan(9));
+      }
+      expectNothing('9th');
+      expectNothing('the 9th sem syllabus');
+    });
+
+    test('ordinal is the next such day, today included', () {
+      expectDate('by 4th', jan(4));
+      expectDate(
+        'by 3rd',
+        DueDate(day: DateTime(2027, 2, 3), minuteOfDay: null),
+      );
+      expectDate(
+        'by 31st',
+        DueDate(day: DateTime(2027, 3, 31), minuteOfDay: null),
+        sentAt: DateTime(2027, 2, 2),
+      );
+    });
+
+    test('dash and dot dates need a year', () {
+      expectNothing('9-1');
+      expectNothing('9.1');
+      expectDate('9.1.2027', jan(9));
+    });
+
+    test('time before or after its date', () {
+      expectDate('5 pm friday', jan(8, 1020));
+      expectDate('tomorrow 11:59 pm', jan(5, 1439));
+      expectDate('friday 9.30 am', jan(8, 570));
+      expectDate('friday at 1.30 manikku', jan(8, 810));
+      expectDate('naalaiku evening 5 manikku', jan(5, 1020));
+      expectDate('5 pm ku friday', jan(8, 1020));
+      expectDate('friday 5manikku', jan(8, 1020));
+      expectDate('friday 5 maniku', jan(8, 1020));
+    });
+
+    test('twelve o clock', () {
+      expectDate('friday 12 am', jan(8, 0));
+      expectDate('friday 12 pm', jan(8, 720));
+      expectDate('friday 12 manikku', jan(8, 720));
+    });
+
+    test('a dot time needs a suffix, and impossible times are ignored', () {
+      expectDate('friday 9.30', jan(8));
+      expectDate('friday 13 pm', jan(8));
+      expectDate('friday 5:75', jan(8));
+    });
+
+    test('midnight means the end of the day', () {
+      expectDate('friday midnight', jan(8));
+      expectDate('eod', jan(4));
+    });
+
+    test('today with a passed time is still today', () {
+      expectDate('today 5 pm', jan(4, 1020));
+      expectDate('innaiku 5 manikku', jan(4, 1020));
+    });
+
+    test('a time away from its date does not make a second reading', () {
+      expectDate(
+        'friday submit the record at 5 pm',
+        jan(8),
+        sentAt: DateTime(2027, 1, 4, 10),
+      );
+    });
+
+    test('two dates give two readings in text order', () {
+      expect(dates('os on 9/1, dbms friday'), [(jan(9), null), (jan(8), null)]);
+      expect(dates('friday 5 pm\nsaturday 6 pm'), [
+        (jan(8, 1020), null),
+        (jan(9, 1080), null),
+      ]);
+      expect(dates('5 pm friday 6 pm saturday'), [
+        (jan(8, 1020), null),
+        (jan(9, 1080), null),
+      ]);
+      expect(dates('friday\n9/1'), [(jan(8), null), (jan(9), null)]);
+    });
+
+    test('the span covers the date and its time', () {
+      expect(spans('submit friday 8/1 5 pm ok'), ['friday 8/1 5 pm']);
+      expect(spans('submit next friday 5 pm'), ['next friday 5 pm']);
+      expect(spans('submit 5 pm on 9/1 ok'), ['5 pm on 9/1']);
+      expect(spans('submit by 9th'), ['9th']);
+    });
+
+    test('days are calendar days, not 24 hour steps', () {
+      expectDate(
+        'tomorrow',
+        DueDate(day: DateTime(2027, 3, 29), minuteOfDay: null),
+        sentAt: DateTime(2027, 3, 28, 23, 30),
+      );
+    });
+  });
+
+  group('not dates', () {
+    test('"may" as a verb after a number', () {
+      expectNothing('assignment 2 may be postponed');
+      expectNothing('assignment 2 may get extended');
+      expectNothing('section 2 may submit later');
+      expectDate(
+        '2 may',
+        DueDate(day: DateTime(2027, 5, 2), minuteOfDay: null),
+      );
+    });
+
+    test('a task number before a month is not the day', () {
+      expectDate('assignment 2 jan 9', jan(9));
+    });
+
+    test('a number after a month that is a time is not the day', () {
+      expectNothing('jan 9 manikku');
+      expectDate('9 jan 5 pm', jan(9, 1020));
+    });
+
+    test('numbers inside longer runs', () {
+      expectNothing('version 1.9/1');
+      expectNothing('9/1/2027/4');
+    });
+  });
+
+  group('extendByDays', () {
+    test('reads the number of days', () {
+      for (final text in [
+        'deadline extended by 2 days',
+        'extended by another 2 days',
+        '2 days extension',
+        'date extend 2 days',
+      ]) {
+        expect(reader.extendByDays(text), 2, reason: text);
+      }
+      expect(reader.extendByDays('extended by 1 day'), 1);
+    });
+
+    test('is null otherwise', () {
+      for (final text in [
+        'submit in 2 days',
+        'preponed by 2 days',
+        'no extension, only 2 days left',
+        'no extension for 2 days',
+        'extended to friday',
+      ]) {
+        expect(reader.extendByDays(text), isNull, reason: text);
+      }
+    });
+  });
+}

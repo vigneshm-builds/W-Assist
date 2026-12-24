@@ -81,11 +81,13 @@ final _shortMonth = () {
 class Lexicon {
   final Map<String, String> _variants;
   final Map<String, TaskKind> _kinds;
+  final Map<String, List<String>> _words;
   final Map<String, RegExp> _categories;
   final RegExp _variant;
 
-  Lexicon._(this._variants, this._kinds, this._categories)
-    : _variant = _regExp(_wholeWords(_variants.keys));
+  Lexicon._(this._variants, this._kinds, this._words)
+    : _categories = _words.map((name, w) => MapEntry(name, _category(w))),
+      _variant = _regExp(_wholeWords(_variants.keys));
 
   /// Reads the text of `lexicon.json`. Throws [FormatException] when it is
   /// not valid JSON or a section is missing or has the wrong shape.
@@ -102,7 +104,7 @@ class Lexicon {
     return Lexicon._(
       _section(root, 'variants', _string),
       _section(root, 'kinds', _kind),
-      _section(root, 'categories', _category),
+      _section(root, 'categories', _wordList),
     );
   }
 
@@ -123,6 +125,10 @@ class Lexicon {
   /// Whether [normalisedText] holds a word or phrase of [category].
   bool has(String category, String normalisedText) =>
       _categories[category]?.hasMatch(normalisedText) ?? false;
+
+  /// The words and phrases of [category], in the order the file lists them.
+  List<String> words(String category) =>
+      List.unmodifiable(_words[category] ?? const <String>[]);
 
   /// The kind of work a normalised word or phrase names, or null.
   TaskKind? kindOf(String word) => _kinds[word];
@@ -155,11 +161,14 @@ TaskKind _kind(String key, Object? value) =>
     TaskKind.values.asNameMap()[value] ??
     (throw FormatException('lexicon kinds: "$key" has unknown kind "$value"'));
 
-RegExp _category(String name, Object? value) {
+List<String> _wordList(String name, Object? value) {
   if (value is! List || !value.every((w) => w is String && w.isNotEmpty)) {
     throw FormatException('lexicon category "$name" must be a list of words');
   }
-  final words = value.cast<String>();
+  return value.cast<String>();
+}
+
+RegExp _category(List<String> words) {
   // Emoji and punctuation may follow a final word; letters and digits may not.
   final anywhere = _wholeWords(words.where((w) => !_finalOnly.contains(w)));
   final atEnd = _wholeWords(words.where(_finalOnly.contains));
