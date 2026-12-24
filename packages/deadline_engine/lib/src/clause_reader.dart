@@ -43,6 +43,11 @@ class ClauseReader {
     '${anyOf(wordsOf(_lexicon, ['dateLink', 'article', 'beforeDay', 'vocative']))}'
     '$notBeforeWord)*\$',
   );
+  late final _besideNewDay = unicodeRegExp(
+    '^(?:[^\\p{L}\\p{N}]|'
+    '${anyOf(wordsOf(_lexicon, ['dateLink', 'article', 'beforeDay', 'heldWord', 'onlyWord', 'vocative', 'isNow', 'newDate', 'newDay']))}'
+    '$notBeforeWord)*\$',
+  );
   late final _reasonFirst = unicodeRegExp(
     '^[^\\p{L}\\p{N}]*${anyOf(_lexicon.words('reasonWord'))}$notBeforeWord',
   );
@@ -102,6 +107,22 @@ class ClauseReader {
         ),
       );
       if (parts.isEmpty) continue;
+      final off = [
+        for (final clause in clauses.skip(latest))
+          if (clause.type == MessageClass.postponedNoDate ||
+              clause.type == MessageClass.cancellation)
+            clause,
+      ];
+      if (off.isNotEmpty && _isNewDay(whole)) {
+        latest = clauses.length;
+        for (final clause in off) {
+          clauses.add(_moved(clause, whole, sentence, message.sentAt));
+        }
+        // A line with only a day may also be one for the lines below.
+        headings.day = _isOnlyDate(whole) ? whole : null;
+        continue;
+      }
+
       final own = [for (final part in parts) _topics.topic(part)];
       for (var i = 1; i < parts.length; i++) {
         final number = _loneNumber(parts[i]);
@@ -306,6 +327,14 @@ class ClauseReader {
       part.dates.isEmpty &&
       isEmptyTopic(_topics.topic(part)) &&
       !_traits(part).changes;
+
+  /// "It will be on friday", "Date: friday": only the day of what was called
+  /// off or postponed right before.
+  bool _isNewDay(Piece whole) =>
+      !_endsInColon.hasMatch(whole.text) &&
+      _doubts.read(whole) == null &&
+      _chooser.first(whole) != null &&
+      _isOnlyDate(whole, _besideNewDay);
 
   /// "Friday:", "Due tomorrow:": a day for the lines below.
   bool _isDayLine(Piece whole, List<Topic> topics) {
@@ -588,6 +617,20 @@ class ClauseReader {
       date: change ? _chooser.afterOld(piece, date, oldDate, sentAt) : date,
       oldDate: oldDate,
       extendByDays: change ? _dates.extendByDays(piece.normalised) : null,
+      text: text,
+    );
+  }
+
+  /// The task that [off] calls off or postpones, moved to the day in [piece].
+  Clause _moved(Clause off, Piece piece, String text, DateTime sentAt) {
+    final old = off.oldDate;
+    final date = _chooser.afterOld(piece, _chooser.first(piece), old, sentAt);
+    return Clause(
+      type: MessageClass.change,
+      topic: off.topic,
+      date: date,
+      oldDate: old?.day == date?.due.day ? null : old,
+      extendByDays: null,
       text: text,
     );
   }

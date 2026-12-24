@@ -184,6 +184,7 @@
       "everything", "thing", "same", "staff", "faculty", "teacher", "professor", "prof", "department", "dept", "college",
       "happy", "good", "great", "yay", "wow", "thank", "thanks", "god", "avanga", "avaru", "adhu", "athu", "idhu", "ithu",
       "ippo", "innum", "ellam", "ella"],
+    "newDay": ["we", "have", "it'll", "it", "it is", "its", "it's", "is", "be", "date"],
     "untilAfter": ["varaikum", "varaikkum", "varai", "varaiku"],
     "conjunction": ["and", "but", "so", "because", "since", "bcoz", "bcz", "coz", "cuz"],
     "oldDateMarker": ["one"],

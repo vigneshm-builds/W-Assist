@@ -1371,6 +1371,29 @@ void main() {
     ],
   });
 
+  table('a date after a task is postponed or cancelled', {
+    for (final text in [
+      'It will be on friday',
+      'It is on friday',
+      'Date: friday',
+      'Will be on friday',
+    ]) ...{
+      'DBMS quiz postponed. $text': [
+        'postponedNoDate DBMS quiz - - -',
+        'change DBMS quiz - 8 -',
+      ],
+      'DBMS quiz cancelled. $text': [
+        'cancellation DBMS quiz - - -',
+        'change DBMS quiz - 8 -',
+      ],
+    },
+    'DBMS quiz postponed. See you monday': ['postponedNoDate DBMS quiz - - -'],
+    'DBMS quiz postponed. Meeting on friday': [
+      'postponedNoDate DBMS quiz - - -',
+    ],
+    'Is DBMS quiz postponed? It is on friday': ['question DBMS quiz - - -'],
+  });
+
   table('a day that is about something else', {
     'Today sir postponed DBMS quiz to friday': ['change DBMS quiz - 8 -'],
     'Tomorrow DBMS quiz is postponed to friday': ['change DBMS quiz - 8 5'],
