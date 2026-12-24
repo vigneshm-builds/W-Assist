@@ -32,12 +32,42 @@ class Sharer {
   late final _reasonFirst = unicodeRegExp(
     '^[^\\p{L}\\p{N}]*${anyOf(_lexicon.words('reasonWord'))}$notBeforeWord',
   );
+
+  /// "Done", but not "to be done", after the task.
+  late final _finished = unicodeRegExp(
+    '$notAfterWord(?<!be[ \\t]+)${anyOf(_lexicon.words('finishedWord'))}'
+    '$notBeforeWord',
+  );
+
+  /// "Is tough", but not "is there", right after the task.
   late final _described = unicodeRegExp(
-    '$notAfterWord(?:(?<!be[ \\t]+)${anyOf(_lexicon.words('finishedWord'))}'
-    '|^[ \\t]+${anyOf(_lexicon.words('linkingWord'))}[ \\t]+'
-    '(?!${anyOf(_lexicon.words('stillDue'))}$notBeforeWord)\\p{L}+)'
+    '^[ \\t]+${anyOf(_lexicon.words('linkingWord'))}[ \\t]+'
+    '(?!${anyOf(_lexicon.words('stillDue'))}$notBeforeWord)\\p{L}+'
     '(?:[^\\p{L}\\p{N}]|${anyOf(_lexicon.words('vocative'))}$notBeforeWord)*\$',
   );
+
+  /// "Uploaded", "will be announced", "not needed", anywhere.
+  late final _handledWord = unicodeRegExp(
+    '$notAfterWord(?:(?<!be[ \\t]+)${anyOf(_lexicon.words('handedOut'))}'
+    '|${anyOf(_lexicon.words('announceWord'))}'
+    '|${anyOf(_lexicon.words('negation'))}[ \\t]+(?:be[ \\t]+)?'
+    '${anyOf(_lexicon.words('needWord'))})$notBeforeWord',
+  );
+  late final _noBefore = unicodeRegExp(
+    '$notAfterWord${anyOf(_lexicon.words('noWord'))}[ \\t]+\$',
+  );
+
+  /// What a part may say beside its task and still share the day.
+  late final _harmless = singleWords(_lexicon, const [
+    'bareWord',
+    'harmlessWord',
+    'polite',
+    'vocative',
+    'dateLink',
+    'timeSuffix',
+    'clockWord',
+    'orderWord',
+  ]);
 
   /// A part with no subject takes the one before; a part with a subject but no
   /// kind takes the kind of the next or, when it has its own date or nothing
@@ -86,11 +116,14 @@ class Sharer {
     }
   }
 
-  /// Whether [part] names a task without its day: a kind of work of its own,
-  /// whatever else it says of it, or a subject alone.
-  bool namesTask(Piece part) {
+  /// Whether [part] names a task without its day. On a line [alone] under a
+  /// day it may say anything that does not settle the task; beside a dated
+  /// task, only words that are known to add nothing.
+  bool namesTask(Piece part, {required bool alone}) {
     final topic = _topics.topic(part);
-    if (part.dates.isNotEmpty || isEmptyTopic(topic)) return false;
+    if (part.dates.isNotEmpty || isEmptyTopic(topic) || _isSettled(part)) {
+      return false;
+    }
     final bare = _topics.isBare(part);
     if (_lexicon.has('classWord', part.normalised)) {
       return bare && topic.kind != null;
@@ -99,17 +132,22 @@ class Sharer {
         topic.kind != null &&
             !_actions.mentionsChange(part.normalised) &&
             _doubts.read(part) == null &&
-            !_isSettled(part);
+            (alone || _topics.namesOnly(part, _harmless));
   }
 
-  /// "Record done", "record is tough", "due to the exam": a task that is over,
-  /// only described, or the reason for something else.
+  /// "Record done", "record is tough", "uploaded", "not needed", "no quiz",
+  /// "due to the exam": a task that is over, only spoken of, or the reason for
+  /// something else.
   bool _isSettled(Piece part) {
     final text = part.normalised;
     return _reasonFirst.hasMatch(text) ||
-        _topics
-            .kindWords(text)
-            .any((k) => _described.hasMatch(text.substring(k.end)));
+        _handledWord.hasMatch(text) ||
+        _topics.kindWords(text).any((k) {
+          final after = text.substring(k.end);
+          return _finished.hasMatch(after) ||
+              _described.hasMatch(after) ||
+              _noBefore.hasMatch(text.substring(0, k.start));
+        });
   }
 
   /// The last deadline before part [i] that names a day.

@@ -350,8 +350,8 @@ class ClauseReader {
         emit(types[i], i, part);
         continue;
       }
-      if (!_sharer.namesTask(part)) continue;
       final donor = _sharer.donor(parts, types, i);
+      if (!_sharer.namesTask(part, alone: donor == null)) continue;
       if (donor != null) {
         emit(types[donor], i, _chooser.withTimeOf(part, parts[donor]));
       } else if (day != null && topics[i].kind != null) {

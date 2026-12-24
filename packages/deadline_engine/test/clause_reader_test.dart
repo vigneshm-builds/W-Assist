@@ -1640,6 +1640,42 @@ void main() {
     });
   });
 
+  table('a remark about another task on the line', {
+    for (final remark in [
+      'OS assignment 2 uploaded',
+      'OS assignment 2 posted in classroom',
+      'OS assignment 2 is given',
+      'OS assignment 2 not needed',
+      'OS assignment 2 date will be announced',
+      'OS record not needed',
+      'no quiz for OS',
+      'OS quiz tough',
+      'check OS assignment 2 answers',
+    ])
+      'DBMS quiz friday, $remark': ['newDeadline DBMS quiz - 8 -'],
+    for (final task in [
+      'OS record submission',
+      'OS record hard copy',
+      'OS record online',
+      'OS record submission to mam',
+      'OS record also',
+      'OS record at 2 pm',
+    ])
+      'DBMS quiz friday, $task': [
+        'newDeadline DBMS quiz - 8 -',
+        'newDeadline OS record - 8 -',
+      ],
+    'Friday:\nDBMS quiz unit 1\nOS assignment 2 uploaded in classroom': [
+      'newDeadline DBMS quiz - 8 -',
+    ],
+    'Friday:\nOS record with sign, DBMS quiz unit 1': [
+      'newDeadline OS record - 8 -',
+      'newDeadline DBMS quiz - 8 -',
+    ],
+    'Friday:\nOS record not needed for lab batch 2': [],
+    'Friday:\nOS record with sign': ['newDeadline OS record - 8 -'],
+  });
+
   table('a date put right', {
     'Sorry wrong date, DBMS assignment 2 is due 8 Jan': [
       'newDeadline DBMS assignment 2 8 -',
