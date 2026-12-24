@@ -616,7 +616,7 @@ class DateReader {
     if (_followsDeadline(text, ordinal, others)) return true;
     // "Extended to 10th", or "Deadline:" on the line above.
     if ((_changeBefore.hasMatch(before) ||
-            _deadlineLineBefore.hasMatch(before)) &&
+            _startsDeadlineLine(before, others)) &&
         !_countedAfter.hasMatch(after)) {
       return true;
     }
@@ -635,6 +635,19 @@ class DateReader {
           (_joined(text, day.end, ordinal.start, _sameDateLink) ||
               _joined(text, ordinal.end, day.start, _sameDateLink)),
     );
+  }
+
+  /// Whether [before] ends with a line such as "Last date for fees:", unless
+  /// that line has its date, as in "Submission tomorrow in this order:".
+  bool _startsDeadlineLine(String before, List<_Date> others) {
+    final line = _deadlineLineBefore.firstMatch(before);
+    return line != null &&
+        !others.any(
+          (date) =>
+              !date.isUnusable &&
+              date.start >= line.start &&
+              date.end <= line.end,
+        );
   }
 
   /// Whether an ordinal is the day of a "last date" or the like earlier in its
@@ -670,7 +683,9 @@ class DateReader {
     bool rivals(int start) =>
         inSentence(ordinal.end, start) &&
         !(separated && text.substring(ordinal.end, start).contains(','));
-    return !_countedAfter.hasMatch(after) &&
+    // "2nd-year" numbers the year as "2nd year" does.
+    final next = after.replaceFirst(_regExp('^[$_dashes]'), ' ');
+    return !_numbersNoun(next) &&
         !(separated
             ? cueHasDate
             : dates.any((date) => inSentence(date.end, ordinal.start))) &&
@@ -689,7 +704,8 @@ class DateReader {
       _notAfterOrdinal.hasMatch(after) || _countedAfter.hasMatch(after);
 
   /// Whether no word or number but a time comes straight after [day]. In "2nd,
-  /// 3rd year" the clause goes on, but not in "10th, 2nd installment".
+  /// 3rd year", "2nd-year" and "2nd & final year" the clause goes on, but not
+  /// in "10th, 2nd installment".
   bool _endsClause(int day, String after) {
     final list = _listAfter.firstMatch(after);
     if (list != null &&
@@ -697,8 +713,10 @@ class DateReader {
         _numbersNoun(after.substring(list.end))) {
       return false;
     }
-    return _regExp(r'^[ \t]*(?:[^\p{L}\p{N} \t]|$)')
-        .hasMatch(after.split('\n').first.replaceAll(_linkedTimes, ' '));
+    return _regExp(
+      '^(?![$_dashes]\\p{L})[ \\t]*(?![&/][ \\t]*\\p{L})'
+      r'(?:[^\p{L}\p{N} \t]|$)',
+    ).hasMatch(after.split('\n').first.replaceAll(_linkedTimes, ' '));
   }
 
   /// Whether a kind of work, such as "assignment" or "slip test", comes next.

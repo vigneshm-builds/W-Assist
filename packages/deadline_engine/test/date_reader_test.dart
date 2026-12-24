@@ -802,6 +802,17 @@ void main() {
       reads('deadline for cse $years year is friday', [jan(8)]);
     }
     reads('deadline for 2nd group, 3rd group is friday', [jan(8)]);
+    for (final years in ['2nd-year', '2nd & final year', '2nd/final year']) {
+      reads('deadline for cse $years is friday', [jan(8)]);
+    }
+    reads('last date for B.Tech 2nd-year fees is 10th', [jan(10)]);
+    reads('deadline for cse 2nd-year is over', []);
+    reads('last date for fees 10th-pay fast', [jan(10)]);
+    reads('last date for fees 10th & 12th', [jan(10)]);
+    reads('last date for fees 10th -pay fast, exam on friday', [
+      jan(10),
+      jan(8),
+    ]);
 
     // After a comma and an earlier date.
     reads('record submission on 8/1, 2nd group on 11/1', [jan(8), jan(11)]);
@@ -862,6 +873,12 @@ void main() {
       reads('$line\n- 10th', [jan(10)]);
     }
     reads('Deadline for records:\n- 2nd group friday', [jan(8)]);
+    // Unless it already has the date.
+    reads('Record submission tomorrow in this order:\n1st CSE A\n2nd CSE B', [
+      jan(5),
+    ]);
+    reads('Submission is on friday, order:\n1st CSE A', [jan(8)]);
+    reads('exam friday, last date for fees:\n10th', [jan(8), jan(10)]);
 
     // A point inside a sentence.
     reads('last date for B.Tech fees is 10th', [jan(10)]);
