@@ -92,12 +92,12 @@ class GroupReplay {
     final deadline = tracked.deadline;
     final maybeAnother =
         topic.number == null &&
-        // Two lines of one list, or a later date.
-        (deadline.history.first.messageId == said.message.id ||
-            reading.due.compareTo(deadline.due) > 0 &&
-                !deadline.flags.contains(DeadlineFlag.postponedNoDate));
+        reading.due.compareTo(deadline.due) > 0 &&
+        !deadline.flags.contains(DeadlineFlag.postponedNoDate);
+    // A list with two dates for the same work.
+    final sameList = deadline.history.last.messageId == said.message.id;
     // With no subject the work may be another subject's.
-    if (maybeAnother || !namesSubject(topic)) {
+    if (maybeAnother || sameList || !namesSubject(topic)) {
       _askAbout(said, QuestionKind.newOrChange, fits, reading);
     } else if (reading.alternative != null) {
       _askAbout(said, QuestionKind.whichDate, fits, reading);
@@ -174,6 +174,7 @@ class GroupReplay {
     switch (_match(said)) {
       case Winner(:final candidate):
         final tracked = _trackedOf(candidate);
+        if (_mayRepeatCancellation(said)) return _askWhich(said, [tracked]);
         switch (said.clause.type) {
           case MessageClass.cancellation:
             _cancel(tracked, said, candidate.reasons);
@@ -203,6 +204,17 @@ class GroupReplay {
         _tracked.values.any((t) => fits(t, DeadlineStatus.cancelled)) &&
         !_tracked.values.any((t) => fits(t, DeadlineStatus.open));
   }
+
+  /// "Quiz cancelled" may be news of a quiz that is cancelled already, not of
+  /// the one still open.
+  bool _mayRepeatCancellation(_Said said) =>
+      said.clause.type == MessageClass.cancellation &&
+      _tracked.values.any(
+        (t) =>
+            t.deadline.status == DeadlineStatus.cancelled &&
+            couldName(said.clause.topic, t.deadline.topic) &&
+            !isPastDue(t.deadline, said.message.sentAt),
+      );
 
   void _askWhich(_Said said, List<TrackedDeadline> candidates) {
     final word = said.clause.topic.unknownSubject;
@@ -309,7 +321,7 @@ class GroupReplay {
     List<String> reasons,
   ) {
     final (:message, clause: _, index: _, :position) = said;
-    final before = others.first.before;
+    final before = tracked.beforeRecent(message);
     tracked
       ..record(message, position, before.due, [
         ...reasons,

@@ -132,6 +132,22 @@ void main() {
     expect(kinds(result), [QuestionKind.newOrChange]);
   });
 
+  test('two dates for one number in one message are both kept', () {
+    final list = say(
+      'DBMS assignment 2 - 12 Jan\nDBMS assignment 2 - 14 Jan',
+      at(5),
+    );
+    for (final messages in [
+      [list],
+      [say('DBMS assignment 2 due 11 Jan', at(4)), list],
+    ]) {
+      final result = run(messages);
+      expect(listed(result), ['DBMS assignment 2: 12']);
+      expect(result.deadlines.single.reminderDates, [jan(12), jan(14)]);
+      expect(kinds(result), [QuestionKind.newOrChange]);
+    }
+  });
+
   test('twenty groups with the same chat each get the same list', () {
     final result = run([
       for (var group = 0; group < 20; group++)

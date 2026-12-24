@@ -65,6 +65,15 @@ class TrackedDeadline {
     movedFrom = null;
   }
 
+  /// The deadline before every date given recently as [message] was sent, also
+  /// those their own sender took back.
+  Deadline beforeRecent(ChatMessage message) => _stated
+      .firstWhere((s) => _isRecent(s, message), orElse: () => _stated.last)
+      .before;
+
+  bool _isRecent(StatedDate stated, ChatMessage message) =>
+      message.sentAt.difference(stated.message.sentAt) <= _conflictWindow;
+
   /// The recent dates that disagree with [date] from [message], oldest first.
   /// Only the last word of each other sender counts. The sender's own earlier
   /// word is corrected, not contradicted, unless both have the same time: then
@@ -74,7 +83,7 @@ class TrackedDeadline {
     final found = <StatedDate>[];
     for (final stated in _stated.reversed) {
       final other = stated.message;
-      if (message.sentAt.difference(other.sentAt) > _conflictWindow) break;
+      if (!_isRecent(stated, message)) break;
       final own = other.sender == message.sender;
       if (own && (other.sentAt != message.sentAt || other.id == message.id)) {
         continue;

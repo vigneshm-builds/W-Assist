@@ -523,6 +523,18 @@ void main() {
       expect(kinds(result), [QuestionKind.conflict]);
     });
 
+    test('a date its own sender took back is not restored', () {
+      final result = run([
+        a2,
+        toFriday,
+        move('9 Jan', at(5, 10, 30), 'Priya'),
+        move('7 Jan', at(5, 11), 'Bala'),
+      ]);
+      expect(result.deadlines.single.due, jan(6));
+      expect(result.deadlines.single.reminderDates, [jan(6), jan(7), jan(9)]);
+      expect(kinds(result), [QuestionKind.conflict]);
+    });
+
     test('two people giving the same date agree', () {
       final result = run([a2, toFriday, move('8 Jan', at(5, 12), 'Bala')]);
       expect(result.deadlines.single.due, jan(8));
@@ -568,6 +580,37 @@ void main() {
       ]);
       expect(listed(result), ['OS assignment 1: 13', 'OS quiz: 14 cancelled']);
       expect(result.questions, isEmpty);
+    });
+
+    test('one that may repeat another cancellation asks', () {
+      for (final (first, second, cancelled, echo) in [
+        (
+          'DBMS assignment 2 due 13 Jan',
+          'DBMS assignment 3 due 14 Jan',
+          'DBMS assignment 2 cancelled',
+          'DBMS assignment cancelled',
+        ),
+        (
+          'DBMS quiz on 13 Jan',
+          'OS quiz on 14 Jan',
+          'DBMS quiz cancelled',
+          'quiz cancelled',
+        ),
+      ]) {
+        final result = run([
+          say(first, at(5, 9)),
+          say(second, at(5, 9, 5), id: 'other'),
+          say(cancelled, at(5, 10)),
+          say(echo, at(5, 11)),
+        ]);
+        expect(
+          [for (final d in result.deadlines) d.status],
+          [DeadlineStatus.cancelled, DeadlineStatus.open],
+          reason: echo,
+        );
+        expect(kinds(result), [QuestionKind.whichDeadline]);
+        expect(result.questions.single.deadlineIds, ['other#0']);
+      }
     });
 
     test('announced again it is a new deadline', () {

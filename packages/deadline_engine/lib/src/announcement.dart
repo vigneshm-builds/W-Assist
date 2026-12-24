@@ -10,6 +10,12 @@ bool fitsAnnouncement(Topic named, Topic known) =>
     named.kind == known.kind &&
     (named.number == null || named.number == known.number);
 
+/// Whether nothing in [named] speaks against [known].
+bool couldName(Topic named, Topic known) =>
+    (!namesSubject(named) || _subjectWord(named) == _subjectWord(known)) &&
+    (named.kind == null || named.kind == known.kind) &&
+    (named.number == null || named.number == known.number);
+
 bool namesSubject(Topic topic) => _subjectWord(topic) != null;
 
 String? _subjectWord(Topic topic) =>
