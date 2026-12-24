@@ -44,6 +44,23 @@ void main() {
       expect(m.text, 'Hi');
     });
 
+    test('dot and dash date separators', () {
+      for (final raw in [
+        '04.01.27, 18:42 - Priya: Hi',
+        '04-01-2027, 18:42 - Priya: Hi',
+        '[04.01.27, 18:42:00] Priya: Hi',
+      ]) {
+        expect(only(raw).sentAt, DateTime(2027, 1, 4, 18, 42), reason: raw);
+      }
+    });
+
+    test('one date uses one separator', () {
+      expect(
+        () => parse('04.01-2027, 18:42 - Priya: Hi'),
+        throwsA(isA<ExportFormatException>()),
+      );
+    });
+
     test('12 am is midnight and 12 pm is noon', () {
       expect(
         only('04/01/2027, 12:05 am - Priya: Hi').sentAt,
@@ -194,21 +211,52 @@ void main() {
       expect(result.messages.single.sentAt, DateTime(2027, 4, 1, 18));
     });
 
-    test('impossible dates and times are rejected, not rolled over', () {
-      for (final raw in [
-        '31/02/2027, 18:00 - Priya: Hi',
-        '04/01/2027, 24:00 - Priya: Hi',
-        '04/01/2027, 10:60 - Priya: Hi',
-        '04/01/2027, 13:00 pm - Priya: Hi',
+    test('impossible dates and times are never rolled over', () {
+      for (final line in [
+        '31/02/2027, 18:00 - x: y',
+        '29/02/2027, 18:00 - x: y',
+        '45/13/2027, 6:42 pm - x: y',
+        '04/01/2027, 24:00 - x: y',
+        '04/01/2027, 10:60 - x: y',
+        '04/01/2027, 13:00 pm - x: y',
+        '[04/01/27, 6:42:61 PM] x: y',
       ]) {
+        expect(only('${header}Hi\n$line').text, 'Hi\n$line', reason: line);
+        expect(only('$line\n${header}Hi').text, 'Hi', reason: line);
         expect(
-          () => parse(raw),
+          () => parse(line),
           throwsA(isA<ExportFormatException>()),
-          reason: raw,
+          reason: line,
         );
       }
+    });
+
+    test('an impossible line does not settle the day order', () {
+      for (final line in [
+        '45/01/2027, 18:00 - x: y',
+        '01/45/2027, 18:00 - x: y',
+        '13/01/2027, 25:00 - x: y',
+        '01/13/2027, 25:00 - x: y',
+      ]) {
+        final result = parse('04/01/2027, 18:00 - Priya: Hi\n$line');
+        expect(result.dayOrderUnclear, isTrue, reason: line);
+        expect(
+          result.messages.single.sentAt,
+          DateTime(2027, 1, 4, 18),
+          reason: line,
+        );
+      }
+    });
+
+    test('a date that does not fit the order in use is ordinary text', () {
+      const line = '01/13/2027, 18:00 - x: y';
+      final result = parse(
+        '04/01/2027, 18:00 - Priya: Hi\n$line',
+        dayFirst: true,
+      );
+      expect(result.messages.single.text, 'Hi\n$line');
       expect(
-        () => parse('01/13/2027, 18:00 - Priya: Hi', dayFirst: true),
+        () => parse(line, dayFirst: true),
         throwsA(isA<ExportFormatException>()),
       );
     });
