@@ -50,6 +50,13 @@ final _longRun = _regExp(
 
 String _shortenRun(Match m) => m[1] ?? (m[2] != null ? 'aa' : m[3]!);
 
+/// WhatsApp's marks for bold, italic and struck text at either end of a word.
+/// Those inside a word, a file name or a link stay, as does a lone "*".
+final _formatMarks = _regExp(
+  r'(?<![\p{L}\p{M}\p{N}/*_~])[*_~]+(?=[^\s*_~])'
+  r'|(?<=[^\s*_~])[*_~]+(?![*_~]|[./]?[\p{L}\p{M}\p{N}])',
+);
+
 /// A day name with "ku", "kku" or "kulla" joined to it.
 final _joinedKu = () {
   const days =
@@ -109,11 +116,13 @@ class Lexicon {
     );
   }
 
-  /// Lower case, runs of three or more of a letter cut to one (see
-  /// [_longRun]), a joined "ku" split from a weekday, and variant spellings
-  /// replaced. Punctuation, digits and line breaks are kept.
+  /// Lower case, marks for bold and the like dropped (see [_formatMarks]), runs
+  /// of three or more of a letter cut to one (see [_longRun]), a joined "ku"
+  /// split from a weekday, and variant spellings replaced. Other punctuation,
+  /// digits and line breaks are kept.
   String normalise(String text) => text
       .toLowerCase()
+      .replaceAll(_formatMarks, '')
       .replaceAllMapped(_longRun, _shortenRun)
       .replaceAllMapped(
         _joinedKu,

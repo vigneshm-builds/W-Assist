@@ -652,6 +652,75 @@ void main() {
     reads('last date for fees is over! the 2nd group is ready', []);
     reads('is the deadline over?\n2nd group is ready', []);
 
+    // In the same sentence: after a change word, "now" or "date", or last.
+    reads('deadline extended to 10th', [jan(10)]);
+    reads('deadline extended to the 10th for all', [jan(10)]);
+    reads('deadline is now 10th', [jan(10)]);
+    reads('deadline now 10th for all', [jan(10)]);
+    reads('submission date 10th', [jan(10)]);
+    reads('submission date 10th for all', [jan(10)]);
+    reads('last date for fees 10th', [jan(10)]);
+    reads('last date for fees 10th 5 pm', [jan(10, 1020)]);
+    reads('last date for fees 10th at 5 pm. pay fast', [jan(10, 1020)]);
+    reads('last date for fees 10th 🙏\npay fast', [jan(10)]);
+    reads('deadline moved to 12th due to holiday', [jan(12)]);
+    reads('submission postponed to 15th', [jan(15)]);
+    reads('friday is the deadline for 2nd', [jan(8)]);
+    reads('friday is the deadline for the 2nd', [jan(8)]);
+    reads('friday is the deadline for 1st and 2nd', [jan(8)]);
+
+    // A comma or dash after another ordinal makes a list.
+    reads('last date for fees is 10th, 2nd installment on 15th', [
+      jan(10),
+      jan(15),
+    ]);
+    reads('deadline for 1st, 2nd and 3rd years is friday', [jan(8)]);
+    reads('deadline for 1st-3rd groups is friday', [jan(8)]);
+    reads('friday is the deadline for 1st, 2nd', [jan(8)]);
+    reads('deadline for 2nd group - 10th', [jan(10)]);
+
+    // A change word is enough without a deadline cue.
+    reads('extended to 10th', [jan(10)]);
+    reads('postponed to 12th', [jan(12)]);
+    reads('exam shifted to the 12th due to rain', [jan(12)]);
+    reads('test is now 12th', [jan(12)]);
+    reads('moved 15th to 12th', [jan(15), jan(12)]);
+    reads('moved 3rd to 12th', [jan(3), jan(12)]);
+    for (final place in [
+      'moved to 2nd floor',
+      'shifted to 3rd hour',
+      'moved to 2nd lab',
+      'moved to 2nd building',
+      'exam hall changed to 3rd room',
+      'moved to 2nd slot',
+      'postponed to 2nd round',
+      'shifted to 2nd group',
+      'moved to the 3rd section',
+      'changed to 2nd unit',
+      'extended to 2nd assignment',
+      'changed 2nd question',
+    ]) {
+      reads(place, []);
+    }
+
+    // WhatsApp marks for bold, italic and struck text.
+    reads('Last date is *10th*', [jan(10)]);
+    reads('*Deadline:* 10th', [jan(10)]);
+    reads('*Last date* for fees is _*10th*_', [jan(10)]);
+    reads('*Friday*', [jan(8)]);
+    reads('_8 Jan_', [jan(8)]);
+    reads('submit by *9th*', [jan(9)]);
+    reads('moved from ~9/1~ to *12th*', [jan(9), jan(12)]);
+    reads('*8* jan', [jan(8)]);
+
+    // The cue may end a line, with the day on the next.
+    reads('Deadline:\n10th', [jan(10)]);
+    reads('Last date:\n10th for all', [jan(10)]);
+    reads('*Last date:*\n*10th*', [jan(10)]);
+    reads('Deadline :- \r\nthe 10th', [jan(10)]);
+    reads('Deadline:\n2nd group - friday', [jan(8)]);
+    reads('Deadline over\n10th is a holiday', []);
+
     // A comma between the weekday and the week.
     reads('friday, next week', [jan(15)]);
     reads('last week, friday', []);

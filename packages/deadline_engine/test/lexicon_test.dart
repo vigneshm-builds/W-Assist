@@ -41,6 +41,26 @@ void main() {
       expect(norm('A2'), 'a2');
     });
 
+    test('drops WhatsApp marks around words but not inside them', () {
+      const expected = {
+        'Last date is *10th*': 'last date is 10th',
+        '*Friday*, _8 Jan_': 'friday, 8 january',
+        '*Deadline:* ~9/1~ *_12/1_*.': 'deadline: 9/1 12/1.',
+        '*tmrw*': 'tomorrow',
+        '_os_record.pdf_': 'os_record.pdf',
+      };
+      expected.forEach((from, to) => expect(norm(from), to, reason: from));
+      for (final text in [
+        'os_record.pdf',
+        'os_record_.pdf',
+        'unit_1 2*3',
+        'x.in/_a_/b',
+        '* dbms record',
+      ]) {
+        expect(norm(text), text);
+      }
+    });
+
     test('collapses runs of three or more letters only', () {
       expect(norm('soooon'), 'son');
       expect(norm('class'), 'class');

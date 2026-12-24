@@ -169,7 +169,15 @@ class DateReader {
   final RegExp _link, _sameDateLink, _punctuation, _partBefore, _partAfter;
   final RegExp _extension, _countAfter, _dateCueBefore;
   final RegExp _rangeAfter, _rangeGap, _fromBefore;
-  final RegExp _timeAside, _rangeAsides, _moveBefore, _deadlineBefore;
+  final RegExp _timeAside,
+      _rangeAsides,
+      _moveBefore,
+      _changeBefore,
+      _countedAfter;
+  final RegExp _deadlineBefore,
+      _deadlineLineBefore,
+      _deadlineLink,
+      _countBefore;
 
   DateReader._(this._lexicon, {required String month, required String suffix})
     : _weekdays = _lexicon.words('weekdays'),
@@ -206,9 +214,26 @@ class DateReader {
         '${_word(_lexicon, ['rangeStart', 'change', 'postponed'])}'
         '$_sameSentence\$',
       ),
+      _changeBefore = _regExp(
+        '${_word(_lexicon, ['change', 'postponed'])}[ \\t]+'
+        '(?:${_any(_lexicon, ['rangeWord'])}[ \\t]+)?'
+        '(?:${_any(_lexicon, ['article'])}[ \\t]+)?\$',
+      ),
+      _countedAfter = _leading(_lexicon, ['notDate', 'countNoun']),
       _deadlineBefore = _regExp(
-        '${_word(_lexicon, ['deadlineCue'])}'
-        '(?:$_sameSentence(?:${_word(_lexicon, ['deadlineLink'])}|[:,\\-–—]))?'
+        '${_word(_lexicon, ['deadlineCue'])}$_sameSentence\$',
+      ),
+      _deadlineLineBefore = _regExp(
+        '${_word(_lexicon, ['deadlineCue'])}[ \\t]*:[ \\t\\-–—]*\\r?\\n[ \\t]*'
+        '(?:${_any(_lexicon, ['article'])}[ \\t]+)?\$',
+      ),
+      _deadlineLink = _regExp(
+        '(?:${_word(_lexicon, ['deadlineCue', 'deadlineLink'])}|[:,\\-–—])'
+        '[ \\t]*(?:${_any(_lexicon, ['article'])}[ \\t]+)?\$',
+      ),
+      _countBefore = _regExp(
+        '(?:${_word(_lexicon, ['countLink'])}'
+        '|(?<!\\p{N})\\d{1,2}$_ordinalEnding[ \\t]*[,\\-–—&/])'
         '[ \\t]*(?:${_any(_lexicon, ['article'])}[ \\t]+)?\$',
       ),
       _rangeAfter = _regExp(
@@ -384,8 +409,9 @@ class DateReader {
       if (day < 1 || day > 31) continue;
       final first = _rangeFirst(text, m.start, [...found, ...named], sentAt);
       if (!_isDayOfMonth(text, m, named, endsRange: first != null)) continue;
+      final before = text.substring(0, m.start);
       final startsRange =
-          _fromBefore.hasMatch(text.substring(0, m.start)) &&
+          (_fromBefore.hasMatch(before) || _changeBefore.hasMatch(before)) &&
           _toFollows(text.substring(m.end));
       add(
         m.start,
@@ -509,9 +535,13 @@ class DateReader {
       return false;
     }
     if (endsRange || _cueAfter.hasMatch(after)) return true;
-    // "Last date for 2nd sem fees is 10th": the 10th follows "is", but the 2nd
-    // follows "for" and so numbers what comes after it.
-    if (_deadlineBefore.hasMatch(before)) return true;
+    if (_followsDeadline(before, after)) return true;
+    // "Extended to 10th", or "Deadline:" on the line above.
+    if ((_changeBefore.hasMatch(before) ||
+            _deadlineLineBefore.hasMatch(before)) &&
+        !_countedAfter.hasMatch(after)) {
+      return true;
+    }
     // "From 3rd" is a date only as the start of a range.
     if (cue != null &&
         (!_lexicon.words('rangeStart').contains(cue) || _toFollows(after))) {
@@ -524,6 +554,20 @@ class DateReader {
               _joined(text, ordinal.end, day.start, _sameDateLink)),
     );
   }
+
+  /// Whether an ordinal is the day of a "last date" or the like earlier in its
+  /// sentence. In "last date for 2nd sem fees is 10th" the 10th follows "is",
+  /// but the 2nd follows "for" and so numbers what comes after it. With nothing
+  /// to number, an ordinal that ends the sentence is the day.
+  bool _followsDeadline(String before, String after) =>
+      _deadlineBefore.hasMatch(before) &&
+      !_countBefore.hasMatch(before) &&
+      (_deadlineLink.hasMatch(before) || _endsSentence(after));
+
+  /// Whether no word or number but a time comes before the sentence ends.
+  bool _endsSentence(String after) =>
+      _regExp(r'^[^\p{L}\p{N}.!?\n]*(?:[.!?\n]|$)')
+          .hasMatch(after.split('\n').first.replaceAll(_rangeAsides, ' '));
 
   /// Whether a kind of work, such as "assignment" or "slip test", comes next.
   bool _isKindNext(String after) {
