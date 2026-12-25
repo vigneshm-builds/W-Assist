@@ -429,6 +429,40 @@ void main() {
       );
     });
 
+    test('never hides work that the student said is new', () {
+      final change = say('OS quiz moved to 12 Jan', at(5), id: 'change');
+      expect(kinds(run([change])), [QuestionKind.newOrChange]);
+      final edits = [
+        dismiss('quiz#0', when: at(4, 20)),
+        choose('change#0?', isNew: true),
+        setDate('change#0', jan(11), when: at(5, 21)),
+      ];
+      final older = say('OS quiz due 14 Jan', at(4), id: 'quiz');
+      expect(listed(run([older, change], edits)), ['OS quiz: 11']);
+    });
+
+    test('never hides a deadline that the student edited', () {
+      final own = say('OS quiz due 14 Jan', at(5), id: 'own');
+      final older = say('OS quiz due 14 Jan', at(4), id: 'older');
+      final edits = [
+        dismiss('older#0', when: at(4, 20)),
+        setDate('own#0', jan(12)),
+      ];
+      expect(listed(run([older, own], edits)), ['OS quiz: 12']);
+    });
+
+    test('never hides what was still edited afterwards', () {
+      // Two deadlines until an older message shows them to be the same work.
+      final first = say('DBMS assignment due 14 Jan', at(4), id: 'first');
+      final second = say('DBMS assignment 1 due 13 Jan', at(5), id: 'second');
+      expect(run([first, second]).deadlines, hasLength(2));
+      final older = say('DBMS assignment 1 due 14 Jan', at(3), id: 'older');
+      final edits = [dismiss('second#0'), tick('first#0', when: at(5, 21))];
+      final result = run([older, first, second], edits);
+      expect(result.deadlines.single.id, 'older#0');
+      expect(run([older, first, second], [edits.first]).deadlines, isEmpty);
+    });
+
     test('takes the questions about it away', () {
       final chat = [say('OS record due next Friday', at(4), id: 'r')];
       final result = run(chat, [dismiss('r#0')]);
@@ -693,6 +727,12 @@ void main() {
         expect(result.deadlines.single.flags, isEmpty);
         expect(result.questions, isEmpty);
       }
+      // Sent in the same minute, so it may be older or newer.
+      final other = say('OS record due 7 Jan', at(4), by: 'Bala', id: 's');
+      final kept = run([...record, other], edits);
+      expect(listed(kept), ['OS record: 15']);
+      expect(kept.deadlines.single.reminderDates, [jan(7), jan(15)]);
+
       final early = [answer(id, jan(8), when: at(4, 20))];
       final repeated = [
         ...record,

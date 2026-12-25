@@ -18,6 +18,9 @@ const _byAnswer = ['your answer'];
 extension StudentAnswers on DeadlineBook {
   /// Carries out an edit that does not depend on a place in the chat. Returns
   /// false when its deadline is not known yet.
+  ///
+  /// A deadline that is edited after it was dismissed was still in the list
+  /// then, so it was other work, which only now looks the same.
   bool apply(StudentEdit edit, {required int position}) {
     events++;
     switch (edit) {
@@ -28,6 +31,7 @@ extension StudentAnswers on DeadlineBook {
         if (known == null) return false;
         known
           ..deadline = known.deadline.copyWith(ticked: ticked)
+          ..isDismissed = false
           ..countEdit();
       case SetDate(:final deadlineId):
         final known = find(deadlineId);
@@ -43,7 +47,9 @@ extension StudentAnswers on DeadlineBook {
           if (undone.edit != edit) continue;
           final known = find(undone.deadlineId);
           if (known == null) return false;
-          known.countEdit();
+          known
+            ..isDismissed = false
+            ..countEdit();
           _keepRevisions(undone);
         }
       case AnswerDeadline() || AnswerDate():
@@ -51,7 +57,6 @@ extension StudentAnswers on DeadlineBook {
           at.known
             ..countEdit()
             ..raiseRevision(at.revision + events - at.events + 1);
-          // The student wants it after all.
           if (at.isChosen) at.known.isDismissed = false;
         }
     }

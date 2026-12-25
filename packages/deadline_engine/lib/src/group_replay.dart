@@ -131,7 +131,10 @@ class GroupReplay {
       return _book.create(said, reading);
     }
     if (repeated.isNotEmpty) return _repeat(repeated, said, reading);
-    if (_repeatsDismissed(said, reading, exactly: fits.isNotEmpty)) return;
+    if (!_book.edits.haveEdited(clauseIdOf(said)) &&
+        _repeatsDismissed(said, reading, exactly: fits.isNotEmpty)) {
+      return;
+    }
     if (fits.isEmpty || namesNothing) {
       return _book.isAnsweredOtherwise(said, null)
           ? _book.askAbout(said, QuestionKind.newOrChange, const [], reading)
@@ -268,7 +271,8 @@ class GroupReplay {
       final first = deadline.history.first;
       if (first.at == said.message.sentAt &&
           first.messageId != said.message.id &&
-          !known.hasOwnDate) {
+          !known.hasOwnDate &&
+          known.answered == null) {
         return _book.setEarlier(known, said, reading.due);
       }
       if (known.isOldNews(said.message, reading.due)) {
@@ -327,10 +331,16 @@ class GroupReplay {
     switch (_match(said)) {
       case Winner(:final candidate):
         final known = _trackedOf(candidate);
-        if (_mayRepeatCancellation(said) ||
-            _book.isAnsweredOtherwise(said, known)) {
-          return _askWhich(said, [known]);
+        if (_book.isAnsweredOtherwise(said, known)) {
+          return _book.ask(
+            said,
+            QuestionKind.newOrChange,
+            [known.deadline.id],
+            proposed: reading?.due,
+            alternative: reading?.alternative,
+          );
         }
+        if (_mayRepeatCancellation(said)) return _askWhich(said, [known]);
         switch (said.clause.type) {
           case MessageClass.cancellation:
             _book.cancel(known, said, candidate.reasons);
