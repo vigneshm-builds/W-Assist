@@ -1,6 +1,7 @@
 /// Finds the deadline that a message like "Sorry, its 7 Jan" is about.
 library;
 
+import 'deadline_book.dart';
 import 'model.dart';
 import 'open_questions.dart';
 import 'tracked_deadline.dart';
@@ -10,7 +11,8 @@ const _ownWindow = Duration(hours: 24);
 
 /// The deadlines [message] can correct, out of the [current] ones, and whether
 /// they are all its sender's own: what the sender announced or changed last.
-/// Otherwise it is the one mentioned last by anyone.
+/// What the sender only said something about is not, nor what anyone mentioned
+/// last, which it is about otherwise.
 ({List<TrackedDeadline> about, bool isOwn}) correctedBy(
   ChatMessage message,
   List<TrackedDeadline> current,
@@ -22,12 +24,17 @@ const _ownWindow = Duration(hours: 24);
     for (final known in current)
       for (final entry in known.deadline.history)
         if (entry.sender == message.sender)
-          (id: entry.messageId, at: entry.at, known: known),
+          (
+            id: entry.messageId,
+            at: entry.at,
+            known: known,
+            gaveDate: entry.from != entry.to || entry.reasons == announcedAgain,
+          ),
     for (final (:question, message: asked) in questions)
       if (asked.sender == message.sender)
         for (final known in current)
           if (question.deadlineIds.contains(known.deadline.id))
-            (id: asked.id, at: asked.sentAt, known: known),
+            (id: asked.id, at: asked.sentAt, known: known, gaveDate: false),
   ];
   final recent = [
     for (final said in own)
@@ -47,7 +54,15 @@ const _ownWindow = Duration(hours: 24);
             for (final s in recent)
               if (s.at == last) s.known,
           };
-    return (about: about.toList(), isOwn: true);
+    return (
+      about: about.toList(),
+      isOwn: about.every(
+        (t) => recent.any(
+          (s) =>
+              s.known == t && s.gaveDate && (s.at == last || here.isNotEmpty),
+        ),
+      ),
+    );
   }
   if (current.isEmpty) return (about: const [], isOwn: false);
   final latest = current

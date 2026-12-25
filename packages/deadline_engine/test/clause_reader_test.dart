@@ -2171,6 +2171,7 @@ void main() {
   test('the subject stays beside an unknown word', () {
     for (final (text, subject) in [
       ('DBMS hackathon moved to friday', 'DBMS'),
+      ('DBMS assessment moved to friday', 'DBMS'),
       ('DBMS quiz thursday. OS seminar moved to friday', 'OS'),
       ('DBMS quiz thursday. Seminar moved to friday', null),
     ]) {

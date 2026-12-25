@@ -350,7 +350,7 @@
     "subjectKind": ["seminar", "seminars"],
     "looseKind": ["practical", "practicals", "presentation", "presentations"],
     "kindMaterial": ["topic", "topics", "ppt", "ppts", "slides", "template", "team", "teams"],
-    "noTask": ["cat", "ia", "ias", "seminar", "seminars", "holidays", "bandh", "bundh", "strike", "thought", "alert", "announcement", "gentle", "good", "kind", "na", "notice", "prepare", "preparing", "ready",
+    "noTask": ["cat", "assessment", "assessments", "ia", "ias", "seminar", "seminars", "holidays", "bandh", "bundh", "strike", "thought", "alert", "announcement", "gentle", "good", "kind", "na", "notice", "prepare", "preparing", "ready",
       "remainder", "reminding", "students", "upcoming", "1", "2", "3", "file", "files", "topics", "ppts", "slides", "template", "answers", "solutions", "doubts", "details", "classroom", "signature", "sign", "signing", "completion", "upload", "check", "google", "gcr"],
     "ownWord": ["my", "your", "ur", "our", "his", "her", "their"],
     "exclamation": ["what a", "which is why"],

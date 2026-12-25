@@ -653,6 +653,66 @@ New date: 15 Jan
     );
   }
 
+  chat(
+    'a quiz to submit before some time may be meant for today',
+    '''
+04/01/27, 9:00 am - Arun: DBMS quiz on 7 Jan
+04/01/27, 10:00 am - Priya: Submit DBMS quiz before 3 pm
+''',
+    list: ['DBMS quiz: 7 at 15:00, remind 4 at 15:00 and 7 at 15:00'],
+    questions: ['whichDate: DBMS quiz, 4 at 15:00, 7 at 15:00'],
+  );
+
+  chat(
+    'someone who only denied a move corrects no date',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 10:00 am - Bala: No extension for DBMS assignment 2
+04/01/27, 10:01 am - Bala: Sorry, 7 Jan
+''',
+    list: ['DBMS assignment 2: 8, remind 7 and 8'],
+    questions: ['whichDate: DBMS assignment 2, 7, 8'],
+  );
+
+  chat(
+    'a time leaves an open question about an earlier date',
+    '''
+04/01/27, 9:00 am - Arun: DBMS quiz on 12 Jan
+04/01/27, 10:00 am - Priya: DBMS quiz moved to 14 Jan
+04/01/27, 10:05 am - Bala: DBMS quiz is not extended to 14 Jan
+05/01/27, 8:00 pm - Priya: DBMS quiz is at 3 pm in LH2
+''',
+    list: ['DBMS quiz: 14, remind 12 and 14 at 15:00 and 14'],
+    questions: [
+      'conflict: DBMS quiz, 12, 14',
+      'whichDate: DBMS quiz, 14 at 15:00, 14',
+    ],
+  );
+
+  chat(
+    'a prepone leaves an open question about an earlier date',
+    '''
+04/01/27, 9:00 am - Arun: DBMS quiz on 12 Jan
+04/01/27, 10:00 am - Priya: DBMS quiz moved to 14 Jan
+04/01/27, 10:05 am - Bala: DBMS quiz is not extended to 14 Jan
+05/01/27, 8:00 pm - Priya: DBMS quiz preponed by 1 day
+''',
+    list: ['DBMS quiz: 14, remind 12 and 13 and 14'],
+    questions: ['conflict: DBMS quiz, 12, 14', 'whichDate: DBMS quiz, 13, 14'],
+  );
+
+  chat(
+    'a correction leaves an open question about an earlier date',
+    '''
+04/01/27, 9:00 am - Arun: DBMS quiz on 12 Jan
+04/01/27, 10:00 am - Priya: DBMS quiz moved to 14 Jan
+04/01/27, 10:05 am - Bala: DBMS quiz is not extended to 14 Jan
+05/01/27, 8:00 am - Priya: Sorry, 13 Jan
+''',
+    list: ['DBMS quiz: 14, remind 12 and 13 and 14'],
+    questions: ['conflict: DBMS quiz, 12, 14', 'whichDate: DBMS quiz, 13, 14'],
+  );
+
   // "Tuesday" is the 5th.
   for (final (name, stored, said, day) in [
     (

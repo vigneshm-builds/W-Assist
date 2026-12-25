@@ -172,12 +172,32 @@ class GroupReplay {
         dates.length == 1 &&
         dates.single.compareTo(due) < 0 &&
         (wrong == null || agree(wrong, due))) {
-      return _book.setDate(known, said, dates.single, const [
+      return _setOrAsk(known, said, dates.single, const [
         'corrected by its sender',
       ]);
     }
     _book.askDates(known, said, QuestionKind.whichDate, {due, ...dates});
   }
+
+  /// Whether a question still offers a day for [known] before that of [date].
+  bool _hasEarlierAsked(TrackedDeadline known, DueDate date) =>
+      _book.questions.possibleDates[known.deadline.id]?.any(
+        (d) => d.day.isBefore(date.day),
+      ) ??
+      false;
+
+  /// Sets [date], unless that would settle a question about an earlier day.
+  void _setOrAsk(
+    TrackedDeadline known,
+    Said said,
+    DueDate date,
+    List<String> reasons,
+  ) => _hasEarlierAsked(known, date)
+      ? _book.askDates(known, said, QuestionKind.whichDate, {
+          known.deadline.due,
+          date,
+        })
+      : _book.setDate(known, said, date, reasons);
 
   /// Handles "DBMS quiz is at 3 pm", which keeps the day of the deadline it is
   /// about. False when it gives a day, or when only today can be meant.
@@ -224,10 +244,10 @@ class GroupReplay {
         !isNew ||
         date == due ||
         date.day == next.day ||
-        ActionReader.isEvent(about.kind);
+        ActionReader.isEvent(about.kind) && !_has('submit', said);
     final isEarlier = date.compareTo(due) < 0;
     if (isSure || isEarlier) {
-      _book.setDate(fits.single, said, date, const ['gives only a time']);
+      _setOrAsk(fits.single, said, date, const ['gives only a time']);
     }
     if (!isSure) {
       _book.askDates(fits.single, said, QuestionKind.whichDate, {
@@ -509,6 +529,13 @@ class GroupReplay {
             extended,
             kinds: const {QuestionKind.whichDate},
           );
+      if (days < 0 && _hasEarlierAsked(known, extended)) {
+        known.countChange(said.message);
+        return _book.askDates(known, said, QuestionKind.whichDate, {
+          deadline.due,
+          extended,
+        });
+      }
       if (!isAsked && !known.isEcho(said.message, days)) {
         return _book.setDate(known, said, extended, reasons, counted: true);
       }
