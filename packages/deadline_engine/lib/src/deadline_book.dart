@@ -65,9 +65,11 @@ class DeadlineBook {
       position,
       datedBy: message.id,
     );
-    settleDenials(clause.topic, reading.due);
+    // A day said of another task answers no question about this one.
+    final answers = !clause.dayBorrowed;
+    if (answers) settleDenials(clause.topic, reading.due);
     if (alternative == null) {
-      questions.settleNew(clause.topic, reading.due);
+      if (answers) questions.settleNew(clause.topic, reading.due);
     } else {
       ask(
         said,

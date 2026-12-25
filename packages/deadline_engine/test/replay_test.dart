@@ -5,6 +5,96 @@ import 'package:test/test.dart';
 import 'replay_helpers.dart';
 
 void main() {
+  group('a day said of another task', () {
+    final os2 = say('OS assignment 2 due tomorrow', at(4, 9));
+    const reminder = 'DBMS quiz friday, dont forget OS assignment 2';
+    ReplayResult after(List<ChatMessage> before, {int day = 4}) =>
+        run([os2, ...before, say(reminder, at(day, 12), by: 'Priya')]);
+
+    void asksAbout8(ReplayResult result, {String? reason}) {
+      final d = titled(result, 'OS assignment 2');
+      expect(d.due, jan(5), reason: reason);
+      expect(d.reminderDates, containsAll([jan(5), jan(8)]), reason: reason);
+      final asked = result.questions.where(
+        (q) => q.kind == QuestionKind.newOrChange,
+      );
+      expect(asked.single.deadlineIds, [d.id], reason: reason);
+      expect(asked.single.proposed, jan(8), reason: reason);
+    }
+
+    test('asks and does not replace the date', () {
+      final result = after(const []);
+      asksAbout8(result);
+      expect(kinds(result), [QuestionKind.newOrChange]);
+      expect(titled(result, 'DBMS quiz').due, jan(8));
+    });
+
+    test('asks after "postponed" too', () {
+      asksAbout8(after([say('OS assignment 2 postponed', at(4, 10))]));
+    });
+
+    test('asks when an open question has the date', () {
+      asksAbout8(
+        after([
+          say('OS assignment 2 extended to 8 Jan', at(4, 10), by: 'Priya'),
+          say('OS assignment 2 extended to 9 Jan', at(4, 11), by: 'Bala'),
+        ]),
+      );
+    });
+
+    test('asks in the minute of the announcement', () {
+      asksAbout8(run([os2, say(reminder, at(4, 9), by: 'Priya', id: 'later')]));
+    });
+
+    test('asks once for the same reminder', () {
+      final result = after([say(reminder, at(4, 11), by: 'Bala')]);
+      asksAbout8(result);
+      expect(kinds(result), [QuestionKind.newOrChange]);
+    });
+
+    test('is silent when the date is the stored one', () {
+      final result = run([
+        say('OS assignment 2 due 8 Jan', at(4, 9)),
+        say(reminder, at(4, 12), by: 'Priya'),
+      ]);
+      expect(result.questions, isEmpty);
+      expect(listed(result), ['OS assignment 2: 8', 'DBMS quiz: 8']);
+    });
+
+    test('makes a new deadline when nothing is stored', () {
+      final result = run([say(reminder, at(4))]);
+      expect(result.questions, isEmpty);
+      expect(listed(result), ['DBMS quiz: 8', 'OS assignment 2: 8']);
+    });
+
+    test('settles no dispute about the stored date', () {
+      final result = after([
+        say('OS assignment 2 extended to 8 Jan', at(4, 10), by: 'Priya'),
+        say('No extension for OS assignment 2', at(4, 11), by: 'Bala'),
+      ], day: 5);
+      final d = titled(result, 'OS assignment 2');
+      expect(d.reminderDates, [jan(5), jan(8)]);
+      expect(kinds(result), [QuestionKind.conflict]);
+    });
+
+    test('settles no doubt about a cancellation', () {
+      final result = after([
+        say('OS assignment 2 cancelled', at(4, 10)),
+        say('OS assignment 2 is not cancelled', at(4, 11), by: 'Bala'),
+      ]);
+      expect(kinds(result), contains(QuestionKind.conflict));
+    });
+
+    test('is no answer to a late extension', () {
+      final result = run([
+        say('OS assignment 2 due 5 Jan', at(4)),
+        say('OS assignment 2 extended to next Friday', at(6), by: 'Bala'),
+        say(reminder, at(7), by: 'Priya'),
+      ]);
+      expect(kinds(result), contains(QuestionKind.lateExtension));
+    });
+  });
+
   // Due Wednesday the 6th.
   final a2 = say('DBMS assignment 2 submit by Wednesday', at(4), id: 'a2');
   final a1 = say('DBMS assignment 1 submit by 7 Jan', at(4, 17), id: 'a1');

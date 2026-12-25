@@ -139,13 +139,14 @@ class GroupReplay {
       _book.addNumber(first, number);
     }
     final alternative = reading.alternative;
-    if (alternative == null && repeated.length == 1) {
+    // A day said of another task settles no dispute about this one.
+    final settles = alternative == null && !said.clause.dayBorrowed;
+    if (settles && repeated.length == 1) {
       return _book.setDate(first, said, reading.due, announcedAgain);
     }
     for (final known in repeated) {
       // One statement raises one question, so a dispute stays as it is.
-      if (alternative == null &&
-          known.disagreeing(said.message, reading.due).isEmpty) {
+      if (settles && known.disagreeing(said.message, reading.due).isEmpty) {
         _book.setDate(known, said, reading.due, announcedAgain);
       } else {
         _book.mention(known, said, announcedAgain);
@@ -166,6 +167,9 @@ class GroupReplay {
 
   /// An announcement with another date than [known], the only one it fits.
   void _redate(TrackedDeadline known, Said said, DateReading reading) {
+    if (said.clause.dayBorrowed) {
+      return _book.askAbout(said, QuestionKind.newOrChange, [known], reading);
+    }
     final topic = said.clause.topic;
     final deadline = known.deadline;
     if (reading.alternative == null) {
