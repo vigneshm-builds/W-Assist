@@ -870,7 +870,7 @@ New date: 15 Jan
   chat(
     'a correction of a deadline that is over already asks',
     '''
-04/01/27, 9:00 am - Arun: DBMS quiz on Monday 2 pm
+04/01/27, 9:00 am - Arun: DBMS quiz on 4 Jan 2 pm
 04/01/27, 8:00 pm - Arun: Sorry its 7 Jan
 ''',
     list: ['DBMS quiz: 4 at 14:00'],
