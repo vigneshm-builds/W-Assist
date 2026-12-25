@@ -180,7 +180,16 @@ int _rank(_Read read, List<_Read> chat) {
     return 0;
   }
   // A correction needs what it corrects.
-  if (types.isNotEmpty && read.clauses.every((c) => c.isCorrection)) return 5;
+  if (types.isNotEmpty && read.clauses.every((c) => c.isCorrection)) return 6;
+  // "DBMS quiz is at 3 pm" may be about work announced in the same minute.
+  final first =
+      read.clauses.any(
+        (c) =>
+            c.type == MessageClass.newDeadline &&
+            !(c.date?.dayAssumed ?? false),
+      )
+      ? 1
+      : 2;
   final announces = types.contains(MessageClass.newDeadline);
   final changes = types.contains(MessageClass.change);
   final refusals = [
@@ -188,11 +197,11 @@ int _rank(_Read read, List<_Read> chat) {
       if (c.disownsDay || c.type == MessageClass.confirmation) c,
   ];
   final isNews = announces || changes;
-  if (refusals.isNotEmpty && !isNews) return 4;
+  if (refusals.isNotEmpty && !isNews) return 5;
   if (!refusals.any((c) => _mayDenyInMinute(c, read, chat))) {
-    return announces ? 1 : 2;
+    return announces ? first : 3;
   }
-  if (refusals.any((c) => c.date != null)) return 4;
+  if (refusals.any((c) => c.date != null)) return 5;
 
   bool isAbout(MessageClass type) => refusals.every(
     (refusal) => read.clauses.any(
@@ -201,13 +210,13 @@ int _rank(_Read read, List<_Read> chat) {
   );
   // "Not cancelled, just moved to 8 Jan" can itself be refused, and "OS record
   // due 11 Jan. No extension" changed, unless it only repeats an old date.
-  if (isAbout(MessageClass.change)) return 2;
+  if (isAbout(MessageClass.change)) return 3;
   final isFirst = !read.clauses.any(
     (c) =>
         c.type == MessageClass.newDeadline &&
         _wasAnnounced(c.topic, read.message.sentAt, chat),
   );
-  return isAbout(MessageClass.newDeadline) && isFirst ? 1 : 3;
+  return isAbout(MessageClass.newDeadline) && isFirst ? first : 4;
 }
 
 /// Whether another message in the minute of [read] may have moved what
