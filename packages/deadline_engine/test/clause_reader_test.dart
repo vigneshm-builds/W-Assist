@@ -2064,6 +2064,26 @@ void main() {
       text: ['newDeadline DBMS quiz - 8 -'],
   });
 
+  table('hearsay leaves the deadline before it standing', {
+    for (final heard in [
+      ', i heard its postponed to friday',
+      ', i think its postponed to friday',
+      ', heard it is postponed to friday',
+      ' i heard its postponed to friday',
+      ', not sure but its postponed to friday',
+      ', i heard, postponed to friday',
+      ' might get postponed to friday',
+      ', maybe postponed to friday',
+    ])
+      'DBMS quiz tomorrow$heard': [
+        'newDeadline DBMS quiz - 5 -',
+        'hearsay DBMS quiz - 8 -',
+      ],
+    'DBMS quiz tomorrow, i think': ['hearsay DBMS quiz - 5 -'],
+    'DBMS quiz tomorrow i heard': ['hearsay DBMS quiz - 5 -'],
+    'I heard its postponed to friday': ['hearsay - - - 8 -'],
+  });
+
   group('deleted messages', () {
     test('a placeholder gives nothing', () {
       expect(read('This message was deleted', deleted: true), isEmpty);

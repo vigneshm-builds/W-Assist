@@ -34,9 +34,10 @@ class ClauseSplitter {
         '${anyOf(lexicon.words('conjunction'))}$notBeforeWord',
         caseSensitive: false,
       ),
-      // "It is" before a change word, and "if", start a part but belong to it.
+      // "It is" before a change word, and "if", start a part but belong to it,
+      // as does a word of doubt right before them: "i heard its postponed".
       _opener = unicodeRegExp(
-        '$notAfterWord(?<!${anyOf(wordsOf(lexicon, ['conditional', 'wishWord']))}'
+        '$notAfterWord(?<!${anyOf(wordsOf(lexicon, ['conditional', 'wishWord', 'hearsay', 'hedge']))}'
         '[ \\t]+(?:that[ \\t]+)?)(?=${anyOf(lexicon.words('conditional'))}$notBeforeWord'
         '|${anyOf(lexicon.words('itIs'))}[ \\t]+'
         '(?:${anyOf(wordsOf(lexicon, ['linkingWord', 'notWord', 'itLink']))}[ \\t]+)*'
@@ -44,7 +45,7 @@ class ClauseSplitter {
         caseSensitive: false,
       ),
       _wish = unicodeRegExp(
-        '$notAfterWord${anyOf(wordsOf(lexicon, ['wishWord', 'attemptWord']))}'
+        '$notAfterWord${anyOf(wordsOf(lexicon, ['wishWord', 'attemptWord', 'hearsay']))}'
         '$notBeforeWord',
         caseSensitive: false,
       ),
@@ -140,19 +141,37 @@ class ClauseSplitter {
     Piece between(int from, int to) =>
         read(sentence.substring(spans[from].$1, spans[to].$2).trim());
 
+    // "Quiz tomorrow, not sure but its postponed": the doubt is about the
+    // change after it.
+    bool doubtsNext(int i, PartTraits lead) {
+      if (!lead.complete || !lead.hasDate || i + 1 == spans.length) {
+        return false;
+      }
+      final doubt = traits(between(i, i));
+      if (!doubt.doubted || doubt.remarks || doubt.asks || doubt.hasDate) {
+        return false;
+      }
+      final next = traits(between(i + 1, i + 1));
+      return next.changes &&
+          isEmptyTopic(doubt.topic) &&
+          isEmptyTopic(next.topic);
+    }
+
     final parts = <(int, int)>[];
     var first = 0;
     for (var i = 1; i < spans.length; i++) {
       final lead = between(first, i - 1);
+      final before = traits(lead);
       // "assignment 2 and 3 moved": the 3 is part of the list before it.
       final listed =
           listedNumbers(between(first, i)).length > listedNumbers(lead).length;
       if (!listed &&
-          _cutsBefore(
-            traits(between(i, i)),
-            traits(lead),
-            _isApart(sentence, spans[i - 1].$2, spans[i].$1),
-          )) {
+          (doubtsNext(i, before) ||
+              _cutsBefore(
+                traits(between(i, i)),
+                before,
+                _isApart(sentence, spans[i - 1].$2, spans[i].$1),
+              ))) {
         parts.add((first, i - 1));
         first = i;
       }
@@ -284,13 +303,14 @@ class ClauseSplitter {
         read(sentence.substring(from, to)).dates.isNotEmpty;
 
     final spans = <(int, int)>[];
-    // "DBMS quiz tomorrow hope it gets postponed". A few tries are enough and
-    // keep a long line quick.
+    // "DBMS quiz tomorrow hope it gets postponed", "... i heard its postponed".
+    // A few tries are enough and keep a long line quick.
     final wishes = _wish.allMatches(sentence.substring(start, end)).take(8);
     for (final wish in wishes) {
       final at = start + wish.start;
       if (wish.start == 0 || !dated(start, at) || !names(start, at)) continue;
-      if (!traits(read(sentence.substring(at, end))).wishes) continue;
+      final doubt = traits(read(sentence.substring(at, end)));
+      if (!doubt.wishes && !(doubt.remarks && doubt.changes)) continue;
       return [
         ..._atNewTopics(sentence, (start, at), read, traits, startsWithTopic),
         (at, end),
