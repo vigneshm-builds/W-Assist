@@ -2310,6 +2310,39 @@ void main() {
       text: ['DBMS quiz', 'OS quiz'],
   });
 
+  only('a plan or a guess after a question gives no day', doubts, [
+    for (final rest in [
+      'i will submit friday',
+      'we will submit on friday',
+      'we can submit on friday',
+      'lets submit friday',
+      'i thought friday is last date',
+      'friday is last date right',
+      'i need to submit by friday',
+      'those who submit tomorrow',
+      'we will submit on friday due to rain',
+    ])
+      'What about OS assignment 2, $rest',
+  ]);
+
+  table('the last day after a question', {
+    for (final rest in [
+      'friday is last date',
+      'friday is the last day',
+      'due friday',
+      'friday is the deadline',
+      'submit by friday',
+      'everyone must submit by friday',
+      'we have to submit by friday',
+      'need to submit by friday',
+      'we should submit by friday',
+    ])
+      'What about OS assignment 2, $rest': [
+        'question OS assignment 2 - -',
+        'newDeadline OS assignment 2 8 -',
+      ],
+  });
+
   group('deleted messages', () {
     test('a placeholder gives nothing', () {
       expect(read('This message was deleted', deleted: true), isEmpty);

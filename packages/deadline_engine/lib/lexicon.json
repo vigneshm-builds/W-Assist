@@ -286,6 +286,8 @@
     "vocative": ["guys", "bro", "sir", "mam", "ma'am", "madam", "hi", "hello", "hey", "da", "dei", "di", "machi", "macha", "friends", "everyone", "btw", "then", "and", "so", "but"],
     "teacher": ["sir", "mam", "ma'am", "madam"],
     "polite": ["please", "pls", "plz", "kindly"],
+    "lastDay": ["last date", "last day", "due", "deadline", "must submit", "have to submit", "has to submit", "need to submit", "needs to submit", "should submit"],
+    "planWord": ["i", "right", "thought"],
     "orderWord": ["submit", "last date", "due", "deadline"],
     "requestWord": ["ask", "asking", "asked", "request", "requesting", "requested", "lets", "let's", "let us", "need", "want", "tell"],
     "requestAfter": ["pannunga", "panunga", "panna sollunga", "panna solunga", "pannalama", "kudunga", "kelunga", "ketkalam"],

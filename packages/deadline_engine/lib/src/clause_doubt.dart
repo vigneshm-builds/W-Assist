@@ -178,7 +178,10 @@ class DoubtReader {
   late final _changed = wholeWord(
     wordsOf(_lexicon, ['change', 'postponed', 'cancel', 'extend']),
   );
-  late final _orderInside = wholeWord(_lexicon.words('orderWord'));
+  late final _lastDay = unicodeRegExp(
+    '$notAfterWord(?!${anyOf(_lexicon.words('reasonWord'))}$notBeforeWord)'
+    '${anyOf(_lexicon.words('lastDay'))}$notBeforeWord',
+  );
   late final _askingToSubmit = {..._asking, ..._submitWords, 'to'};
 
   static RegExp _start(Iterable<String> words) =>
@@ -371,11 +374,13 @@ class DoubtReader {
       piece.dates.isNotEmpty && _order.hasMatch(_opened(piece.normalised));
 
   /// "Tomorrow is the last date", "need to submit by friday": the answer to a
-  /// question about a task, which it need not name again.
+  /// question about a task, which it need not name again. "I will submit
+  /// friday", "lets submit friday" and "i thought friday is last date" are not.
   bool tellsLastDay(Piece piece) =>
-      isOrder(piece) ||
-      piece.dates.length == 1 &&
-          _orderInside.hasMatch(piece.normalised) &&
-          isEmptyTopic(_topics.topic(piece)) &&
-          read(piece) == null;
+      !_lexicon.has('planWord', piece.normalised) &&
+      (isOrder(piece) ||
+          piece.dates.length == 1 &&
+              _lastDay.hasMatch(piece.normalised) &&
+              isEmptyTopic(_topics.topic(piece)) &&
+              read(piece) == null);
 }
