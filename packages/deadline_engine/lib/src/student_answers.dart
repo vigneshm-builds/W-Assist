@@ -101,10 +101,23 @@ extension StudentAnswers on DeadlineBook {
   }
 
   void _setOwnDate(TrackedDeadline known, SetDate edit) {
-    // An answer given later is the student's last word. Both can be about one
-    // deadline only since an older message showed two to be the same.
-    final answeredLater = known.answered?.until.isAfter(edit.madeAt) ?? false;
-    final due = answeredLater && known.deadline.due.compareTo(edit.due) < 0
+    // An answer given later is the student's last word, though it took effect
+    // at its message, before this.
+    bool isLater(DateTime? answeredAt) =>
+        answeredAt?.isAfter(edit.madeAt) ?? false;
+    final chosenLater = {
+      for (final a in answeredChoices)
+        if (identical(a.chosen, known) && isLater(a.until)) a.said.clause.type,
+    };
+    if (chosenLater.contains(MessageClass.cancellation) &&
+        known.deadline.status == DeadlineStatus.cancelled) {
+      return known.countEdit();
+    }
+    final hasLaterDate =
+        isLater(known.answered?.until) ||
+        chosenLater.contains(MessageClass.change) ||
+        chosenLater.contains(MessageClass.newDeadline);
+    final due = hasLaterDate && known.deadline.due.compareTo(edit.due) < 0
         ? known.deadline.due
         : edit.due;
     known
@@ -293,6 +306,8 @@ extension StudentAnswers on DeadlineBook {
   void _pick(TrackedDeadline known, Said said, Question asked) {
     switch (said.clause.type) {
       case MessageClass.cancellation:
+        // Chosen after the student gave the date, so it is no news.
+        known.hasOwnDate = false;
         return cancel(known, said, _chosen);
       case MessageClass.postponedNoDate:
         return postpone(known, said, _chosen);

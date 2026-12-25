@@ -609,6 +609,56 @@ void main() {
       expect(listed(result), contains('DBMS assignment 1: 8'));
     });
 
+    group('given after the student set a date', () {
+      final due10 = say('DBMS assignment 2 due 10 Jan', at(4), id: 'a2');
+
+      test('wins when it is earlier', () {
+        final result = run(
+          [a1, due10, vague],
+          [
+            setDate('a2#0', jan(9), when: at(5, 19)),
+            choose(question, deadline: 'a2#0', when: at(5, 21)),
+          ],
+        );
+        expect(titled(result, 'DBMS assignment 2').due, jan(8));
+        expect(result.questions, isEmpty);
+      });
+
+      test('cancels', () {
+        final off = say('DBMS assignment cancelled', at(5), id: 'off');
+        for (final setAt in [at(4, 20), at(5, 19)]) {
+          final edits = [setDate('a2#0', jan(9), when: setAt)];
+          final asked = run([a1, due10, off], edits);
+          expect(kinds(asked), [QuestionKind.whichDeadline]);
+          final result = run(
+            [a1, due10, off],
+            [...edits, choose('off#0?', deadline: 'a2#0', when: at(5, 21))],
+          );
+          expect(
+            titled(result, 'DBMS assignment 2').status,
+            DeadlineStatus.cancelled,
+            reason: '$setAt',
+          );
+          expect(result.questions, isEmpty, reason: '$setAt');
+        }
+      });
+
+      test('asks which date is right, once', () {
+        final edits = [
+          setDate('a2#0', jan(5), when: at(4, 20)),
+          choose(question, deadline: 'a2#0'),
+        ];
+        final asked = run(chat, edits);
+        expect(kinds(asked), [QuestionKind.ownDateChanged]);
+        final result = run(chat, [
+          ...edits,
+          answer(asked.questions.single.id, jan(8), when: at(5, 21)),
+        ]);
+        expect(titled(result, 'DBMS assignment 2').due, jan(8));
+        expect(result.questions, isEmpty);
+      });
+    });
+
     test('settles whether an announcement is new', () {
       final asked = [
         a2,
