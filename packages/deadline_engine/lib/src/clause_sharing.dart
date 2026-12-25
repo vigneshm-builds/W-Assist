@@ -49,9 +49,15 @@ class Sharer {
     '(?:[^\\p{L}\\p{N}]|${anyOf(_lexicon.words('vocative'))}$notBeforeWord)*\$',
   );
 
-  /// "Uploaded", "will be announced", "not needed", anywhere.
+  /// "Uploaded", but not "to be uploaded", anywhere.
+  late final _handedOut = unicodeRegExp(
+    '$notAfterWord(?<!be[ \\t]+)${anyOf(_lexicon.words('handedOut'))}'
+    '$notBeforeWord',
+  );
+
+  /// "Corrected", "will be announced", "not needed", anywhere.
   late final _handledWord = unicodeRegExp(
-    '$notAfterWord(?:(?<!be[ \\t]+)${anyOf(_lexicon.words('handedOut'))}'
+    '$notAfterWord(?:(?<!be[ \\t]+)${anyOf(_lexicon.words('handedBack'))}'
     '|will[ \\t]+be[ \\t]+${anyOf(_lexicon.words('handedOut'))}'
     '|(?:(?:will|to)(?:[ \\t]+be)?'
     '|${anyOf(_lexicon.words('negation'))}(?:[ \\t]+(?:yet|been))*)[ \\t]+'
@@ -92,7 +98,7 @@ class Sharer {
 
   /// "Later", "marks", "dont bring": not for the day of the task beside it.
   late final _notToday = unicodeRegExp(
-    '$notAfterWord(?:${anyOf(_lexicon.words('notToday'))}'
+    '$notAfterWord(?:${anyOf(wordsOf(_lexicon, ['notToday', 'resultWord']))}'
     '|(?!${anyOf(_lexicon.words('noWord'))}$notBeforeWord)'
     '${anyOf(_lexicon.words('negation'))}'
     '(?![ \\t]+${anyOf(_lexicon.words('forgetWord'))}))$notBeforeWord',
@@ -166,7 +172,9 @@ class Sharer {
   /// task it must be for the day too, or add nothing.
   bool namesTask(Piece part, {required bool alone}) {
     final topic = _topics.topic(part);
-    if (part.dates.isNotEmpty || isEmptyTopic(topic) || isSettled(part)) {
+    if (part.dates.isNotEmpty ||
+        isEmptyTopic(topic) ||
+        isSettled(part, alone: alone)) {
       return false;
     }
     final bare = _topics.isBare(part);
@@ -183,10 +191,13 @@ class Sharer {
 
   /// "Record done", "record is tough", "uploaded", "not needed", "no quiz",
   /// "due to the exam": a task that is over, only spoken of, or the reason for
-  /// something else.
-  bool isSettled(Piece part) {
+  /// something else. On a line [alone] an assignment that was given out is still
+  /// to be done, unless only its answers or marks were.
+  bool isSettled(Piece part, {bool alone = false}) {
     final text = part.normalised;
-    return _reasonFirst.hasMatch(text) ||
+    return _handedOut.hasMatch(text) &&
+            (!alone || _lexicon.has('resultWord', text)) ||
+        _reasonFirst.hasMatch(text) ||
         _handledWord.hasMatch(text) ||
         _topics.kindWords(text).any((k) {
           final after = text.substring(k.end);

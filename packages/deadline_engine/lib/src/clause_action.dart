@@ -47,6 +47,7 @@ class ActionReader {
       _statements,
       _postponing,
       _new,
+      _noTask,
       _passing;
   final RegExp _mention, _negation, _negationAfter, _negatedVerb, _absent;
   final RegExp _weak,
@@ -81,6 +82,7 @@ class ActionReader {
       },
       _postponing = wordsOf(lexicon, ['postponed', 'postponeVerb']).toSet(),
       _new = lexicon.words('newDate').toSet(),
+      _noTask = lexicon.words('noTask').toSet(),
       _passing = {
         ...wordsOf(lexicon, [
           'linkingWord',
@@ -361,8 +363,8 @@ class ActionReader {
     return thing != null && _between.hasMatch(before.substring(thing.end));
   }
 
-  /// What changes in [piece] when that is not the task: a known other thing,
-  /// or a word nobody knows, which stands nearest before the change. "Seminar
+  /// What changes in [piece] when that is not the task: a known other thing, or
+  /// a word that nobody knows or that names no task, which stands nearest before the change. "Seminar
   /// moved to friday" and "Lakshmi moved to friday" may mean anything; in "sir
   /// finally moved to friday" and "Lakshmi moved it" someone moves the task.
   ({String? unknown})? otherThing(Piece piece) {
@@ -391,7 +393,10 @@ class ActionReader {
         .map((m) => m[0]!)
         .where((w) => !_passing.contains(w) && !w.endsWith('ly'))
         .lastOrNull;
-    if (nearest == null || _lexicon.knows(nearest)) return null;
+    if (nearest == null ||
+        _lexicon.knows(nearest) && !_noTask.contains(nearest)) {
+      return null;
+    }
     final at = piece.text.toLowerCase().indexOf(nearest);
     return (
       unknown: at < 0 ? nearest : piece.text.substring(at, at + nearest.length),

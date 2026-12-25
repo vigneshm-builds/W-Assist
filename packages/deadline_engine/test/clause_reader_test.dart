@@ -1671,6 +1671,7 @@ void main() {
       ],
     'Friday:\nDBMS quiz unit 1\nOS assignment 2 uploaded in classroom': [
       'newDeadline DBMS quiz - 8 -',
+      'newDeadline OS assignment 2 8 -',
     ],
     'Friday:\nOS record with sign, DBMS quiz unit 1': [
       'newDeadline OS record - 8 -',
@@ -2064,6 +2065,22 @@ void main() {
       text: ['newDeadline DBMS quiz - 8 -'],
   });
 
+  table('a new word before a change moves no task beside it', {
+    for (final word in [
+      'answers',
+      'solutions',
+      'classroom',
+      'signature',
+      'topics',
+      'slides',
+      'CAT',
+    ])
+      'DBMS quiz friday. $word postponed': [
+        'newDeadline DBMS quiz - 8 -',
+        'postponedNoDate $word - - - -',
+      ],
+  });
+
   table('hearsay leaves the deadline before it standing', {
     for (final heard in [
       ', i heard its postponed to friday',
@@ -2082,6 +2099,31 @@ void main() {
     'DBMS quiz tomorrow, i think': ['hearsay DBMS quiz - 5 -'],
     'DBMS quiz tomorrow i heard': ['hearsay DBMS quiz - 5 -'],
     'I heard its postponed to friday': ['hearsay - - - 8 -'],
+  });
+
+  table('a line under a day', {
+    for (final line in [
+      '(posted in classroom)',
+      'uploaded in classroom',
+      'given last week',
+      'already posted',
+    ])
+      'Friday:\nDBMS assignment 2 $line\nOS record': [
+        'newDeadline DBMS assignment 2 8 -',
+        'newDeadline OS record - 8 -',
+      ],
+    for (final line in [
+      'not needed',
+      'over',
+      'done',
+      'corrected',
+      'marks posted',
+      'solutions uploaded',
+      'will be posted soon',
+    ])
+      'Friday:\nDBMS assignment 2 $line\nOS record': [
+        'newDeadline OS record - 8 -',
+      ],
   });
 
   group('deleted messages', () {
