@@ -78,7 +78,20 @@ class DueDate implements Comparable<DueDate> {
 }
 
 /// The sort of work a deadline is for.
-enum TaskKind { assignment, record, quiz, exam, project, fee, form, other }
+enum TaskKind {
+  assignment,
+  record,
+  quiz,
+  exam,
+  viva,
+  practical,
+  presentation,
+  retest,
+  project,
+  fee,
+  form,
+  other,
+}
 
 /// What a clause is about.
 class Topic {

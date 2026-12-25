@@ -1993,7 +1993,9 @@ void main() {
       'as sir is on leave friday',
     ])
       for (final change in ['postponed', 'moved', 'extended'])
-        'DBMS quiz $change $reason': ['postponedNoDate DBMS quiz - - -'],
+        // "Extended till friday" gives the new day.
+        if (change != 'extended' || !reason.contains('till'))
+          'DBMS quiz $change $reason': ['postponedNoDate DBMS quiz - - -'],
     'DBMS assignment extended due to holiday on friday': [
       'postponedNoDate DBMS assignment - - -',
     ],
@@ -2100,13 +2102,15 @@ void main() {
 
   table('more kinds of work', {
     for (final (name, kind) in [
-      ('viva', 'exam'),
-      ('practical', 'exam'),
-      ('practicals', 'exam'),
-      ('presentation', 'exam'),
+      ('viva', 'viva'),
+      ('practical', 'practical'),
+      ('practicals', 'practical'),
+      ('practical exam', 'exam'),
+      ('practical exams', 'exam'),
+      ('presentation', 'presentation'),
       ('CAT', 'exam'),
       ('cat', 'exam'),
-      ('retest', 'quiz'),
+      ('retest', 'retest'),
     ]) ...{
       'DBMS $name on friday': ['newDeadline DBMS $kind - 8 -'],
       'DBMS $name moved to friday': ['change DBMS $kind - 8 -'],
@@ -2133,9 +2137,18 @@ void main() {
     'Feeding my cat, back on friday': [],
     'DBMS quiz friday. My cat is sick': ['newDeadline DBMS quiz - 8 -'],
     'DBMS viva tomorrow and OS record friday': [
-      'newDeadline DBMS exam - 5 -',
+      'newDeadline DBMS viva - 5 -',
       'newDeadline OS record - 8 -',
     ],
+    for (final (name, kind) in [
+      ('viva', 'viva'),
+      ('practicals', 'practical'),
+      ('presentation', 'presentation'),
+      ('retest', 'retest'),
+    ]) ...{
+      'No $name tomorrow': ['cancellation - $kind - - 5'],
+      'DBMS $name is not happening': ['cancellation DBMS $kind - - -'],
+    },
   });
 
   test('the subject stays beside an unknown word', () {

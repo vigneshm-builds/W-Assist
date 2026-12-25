@@ -419,10 +419,17 @@ class ActionReader {
   int? _calledOff(Piece piece) =>
       _noKind(piece) ?? _illa(piece) ?? _notThere(piece);
 
-  /// A quiz takes place or does not; a record is something a student can lack,
-  /// so "I don't have the record" calls nothing off.
-  static bool _isEvent(TaskKind kind) =>
-      kind == TaskKind.quiz || kind == TaskKind.exam;
+  /// A quiz or a viva takes place or does not; a record is something a student
+  /// can lack, so "I don't have the record" calls nothing off.
+  static bool isEvent(TaskKind kind) => switch (kind) {
+    TaskKind.quiz ||
+    TaskKind.exam ||
+    TaskKind.viva ||
+    TaskKind.practical ||
+    TaskKind.presentation ||
+    TaskKind.retest => true,
+    _ => false,
+  };
 
   /// "No quiz tomorrow", "no DBMS quiz", "we won't have a quiz".
   int? _noKind(Piece piece) {
@@ -430,7 +437,7 @@ class ActionReader {
     final names = _topics.subjectsIn(piece);
     for (final found in _topics.kindWords(text)) {
       final rest = text.substring(found.end);
-      final event = _isEvent(found.kind);
+      final event = isEvent(found.kind);
       if (!_dayFollows.hasMatch(rest) &&
           !(event && _restFollows.hasMatch(rest))) {
         continue;
@@ -488,7 +495,7 @@ class ActionReader {
       final kind = _topics.kindWords(text.substring(0, m.start)).lastOrNull;
       if (rest != null &&
           kind != null &&
-          _isEvent(kind.kind) &&
+          isEvent(kind.kind) &&
           _between.hasMatch(text.substring(kind.end, m.start))) {
         return m.end + rest.end;
       }
