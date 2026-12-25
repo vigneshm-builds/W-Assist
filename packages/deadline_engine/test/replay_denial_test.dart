@@ -397,9 +397,37 @@ void main() {
       }
     });
 
-    test('is silent from the one who moved it', () {
-      final result = denying('DBMS assignment 2 is not extended', by: 'Priya');
-      expect(result.questions, isEmpty);
+    test('takes the move back when the mover says it', () {
+      for (final text in [
+        'DBMS assignment 2 is not extended',
+        'DBMS assignment 2 not extended da',
+        'DBMS assignment 2 extended illa',
+        'Sir didnt extend DBMS assignment 2',
+      ]) {
+        for (final time in [at(5, 10), at(7, 10)]) {
+          final result = denying(text, by: 'Priya', time: time);
+          expect(kinds(result), [QuestionKind.conflict], reason: text);
+          final d = result.deadlines.single;
+          expect(d.due, jan(8), reason: text);
+          expect(d.reminderDates, [jan(6), jan(8)], reason: text);
+        }
+      }
+    });
+
+    test('from the mover is silent when it only refuses more', () {
+      for (final text in [
+        'No extension',
+        'No extension for DBMS assignment 2',
+        'DBMS assignment 2 will not be extended again',
+        'DBMS assignment 2 due 8 Jan. No extension',
+        'No extension for DBMS assignment 2. Submit by 8 Jan',
+        'DBMS assignment 2 is not extended. Submit by 8 Jan only',
+        'DBMS assignment 2 is not cancelled',
+      ]) {
+        final result = denying(text, by: 'Priya');
+        expect(result.questions, isEmpty, reason: text);
+        expect(listed(result), ['DBMS assignment 2: 8'], reason: text);
+      }
     });
 
     test('asks at any time after the move when it names the work', () {
@@ -520,6 +548,15 @@ void main() {
       final result = after([confirmed, say('No extension', at(5, 12))]);
       expect(result.questions, isEmpty);
       expect(result.deadlines.single.reminderDates, [jan(8)]);
+    });
+
+    test('denies it by taking it back', () {
+      for (final text in [
+        'DBMS assignment 2 is not extended to 8 Jan',
+        'DBMS assignment 2 not extended da',
+      ]) {
+        expectAsked([confirmed, say(text, at(5, 12))], [jan(6), jan(8)]);
+      }
     });
 
     test('is not someone who gave no date', () {
@@ -864,12 +901,17 @@ void main() {
       expect(result.questions, isEmpty);
     });
 
-    test('is silent from the mover, unless taken back', () {
-      const text = 'DBMS assignment 2 is not moved to 8 Jan';
-      expect(after(text, by: 'Priya').questions, isEmpty);
-      expect(kinds(after('Sorry, $text', by: 'Priya')), [
-        QuestionKind.conflict,
-      ]);
+    test('takes it back when the mover says it', () {
+      for (final text in [
+        'DBMS assignment 2 is not extended to 8 Jan',
+        'Sorry, DBMS assignment 2 is not moved to 8 Jan',
+        'Extended to 8 Jan illa',
+      ]) {
+        final result = after(text, by: 'Priya');
+        expect(kinds(result), [QuestionKind.conflict], reason: text);
+        expect(result.deadlines.single.reminderDates, [jan(6), jan(8)]);
+      }
+      expect(after('No extension, 8 Jan only', by: 'Priya').questions, isEmpty);
     });
   });
 

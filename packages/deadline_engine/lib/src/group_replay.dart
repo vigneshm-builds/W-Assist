@@ -551,12 +551,12 @@ class GroupReplay {
         (_has('cancel', said) || _has('furtherWord', said))) {
       return const {};
     }
-    // The apology may stand in another sentence than the denial.
-    final retracts = _lexicon.has(
-      'retraction',
-      _lexicon.normalise(said.message.text),
-    );
     final refusesDate = reading != null && _refusesMoveTo(reading, said);
+    // The apology may stand in another sentence than the denial.
+    final retracts =
+        refusesDate ||
+        _refusesVerb(said) ||
+        _lexicon.has('retraction', _lexicon.normalise(said.message.text));
     return {
       for (final t in _named(said))
         t: ?reading == null || refusesDate && _names(reading, t.deadline.due)
@@ -574,11 +574,7 @@ class GroupReplay {
   /// 8 Jan" refuse something else.
   bool _refusesMoveTo(DateReading reading, Said said) {
     if (_has('furtherWord', said)) return false;
-    // As the clause reader saw it, so that the place of the date fits.
-    final text = _lexicon
-        .normalise(said.clause.text)
-        .trim()
-        .replaceAll(RegExp(r'\s+'), ' ');
+    final text = _textOf(said);
     if (reading.end > text.length) return false;
     // "8 Jan ku extension illa".
     final after = text.substring(reading.end);
@@ -587,15 +583,37 @@ class GroupReplay {
     }
     final words = _changeWord.allMatches(text).toList();
     final at = words.lastIndexWhere((w) => w.end <= reading.start);
-    if (at < 0 ||
-        !_toDate.hasMatch(text.substring(words[at].end, reading.start))) {
-      return false;
-    }
-    final since = at == 0 ? 0 : words[at - 1].end;
-    return _negation.hasMatch(text.substring(since, words[at].start)) ||
-        // "Extended to 8 Jan illa".
-        words.length == 1 && _negationAfter.hasMatch(after);
+    return at >= 0 &&
+        _toDate.hasMatch(text.substring(words[at].end, reading.start)) &&
+        _isRefused(text, words, at);
   }
+
+  /// Whether [said] is like "not extended da", which can take back a move by
+  /// its own sender. "No extension" from the same sender only refuses more.
+  bool _refusesVerb(Said said) {
+    final text = _textOf(said);
+    final words = _changeWord.allMatches(text).toList();
+    final nouns = _lexicon.words('changeNoun');
+    return words.indexed.any(
+      (w) => !nouns.contains(w.$2[0]) && _isRefused(text, words, w.$1),
+    );
+  }
+
+  /// Whether the word at [at] of the changing [words] in [text] is refused, as
+  /// in "not extended" or "extended to 8 Jan illa".
+  bool _isRefused(String text, List<Match> words, int at) =>
+      _negation.hasMatch(
+        text.substring(at == 0 ? 0 : words[at - 1].end, words[at].start),
+      ) ||
+      words.length == 1 &&
+          _negationAfter.hasMatch(text.substring(words[at].end));
+
+  /// The text of [said] as the clause reader saw it, so that the place of its
+  /// date fits.
+  String _textOf(Said said) => _lexicon
+      .normalise(said.clause.text)
+      .trim()
+      .replaceAll(RegExp(r'\s+'), ' ');
 
   /// The date in [reading] from which [known] was just moved to a later one, or
   /// null when it was not.
