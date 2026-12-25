@@ -101,6 +101,14 @@ extension StudentAnswers on DeadlineBook {
       position,
       datedBy: '',
     );
+    tracked[id]!.announcements.add((
+      clauseId: id,
+      topic: topic,
+      title: titleOf(topic, edit.title),
+      due: due,
+      alternative: null,
+      at: edit.madeAt,
+    ));
     if (!namesSubject(topic) && topic.kind == null) return;
     settleDenials(topic, due);
     questions.settleNew(topic, due);

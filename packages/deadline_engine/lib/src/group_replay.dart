@@ -7,6 +7,7 @@ import 'clause_links.dart';
 import 'clause_words.dart';
 import 'date_reader.dart';
 import 'deadline_book.dart';
+import 'edited_work.dart';
 import 'lexicon.dart';
 import 'matcher.dart';
 import 'model.dart';
@@ -21,6 +22,7 @@ import 'tracked_deadline.dart';
 class GroupReplay {
   final Lexicon _lexicon;
   final DeadlineBook _book;
+  final EditedWork _edited;
   var _position = 0;
 
   /// A class as the place or time of something: "in the DBMS class", "after 2nd
@@ -60,10 +62,13 @@ class GroupReplay {
   final _waiting = <StudentEdit>[];
 
   GroupReplay(
-    this._lexicon,
+    Lexicon lexicon,
     StudentEdits edits, {
     required Topic Function(String title) topicOf,
-  }) : _book = DeadlineBook(edits, topicOf: topicOf);
+  }) : this._(lexicon, DeadlineBook(edits, topicOf: topicOf));
+
+  GroupReplay._(this._lexicon, this._book)
+    : _edited = EditedWork(_book, _lexicon);
 
   List<Deadline> get deadlines => _book.deadlines;
 
@@ -88,6 +93,7 @@ class GroupReplay {
         position: _position,
       );
       _book.events++;
+      _edited.note(said);
       if (_book.leaveOutClause(said)) continue;
       switch (clause.type) {
         case MessageClass.newDeadline:
@@ -125,10 +131,14 @@ class GroupReplay {
           t,
     ];
 
-    var repeated = fits.where((t) => _reads(reading, t.deadline.due)).toList();
+    var repeated = fits.where((t) => reads(reading, t.deadline.due)).toList();
     if (fits.isEmpty) repeated = _lessNamed(said, reading);
     final isEdited = _book.edits.haveEdited(clauseIdOf(said));
-    if (_standsApart(said, reading, repeated.isEmpty ? fits : repeated)) {
+    if (_edited.standsApart(
+      said,
+      reading,
+      repeated.isEmpty ? fits : repeated,
+    )) {
       return _book.create(said, reading);
     }
     if (repeated.isNotEmpty) return _repeat(repeated, said, reading);
@@ -145,62 +155,6 @@ class GroupReplay {
       return _book.askAbout(said, QuestionKind.whichDeadline, fits, reading);
     }
     _redate(fits.single, said, reading);
-  }
-
-  /// Whether [said] stays a deadline of its own although [others] seem to be
-  /// the same work, as the student saw it on its own when making an edit.
-  ///
-  /// An older message, or an answer, can join the two later. Unless they are
-  /// surely the same the edit must not reach what else the other stands for:
-  /// the student may have kept that, or never seen it.
-  bool _standsApart(
-    Said said,
-    DateReading reading,
-    List<TrackedDeadline> others,
-  ) {
-    final id = clauseIdOf(said);
-    // The answer itself makes it a deadline of its own.
-    if (_book.edits.isAnsweredNew(id)) return false;
-    if (_book.edits.haveEdited(id)) {
-      return others.length != 1 || !_isSurelySame(others.single, said, reading);
-    }
-    bool isMarkedByUndo(TrackedDeadline t) =>
-        _book.edits.undoWouldMark(id, other: t.deadline.id);
-    if (others.any(isMarkedByUndo)) return true;
-    // Only with two dates does it ask for its own date, and could it lose one
-    // to a deadline that has the other.
-    if (reading.alternative == null || others.isEmpty) return false;
-    // With a single name the other is the deadline that was asked about. With
-    // more, one of them may have been listed on its own.
-    if (_book.edits.dateFor(id) != null &&
-        (others.length > 1 || others.single.announcedAs.length > 1)) {
-      return true;
-    }
-    return others.every((t) => _book.wasMadeAfter(t, said));
-  }
-
-  bool _isCalled(Said said, ({Topic topic, String title}) name) {
-    final Clause(:topic, :text) = said.clause;
-    return name.topic == topic &&
-        _lexicon.normalise(name.title) ==
-            _lexicon.normalise(titleOf(topic, text));
-  }
-
-  /// Whether [said] is just a later announcement of [known] and of nothing
-  /// else.
-  bool _isSurelySame(TrackedDeadline known, Said said, DateReading reading) {
-    final topic = said.clause.topic;
-    final Deadline(:id, :history) = known.deadline;
-    if (!known.announcedAs.every((a) => _isCalled(said, a)) ||
-        _book.questions.hasDoubtful(id, founderId: history.first.messageId)) {
-      return false;
-    }
-    if (_reads(reading, known.deadline.due)) return true;
-    return topic.number != null &&
-        reading.alternative == null &&
-        history.first.at != said.message.sentAt &&
-        !known.isOldNews(said.message, reading.due) &&
-        known.disagreeing(said.message, reading.due).isEmpty;
   }
 
   /// Only what the student does has no message.
@@ -221,7 +175,7 @@ class GroupReplay {
     final topic = said.clause.topic;
     final sentAt = said.message.sentAt;
     bool isSame(Deadline d) {
-      final sameDate = _reads(reading, d.due);
+      final sameDate = reads(reading, d.due);
       if (!namesSubject(topic) && topic.kind == null) {
         return sameDate && topic == d.topic && _sameTitle(said, d);
       }
@@ -256,7 +210,7 @@ class GroupReplay {
   List<TrackedDeadline> _lessNamed(Said said, DateReading reading) {
     final topic = said.clause.topic;
     if (topic.kind == null && topic.number == null) return const [];
-    bool sameDate(TrackedDeadline t) => _reads(reading, t.deadline.due);
+    bool sameDate(TrackedDeadline t) => reads(reading, t.deadline.due);
 
     final unnumbered = _current(said, (d) => sameWork(topic, d.topic));
     final same = unnumbered.where(sameDate).take(1).toList();
@@ -472,7 +426,7 @@ class GroupReplay {
     final cancelled = _denied(said);
     final sameDate = [
       for (final t in cancelled)
-        if (reading != null && _reads(reading, t.deadline.due)) t,
+        if (reading != null && reads(reading, t.deadline.due)) t,
     ];
     final moved = _deniedMoves(said);
     if (moved.length + sameDate.length > 1) {
@@ -587,7 +541,7 @@ class GroupReplay {
     DateReading reading,
     TrackedDeadline known,
     Said said,
-  ) => _datesIn(reading)
+  ) => datesIn(reading)
       .where(
         (date) =>
             date.compareTo(known.deadline.due) < 0 &&
@@ -685,7 +639,9 @@ class GroupReplay {
     bool isDismissed = false,
   }) => [
     for (final t in _book.tracked.values)
-      if (t.deadline.status == status &&
+      if ((said.clause.type != MessageClass.newDeadline ||
+              _edited.mayJoin(t, said)) &&
+          t.deadline.status == status &&
           t.isDismissed == isDismissed &&
           test(t.deadline) &&
           !isLongPast(t.deadline, said.message.sentAt) &&
@@ -727,11 +683,6 @@ class GroupReplay {
 bool _sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
 
-List<DueDate> _datesIn(DateReading reading) => [
-  reading.due,
-  ?reading.alternative,
-];
-
 /// Whether "lab" can be short for [deadline].
 bool _isLabWork(Deadline deadline) =>
     deadline.topic.kind == TaskKind.exam ||
@@ -739,8 +690,4 @@ bool _isLabWork(Deadline deadline) =>
 
 /// Whether [due] is one of the dates [reading] may mean.
 bool _names(DateReading reading, DueDate due) =>
-    _datesIn(reading).any((date) => agree(date, due));
-
-/// Whether [reading] tells nothing new about a deadline due on [due].
-bool _reads(DateReading reading, DueDate due) =>
-    _datesIn(reading).any((date) => keepingTime(date, due) == due);
+    datesIn(reading).any((date) => agree(date, due));

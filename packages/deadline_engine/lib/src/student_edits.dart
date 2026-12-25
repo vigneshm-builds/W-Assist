@@ -44,8 +44,9 @@ class StudentEdits {
   /// Every deadline id that the student ever edited.
   final Set<String> _edited;
 
-  /// Those that were ticked, dismissed or given a date, with when.
-  final _markedAt = <String, List<DateTime>>{};
+  /// The edits by deadline id that must reach nothing but what the student saw
+  /// as that deadline.
+  final _marks = <String, List<StudentEdit>>{};
   final _choices = <String, AnswerDeadline>{};
   final _dates = <String, AnswerDate>{};
 
@@ -55,10 +56,12 @@ class StudentEdits {
       _edited = {for (final edit in edits) ?_deadlineOf(edit)} {
     for (final edit in edits) {
       if (edit
-          case Tick(:final deadlineId) ||
-              SetDate(:final deadlineId) ||
-              Dismiss(:final deadlineId)) {
-        _markedAt.putIfAbsent(deadlineId, () => []).add(edit.madeAt);
+          case Tick(:final String? deadlineId, ticked: true) ||
+              SetDate(:final String? deadlineId) ||
+              Dismiss(:final String? deadlineId) ||
+              AnswerDeadline(:final deadlineId)
+          when deadlineId != null) {
+        _marks.putIfAbsent(deadlineId, () => []).add(edit);
       }
     }
     for (final edit in timed) {
@@ -77,16 +80,23 @@ class StudentEdits {
 
   bool haveEdited(String deadlineId) => _edited.contains(deadlineId);
 
-  /// Whether an undo would join the listed deadline with [id] to [other], which
-  /// was marked before, and so mark both.
-  bool undoWouldMark(String id, {required String other}) => undone.any(
-    (u) =>
-        u.deadlineId == other &&
-        u.before.containsKey(id) &&
-        (_markedAt[other] ?? const []).any(
-          (markedAt) => !markedAt.isAfter(u.edit.madeAt),
-        ),
+  /// The edits that ticked, dated, dismissed or chose the deadline [id].
+  List<StudentEdit> marksOn(String id) => _marks[id] ?? const [];
+
+  /// Whether the clause with [clauseId] was undone before [time].
+  bool wasUndone(String clauseId, {required DateTime before}) => undone.any(
+    (u) => u.edit.madeAt.isBefore(before) && u.clauseIds.contains(clauseId),
   );
+
+  /// Whether an undo after [mark] would join the listed deadline with [id] to
+  /// the marked one with [other], and so mark both.
+  bool undoWouldJoin(String id, String other, {required StudentEdit mark}) =>
+      undone.any(
+        (u) =>
+            u.deadlineId == other &&
+            u.before.containsKey(id) &&
+            !mark.madeAt.isAfter(u.edit.madeAt),
+      );
 
   /// Each edit once, oldest first. Of edits made at the same time the one that
   /// can never cause a missed deadline comes last, and so counts.

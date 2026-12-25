@@ -83,13 +83,25 @@ class DeadlineBook {
     List<String> reasons,
   ) {
     links.add(said, known.deadline.id, isJoined: true);
-    if (said.clause.type == MessageClass.newDeadline) _callAs(known, said);
+    if (said.clause case Clause(
+      type: MessageClass.newDeadline,
+      date: final reading?,
+    )) {
+      _addAnnouncement(known, said, reading);
+    }
     known.record(said.message, said.position, to, reasons);
   }
 
-  void _callAs(TrackedDeadline known, Said said) {
+  void _addAnnouncement(TrackedDeadline known, Said said, DateReading reading) {
     final Clause(:topic, :text) = said.clause;
-    known.announcedAs.add((topic: topic, title: titleOf(topic, text)));
+    known.announcements.add((
+      clauseId: clauseIdOf(said),
+      topic: topic,
+      title: titleOf(topic, text),
+      due: reading.due,
+      alternative: reading.alternative,
+      at: said.message.sentAt,
+    ));
   }
 
   void addStep(
@@ -142,7 +154,7 @@ class DeadlineBook {
       datedBy: message.id,
     );
     links.add(said, id, isJoined: true);
-    _callAs(tracked[id]!, said);
+    _addAnnouncement(tracked[id]!, said, reading);
     addStep(tracked[id]!, said, ChangeKind.date, reading.due, applied: true);
     settleDenials(clause.topic, reading.due);
     if (alternative == null) {

@@ -1128,6 +1128,277 @@ void main() {
     });
   });
 
+  group('a missed message that joins a kept entry to an edited one', () {
+    /// The edited entry is `u`, the kept one `k` and the missed message `m`.
+    void check(
+      String name,
+      List<(String, String, DateTime)> chat, {
+      required int keptDay,
+    }) {
+      test(name, () {
+        final all = [
+          for (final (id, text, sentAt) in chat)
+            say(
+              text,
+              sentAt,
+              by: switch (id) {
+                'k' => 'Priya',
+                'm' => 'Bala',
+                _ => 'Arun',
+              },
+              id: id,
+            ),
+        ];
+        final part = [
+          for (final m in all)
+            if (m.id != 'm') m,
+        ];
+        final kept = run(part).deadlines.singleWhere((d) => d.id == 'k#0');
+        expect(kept.due, jan(keptDay));
+        final when = at(7, 20);
+        for (final edit in [
+          dismiss('u#0', when: when),
+          tick('u#0', when: when),
+          setDate('u#0', jan(20), when: when),
+        ]) {
+          for (final messages in [part, all]) {
+            final result = run(messages, [edit]);
+            final still = result.deadlines.where(
+              (d) =>
+                  d.status == DeadlineStatus.open &&
+                  !d.ticked &&
+                  d.reminderDates.contains(jan(keptDay)),
+            );
+            expect(still, isNotEmpty, reason: '$edit');
+            if (edit is SetDate) {
+              expect(
+                result.deadlines.map((d) => d.due),
+                contains(jan(20)),
+                reason: '$edit',
+              );
+            }
+          }
+        }
+      });
+    }
+
+    check('a move, before the number was named', [
+      ('u', 'DBMS assignment due 12 Jan', at(4)),
+      ('m', 'DBMS assignment moved to 14 Jan', at(5)),
+      ('k', 'DBMS assignment 2 due 14 Jan', at(6)),
+    ], keptDay: 14);
+
+    check('a move, and the subject left out later', [
+      ('u', 'DBMS assignment 2 due 12 Jan', at(4)),
+      ('m', 'DBMS assignment 2 moved to 14 Jan', at(5)),
+      ('k', 'Assignment 2 due 14 Jan', at(6)),
+    ], keptDay: 14);
+
+    check('an extension, before the subject was named', [
+      ('u', 'Quiz on 12 Jan', at(4)),
+      ('m', 'Quiz extended by 2 days', at(5)),
+      ('k', 'DBMS quiz on 14 Jan', at(6)),
+    ], keptDay: 14);
+
+    check('a move of the one that has passed', [
+      ('u', 'DBMS quiz on 5 Jan', at(3)),
+      ('m', 'DBMS quiz moved to 12 Jan', at(4)),
+      ('k', 'DBMS quiz on 12 Jan', at(7)),
+    ], keptDay: 12);
+
+    check('a move of the numbered one that has passed', [
+      ('u', 'DBMS quiz 2 on 5 Jan', at(3)),
+      ('m', 'DBMS quiz 2 moved to 12 Jan', at(4)),
+      ('k', 'DBMS quiz 2 on 12 Jan', at(7)),
+    ], keptDay: 12);
+
+    check('a move away from a date that has passed', [
+      ('u', 'DBMS assignment 2 due 12 Jan', at(4)),
+      ('early', 'DBMS assignment 2 moved to 5 Jan', at(4, 19)),
+      ('m', 'DBMS assignment 2 moved to 12 Jan', at(5)),
+      ('k', 'DBMS assignment 2 due 12 Jan', at(6)),
+    ], keptDay: 12);
+
+    check('a change that can also be about the older one', [
+      ('m', 'DBMS assignment due 12 Jan', at(3)),
+      ('u', 'DBMS assignment due 15 Jan', at(4)),
+      ('change', 'DBMS assignment 2 moved to 19 Jan', at(5)),
+      ('k', 'DBMS assignment 2 due 15 Jan', at(6)),
+    ], keptDay: 15);
+
+    check('other work that the cancellation can be about', [
+      ('m', 'OS quiz on 12 Jan', at(3)),
+      ('u', 'DBMS quiz on 14 Jan', at(4)),
+      ('c', 'Quiz cancelled', at(5)),
+      ('k', 'DBMS quiz on 14 Jan', at(6)),
+    ], keptDay: 14);
+
+    check('numbered work that the cancellation was about', [
+      ('m', 'DBMS assignment 2 due 10 Jan', at(3)),
+      ('u', 'DBMS assignment due 14 Jan', at(4)),
+      ('c', 'DBMS assignment 2 cancelled', at(5)),
+      ('k', 'DBMS assignment due 11 Jan', at(6)),
+    ], keptDay: 11);
+
+    check('a cancellation that names more', [
+      ('m', 'DBMS quiz on 9 Jan', at(3)),
+      ('u', 'Quiz on 12 Jan', at(4)),
+      ('c', 'DBMS quiz cancelled', at(5)),
+      ('k', 'Quiz on 12 Jan', at(6)),
+    ], keptDay: 12);
+
+    check('a passed date that is now in doubt', [
+      ('u', 'DBMS quiz on 12 Jan', at(4)),
+      ('m', 'DBMS quiz moved to 14 Jan', at(4, 19)),
+      ('early', 'DBMS quiz moved to 5 Jan', at(4, 20)),
+      ('k', 'DBMS quiz on 12 Jan', at(6)),
+    ], keptDay: 12);
+
+    test('leaves the kept one also when the later one is edited', () {
+      final chat = [
+        say('DBMS assignment 2 due 12 Jan', at(3), id: 'k'),
+        say('DBMS assignment 2 due 5 Jan', at(4)),
+        say('DBMS assignment extended by 2 days', at(5), id: 'm'),
+        say('DBMS assignment 2 due 5 Jan', at(6), by: 'Priya', id: 'u'),
+      ];
+      final when = at(6, 20);
+      for (final edit in [
+        dismiss('u#0', when: when),
+        tick('u#0', when: when),
+      ]) {
+        final kept = run(chat, [edit]).deadlines.where((d) => !d.ticked);
+        expect(kept.map((d) => d.id), contains('k#0'), reason: '$edit');
+      }
+    });
+
+    test('leaves the kept one also when it has passed', () {
+      final chat = [
+        say('DBMS assignment 2 due 5 Jan', at(4), id: 'k'),
+        say('DBMS assignment 2 due 12 Jan', at(5), id: 'm'),
+        say('DBMS assignment 2 due 14 Jan', at(6), by: 'Priya', id: 'u'),
+      ];
+      final when = at(6, 20);
+      for (final edit in [
+        dismiss('u#0', when: when),
+        tick('u#0', when: when),
+      ]) {
+        final kept = run(chat, [edit]).deadlines.where((d) => !d.ticked);
+        expect(kept.map((d) => d.id), contains('k#0'), reason: '$edit');
+      }
+    });
+
+    test('leaves the kept one also when another one settled its question', () {
+      final chat = [
+        say('DBMS assignment 1 due next Friday', at(3), by: 'Priya', id: 'm'),
+        say('DBMS assignment due 9 Jan', at(4), by: 'Priya', id: 'k'),
+        say('DBMS assignment 1 moved to 9 Jan', at(5), by: 'Bala'),
+        say('DBMS assignment 1 due 12 Jan', at(6), by: 'Bala', id: 'u'),
+      ];
+      final when = at(6, 20);
+      for (final edit in [
+        dismiss('u#0', when: when),
+        tick('u#0', when: when),
+      ]) {
+        final kept = run(chat, [edit]).deadlines.where((d) => !d.ticked);
+        expect(kept, isNotEmpty, reason: '$edit');
+      }
+    });
+
+    test('leaves the kept one also when its question was settled', () {
+      final chat = [
+        say('DBMS assignment 2 due 14 Jan', at(3), by: 'Bala', id: 'm'),
+        say('DBMS assignment due next Friday', at(4), by: 'Priya', id: 'k'),
+        say('DBMS assignment 2 moved to 12 Jan', at(5), by: 'Priya'),
+        say('DBMS assignment 2 due 12 Jan', at(6), id: 'u'),
+      ];
+      final part = chat.sublist(1);
+      expect(run(part).deadlines.map((d) => d.id), contains('k#0'));
+      final when = at(6, 20);
+      for (final edit in [
+        dismiss('u#0', when: when),
+        tick('u#0', when: when),
+      ]) {
+        final kept = run(chat, [edit]).deadlines.where((d) => !d.ticked);
+        expect(kept, isNotEmpty, reason: '$edit');
+      }
+    });
+
+    test('leaves the next one also when that was sent after the edit', () {
+      final chat = [
+        say('DBMS quiz on 5 Jan', at(3), id: 'u'),
+        say('DBMS quiz moved to 12 Jan', at(4), by: 'Bala', id: 'm'),
+        say('DBMS quiz on 12 Jan', at(7), by: 'Priya', id: 'k'),
+      ];
+      final when = at(6, 20);
+      for (final edit in [
+        dismiss('u#0', when: when),
+        tick('u#0', when: when),
+      ]) {
+        for (final messages in [
+          [chat.first, chat.last],
+          chat,
+        ]) {
+          final kept = run(messages, [edit]).deadlines.where((d) => !d.ticked);
+          expect(kept.map((d) => d.id), ['k#0'], reason: '$edit');
+        }
+      }
+    });
+
+    test('leaves the kept one open to later changes', () {
+      final chat = [
+        say('DBMS assignment due 12 Jan', at(4), id: 'u'),
+        say('DBMS assignment moved to 14 Jan', at(5), by: 'Bala'),
+        say('DBMS assignment 2 due 14 Jan', at(6), by: 'Priya', id: 'k'),
+        say('DBMS assignment 2 moved to 13 Jan', at(8), by: 'Priya'),
+      ];
+      final result = run(chat, [dismiss('u#0', when: at(6, 20))]);
+      expect(result.deadlines.single.id, 'k#0');
+      expect(result.deadlines.single.reminderDates, contains(jan(13)));
+    });
+
+    test('also when the edited one was announced again after the edit', () {
+      final chat = [
+        say('OS quiz on 12 Jan', at(3)),
+        say('DBMS quiz on 14 Jan', at(4), id: 'u'),
+        say('Quiz cancelled', at(5), by: 'Bala'),
+        say('DBMS quiz on 14 Jan', at(6), by: 'Priya', id: 'k'),
+      ];
+      for (final edit in [
+        dismiss('u#0', when: at(5, 20)),
+        tick('u#0', when: at(5, 20)),
+      ]) {
+        for (final messages in [chat.sublist(1), chat]) {
+          final kept = run(messages, [edit]).deadlines.where((d) => !d.ticked);
+          expect(kept.map((d) => d.id), contains('k#0'), reason: '$edit');
+        }
+      }
+    });
+
+    test('is not a reason to split what is surely one', () {
+      final chat = [
+        say('Assignment 2 due 12 Jan', at(4), id: 'u'),
+        say('Assignment 2 moved to 14 Jan', at(5), by: 'Bala'),
+        say('Assignment 2 due 14 Jan, reminder', at(6), by: 'Priya'),
+      ];
+      expect(run(chat, [dismiss('u#0', when: at(6, 20))]).deadlines, isEmpty);
+      for (final edit in [
+        tick('u#0', when: at(6, 20)),
+        setDate('u#0', jan(20), when: at(6, 20)),
+      ]) {
+        expect(run(chat, [edit]).deadlines, hasLength(1), reason: '$edit');
+      }
+    });
+
+    test('does not bring back what is announced after the dismissal', () {
+      final chat = [
+        say('DBMS quiz on 12 Jan', at(4), id: 'u'),
+        say('DBMS quiz moved to 14 Jan', at(5), by: 'Bala'),
+        say('DBMS quiz on 14 Jan', at(6), by: 'Priya'),
+      ];
+      expect(run(chat, [dismiss('u#0', when: at(5, 20))]).deadlines, isEmpty);
+    });
+  });
+
   group('an older message that makes an edited one a question', () {
     final next = say('DBMS quiz due next Friday', at(5), id: 'w');
 

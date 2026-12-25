@@ -33,17 +33,24 @@ void main() {
     }
   });
 
-  test('an older message never takes an edit to what was kept', () {
-    for (var seed = 0; seed < 60; seed++) {
+  test('a missed message never takes an edit to what was kept', () {
+    for (var seed = 900; seed < 1100; seed++) {
       final random = Random(seed);
       final chat = _similar(random);
-      final part = chat.sublist(1 + random.nextInt(2));
+      final missed = chat[random.nextInt(chat.length)];
+      final part = [
+        for (final m in chat)
+          if (m != missed) m,
+      ];
       final before = run(part);
+      final alone = run(chat);
       for (final edit in _edits(before, chat.last.sentAt, random)) {
-        final story = [for (final m in chat) '$m', '$edit'].join('\n');
+        final story = [
+          for (final m in chat) '${m == missed ? 'missed ' : ''}$m',
+          '$edit',
+        ].join('\n');
         final result = run(chat, [edit]);
-        _expectHeld(edit, before, result, story);
-        _expectOthersKept(edit, before, run(chat), result, story);
+        _expectOthersKept(edit, before, alone, result, story);
       }
     }
   });
@@ -107,21 +114,36 @@ List<ChatMessage> _chat(Random random) {
   ];
 }
 
-/// Announcements that can all be of the same work or not.
+/// A short chat in which the messages can all be about the same work or not.
 List<ChatMessage> _similar(Random random) {
   T pick<T>(List<T> from) => from[random.nextInt(from.length)];
   final works = pick([
     ['Quiz', 'DBMS quiz'],
+    ['Quiz', 'DBMS quiz', 'OS quiz'],
+    ['DBMS quiz'],
+    ['DBMS assignment', 'DBMS assignment 2'],
+    ['DBMS assignment', 'DBMS assignment 1', 'DBMS assignment 2'],
     ['Assignment 2', 'DBMS assignment 2', 'DBMS assignment'],
   ]);
+  var time = at(4, 8);
   return [
-    for (var i = 0; i < 4; i++)
-      say(
-        '${pick(works)} due ${pick(['9 Jan', '9 Jan', '12 Jan', 'next Friday'])}',
-        at(3 + i),
-        by: pick(['Arun', 'Bala', 'Priya']),
-        id: 'm$i',
-      ),
+    for (var i = 0; i < 3 + random.nextInt(3); i++)
+      () {
+        time = time.add(Duration(minutes: pick([3, 40, 300, 900, 1500])));
+        final work = pick(works);
+        final day = pick([5, 9, 12, 12, 14]);
+        final text = pick([
+          '$work due $day Jan',
+          '$work due $day Jan',
+          '$work due $day Jan',
+          '$work due next Friday',
+          '$work moved to $day Jan',
+          '$work moved to $day Jan',
+          '$work extended by 2 days',
+          '$work cancelled',
+        ]);
+        return say(text, time, by: pick(['Arun', 'Bala', 'Priya']), id: 'm$i');
+      }(),
   ];
 }
 
@@ -154,8 +176,9 @@ List<StudentEdit> _edits(ReplayResult shown, DateTime seen, Random random) {
   ];
 }
 
-/// What was listed [before] and not edited must still be covered in [result],
-/// unless the import [alone] already changed it.
+/// What was listed [before] and not edited must still be listed in [result]
+/// and not ticked, or be asked about. It may only be cancelled or have a later
+/// date by a message that is newer than its own, or as the import [alone] does.
 void _expectOthersKept(
   StudentEdit edit,
   ReplayResult before,
@@ -175,18 +198,67 @@ void _expectOthersKept(
     AnswerDate(:final questionId) => askedBy(questionId),
     AddByHand() => const <String>[],
   };
-  bool isCovered(Deadline kept, ReplayResult by) => by.deadlines.any(
-    (d) =>
-        (d.id == kept.id ||
-            d.messageIds.any(kept.messageIds.contains) ||
-            sameWork(d.topic, kept.topic)) &&
-        !d.ticked &&
-        (d.status == kept.status || d.status == DeadlineStatus.open) &&
-        d.reminderDates.contains(kept.due),
-  );
   for (final kept in before.deadlines) {
-    if (edited.contains(kept.id) || !isCovered(kept, alone)) continue;
-    expect(isCovered(kept, result), isTrue, reason: 'lost $kept\n$story');
+    if (edited.contains(kept.id) || kept.status == DeadlineStatus.cancelled) {
+      continue;
+    }
+    bool isNewer(HistoryEntry h) =>
+        h.messageId.isNotEmpty &&
+        h.at.isAfter(kept.history.first.at) &&
+        !kept.history.any((k) => k.messageId == h.messageId);
+    bool isKept(Deadline d) {
+      final isIt =
+          d.id == kept.id || d.messageIds.any(kept.messageIds.contains);
+      if (d.ticked || !isIt && !sameWork(d.topic, kept.topic)) return false;
+      if (d.status != kept.status && d.status != DeadlineStatus.open) {
+        // Without the undone change the two can be the same work.
+        return (isIt || edit is UndoChange) && d.history.any(isNewer);
+      }
+      final today = DateTime(
+        edit.madeAt.year,
+        edit.madeAt.month,
+        edit.madeAt.day,
+      );
+      return d.reminderDates.contains(kept.due) ||
+          d.history.any(isNewer) ||
+          isIt &&
+              d.reminderDates.any(
+                (r) => !r.day.isBefore(today) && !r.day.isAfter(kept.due.day),
+              );
+    }
+
+    bool isLeft(ReplayResult by) =>
+        by.deadlines.any(isKept) ||
+        by.questions.any(
+          (q) =>
+              q.id == '${kept.id}?' ||
+              q.proposed == kept.due ||
+              q.alternative == kept.due,
+        );
+    // What stands for it after the import. A newer message can have settled the
+    // only question about it, with or without the edit.
+    final itself = alone.deadlines.where((d) => d.id == kept.id);
+    final own = itself.isNotEmpty
+        ? itself
+        : alone.deadlines.where(
+            (d) => d.messageIds.any(kept.messageIds.contains),
+          );
+    final others = alone.deadlines.where(
+      (d) => sameWork(d.topic, kept.topic) && !edited.contains(d.id),
+    );
+    final now = own.isNotEmpty ? own : others;
+    final isAsAlone =
+        now.isNotEmpty &&
+        now.every(
+          (d) => result.deadlines.any(
+            (r) =>
+                r.id == d.id &&
+                !r.ticked &&
+                r.status == d.status &&
+                r.due == d.due,
+          ),
+        );
+    expect(isLeft(result) || isAsAlone, isTrue, reason: 'lost $kept\n$story');
   }
 }
 

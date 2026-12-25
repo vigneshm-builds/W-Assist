@@ -16,6 +16,16 @@ const _repeatWindow = Duration(hours: 1);
 /// A new date someone gave, and the deadline as it was before.
 typedef StatedDate = ({ChatMessage message, Deadline before, DueDate date});
 
+/// An announcement of a deadline: what it called it, and the date it gave.
+typedef Announcement = ({
+  String clauseId,
+  Topic topic,
+  String title,
+  DueDate due,
+  DueDate? alternative,
+  DateTime at,
+});
+
 /// What a change is about. Changes of one kind never undo another kind.
 enum ChangeKind { date, cancellation, postponement }
 
@@ -72,8 +82,8 @@ class TrackedDeadline {
 
   final _stated = <StatedDate>[];
 
-  /// What each announcement of this deadline called it.
-  final announcedAs = <({Topic topic, String title})>{};
+  /// Never empty, oldest first.
+  final announcements = <Announcement>[];
 
   final steps = <Step>[];
 
@@ -91,6 +101,30 @@ class TrackedDeadline {
   final _confirmedBy = <String, String>{};
 
   TrackedDeadline(this.deadline, this.mentionedAt, {required this.datedBy});
+
+  /// Whether no message has changed the date, the name or the state that
+  /// [announcement] gave.
+  bool isUntouchedSince(Announcement announcement) =>
+      deadline.topic == announcement.topic &&
+      _stepsAfter(announcement).every(
+        (s) =>
+            s.kind == ChangeKind.date &&
+            s.date != null &&
+            agree(s.date!, announcement.due),
+      );
+
+  /// Every date that [announcement] and the messages after it have given.
+  Iterable<DueDate> datesSince(Announcement announcement) => [
+    announcement.due,
+    for (final step in _stepsAfter(announcement)) step.due,
+  ];
+
+  /// Without what the student did.
+  Iterable<Step> _stepsAfter(Announcement announcement) => steps
+      .skip(
+        steps.lastIndexWhere((s) => s.clauseId == announcement.clauseId) + 1,
+      )
+      .where((s) => s.clauseId.isNotEmpty);
 
   /// The clauses that made the changes of [messageId] or gave them again,
   /// before or after it, until the next change. Never the first announcement.
