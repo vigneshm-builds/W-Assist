@@ -122,7 +122,7 @@ class DateChooser {
     final change = _change.firstMatch(before);
     final after = piece.normalised.substring(date.end);
     // Before the marks, as "due to" ends in one.
-    final off = _causeEnds.hasMatch(before) && _offDay.hasMatch(after);
+    final off = _offDay.hasMatch(after) && _causeEnds.hasMatch(before);
     if (!off && _marks.on(piece, date, change: change?[0] ?? '')) return false;
     if (change == null) {
       if (!_causeFirst.hasMatch(before) ||
@@ -320,6 +320,15 @@ class DateChooser {
       normalised: day.normalised,
       dates: [_at(date, (time ?? times.first).minute)],
     );
+  }
+
+  /// The change in [piece] as if its new day were its only one, if it has one.
+  Piece? newDay(Piece piece, ClauseAction action, DateTime sentAt) {
+    final (:date, :old) = change(piece, action);
+    final day = afterOld(piece, date, old, sentAt);
+    return day == null || hasOnlyTime(piece)
+        ? null
+        : (text: piece.text, normalised: piece.normalised, dates: [day]);
   }
 
   /// "Friday quiz moved to Monday", sent on a Monday: the new day cannot be

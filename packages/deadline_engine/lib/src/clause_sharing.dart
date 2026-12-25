@@ -83,10 +83,12 @@ class Sharer {
 
   /// "Bring", "dont forget": the class is told to do the task.
   late final _toldToDo = unicodeRegExp(
-    '$notAfterWord(?:${anyOf(_lexicon.words('toldToDo'))}'
+    '$notAfterWord(?:${anyOf(wordsOf(_lexicon, ['toldToDo', 'toldVerb']))}'
     '|${anyOf(_lexicon.words('negation'))}[ \\t]+'
     '${anyOf(_lexicon.words('forgetWord'))})$notBeforeWord',
   );
+
+  late final _ordered = wholeWord(wordsOf(_lexicon, ['orderVerb', 'toldVerb']));
 
   /// "In classroom", "to Priya mam", but not "is in classroom", after the task.
   late final _handedIn = unicodeRegExp(
@@ -257,12 +259,13 @@ class Sharer {
   /// before, as in "submit DBMS assignment by friday and OS record". Only "OS
   /// also" takes more than the date of a deadline from the one before. A part
   /// that tells the class to do its task is complete with the day before it,
-  /// unless it is part of a list: "submit OS record and CN record by monday".
+  /// or with the new day of a change, unless it is part of a list: "submit OS
+  /// record and CN record by monday".
   int? donor(List<Piece> parts, List<MessageClass> types, int i) {
     bool says(int j) =>
         types[j] != MessageClass.unrelated &&
         (types[j] != MessageClass.question || parts[j].dates.isNotEmpty);
-    final also = _alsoWord.hasMatch(parts[i].normalised);
+    final also = _isAlso(parts[i]);
     int? before;
     for (var j = i - 1; j >= 0 && before == null; j--) {
       if (!says(j)) continue;
@@ -271,7 +274,12 @@ class Sharer {
           dayBefore(parts, types, j) != null) {
         continue;
       }
-      if (!also && types[j] != MessageClass.newDeadline) break;
+      final lends =
+          types[j] == MessageClass.newDeadline ||
+          types[j] == MessageClass.change &&
+              _isOrdered(parts, i) &&
+              _chooser.change(parts[j], _actions.read(parts[j])).date != null;
+      if (!also && !lends) break;
       before = j;
     }
     final told = before != null && _isForTheDay(parts[i]);
@@ -292,6 +300,38 @@ class Sharer {
     }
     return before;
   }
+
+  /// "Bring OS record", or "CN record" after it.
+  bool _isOrdered(List<Piece> parts, int i) =>
+      _ordered.hasMatch(parts[i].normalised)
+      ? _isForTheDay(parts[i])
+      : i > 0 && _topics.isBare(parts[i]) && _isOrdered(parts, i - 1);
+
+  /// What part [i] takes from its [donor]: what becomes of it and the day. An
+  /// order after a change is new: "quiz moved to friday, bring your record".
+  (MessageClass, Piece) taken(
+    List<Piece> parts,
+    List<MessageClass> types,
+    int i,
+    int donor,
+    DateTime sentAt,
+  ) {
+    final from = parts[donor];
+    final lent =
+        types[donor] == MessageClass.change && donor < i && !_isAlso(parts[i])
+        ? _chooser.newDay(from, _actions.read(from), sentAt)
+        : null;
+    return (
+      lent == null ? types[donor] : MessageClass.newDeadline,
+      _chooser.withTimeOf(parts[i], lent ?? from),
+    );
+  }
+
+  /// "OS record also": what was said before goes for it too. "Submit OS record
+  /// also" is an order of its own.
+  bool _isAlso(Piece part) =>
+      _alsoWord.hasMatch(part.normalised) &&
+      !_ordered.hasMatch(part.normalised);
 
   bool _opensWithDate(Piece part) =>
       part.dates.isNotEmpty &&

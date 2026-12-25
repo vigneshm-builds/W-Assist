@@ -206,6 +206,7 @@ class ClauseReader {
           topics,
           previous,
           headings.day,
+          message.sentAt,
           asksAll: _asksAll(whole, parts),
           emit: (type, i, source, [lender]) {
             final borrowed =
@@ -291,7 +292,8 @@ class ClauseReader {
     List<Part> cut,
     List<Topic> topics,
     Topic previous,
-    Piece? day, {
+    Piece? day,
+    DateTime sentAt, {
     required bool asksAll,
     required void Function(MessageClass, int part, Piece source, [Piece?]) emit,
   }) {
@@ -368,8 +370,8 @@ class ClauseReader {
       final donor = _sharer.donor(parts, types, i);
       if (!_sharer.namesTask(part, alone: donor == null)) continue;
       if (donor != null) {
-        final from = parts[donor];
-        emit(types[donor], i, _chooser.withTimeOf(part, from), from);
+        final (type, said) = _sharer.taken(parts, types, i, donor, sentAt);
+        emit(type, i, said, parts[donor]);
       } else if (day != null && topics[i].kind != null) {
         emit(MessageClass.newDeadline, i, _chooser.withTimeOf(part, day), day);
       }

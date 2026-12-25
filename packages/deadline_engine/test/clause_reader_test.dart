@@ -2408,6 +2408,54 @@ void main() {
     ],
   });
 
+  table('a second task after a change', {
+    for (final order in [
+      'bring OS record without fail',
+      'dont forget OS record',
+      'submit OS record also',
+      'OS record kudukanum',
+    ])
+      'DBMS quiz moved to friday, $order': [
+        'change DBMS quiz - 8 -',
+        'newDeadline OS record - 8 -',
+      ],
+    'DBMS quiz moved from thursday to friday, bring OS record': [
+      'change DBMS quiz - 8 7',
+      'newDeadline OS record - 8 -',
+    ],
+    'DBMS quiz moved to friday, bring OS record tomorrow': [
+      'change DBMS quiz - 8 -',
+      'newDeadline OS record - 5 -',
+    ],
+    'DBMS quiz moved to friday, bring OS record and CN record': [
+      'change DBMS quiz - 8 -',
+      'newDeadline OS record - 8 -',
+      'newDeadline CN record - 8 -',
+    ],
+    'DBMS quiz on friday moved to monday, bring OS record': [
+      'change DBMS quiz - 11 8',
+      'newDeadline OS record - 11 -',
+    ],
+    'DBMS quiz moved to friday, OS record also': [
+      'change DBMS quiz - 8 -',
+      'change OS record - 8 -',
+    ],
+    for (final also in ['', ' also']) ...{
+      'DBMS quiz cancelled, submit OS record$also': [
+        'cancellation DBMS quiz - - -',
+      ],
+      'DBMS assignment extended by 2 days, submit OS record$also': [
+        'change DBMS assignment - - -',
+      ],
+    },
+  });
+
+  borrowed('a new date said of the task beside this one', {
+    'DBMS quiz moved to friday, bring OS record without fail': [
+      'OS record borrowed',
+    ],
+  });
+
   group('deleted messages', () {
     test('a placeholder gives nothing', () {
       expect(read('This message was deleted', deleted: true), isEmpty);
