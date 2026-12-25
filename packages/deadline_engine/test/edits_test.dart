@@ -1790,6 +1790,44 @@ void main() {
       expect(own(8, 20).questions, isEmpty);
     });
 
+    test('or refuses it asks after the word of the student', () {
+      final asked = say(
+        'DBMS assignment 2 is not extended',
+        at(4, 14),
+        by: 'Bala',
+        id: 'asked',
+      );
+      for (final edit in [
+        answer('asked#0?', jan(8), when: at(4, 15)),
+        setDate('a2#0', jan(8), when: at(4, 15)),
+      ]) {
+        for (final text in [
+          'DBMS assignment 2 is not extended to 8 Jan',
+          'DBMS assignment 2 is not moved to Friday',
+          '8 Jan is wrong for DBMS assignment 2',
+        ]) {
+          for (final (hour, isNews) in [(14, false), (18, true)]) {
+            final result = run(
+              [
+                first,
+                extended,
+                asked,
+                say(text, at(4, hour, 30), by: 'Chitra', id: 'refusal'),
+              ],
+              [edit],
+            );
+            final reason = '$text after $edit';
+            expect(listed(result), ['DBMS assignment 2: 8'], reason: reason);
+            expect(
+              kinds(result),
+              isNews ? [QuestionKind.conflict] : isEmpty,
+              reason: reason,
+            );
+          }
+        }
+      }
+    });
+
     test('says nothing about a dismissed deadline or an undone move', () {
       for (final edit in [
         dismiss('a2#0', when: at(4, 14)),

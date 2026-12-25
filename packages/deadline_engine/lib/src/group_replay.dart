@@ -520,6 +520,13 @@ class GroupReplay {
       return _deny(known, said, old);
     }
     if (sameDate.isNotEmpty) return _askCancelled(sameDate, said);
+    if (reading != null && _refusesMoveTo(reading, said)) {
+      // No date before it is known, as after an answer of the student.
+      final refused = _datedWrong(reading, said);
+      if (refused.isNotEmpty) {
+        return _askRightDate(refused, reading, said, 'refuses its date');
+      }
+    }
     // Without a name, only what the text surely denies is left.
     if (cancelled.isNotEmpty && _namesNothing(said)) {
       return _askCancelled(cancelled, said);
@@ -676,12 +683,26 @@ class GroupReplay {
   void _disown(Said said) {
     final reading = said.clause.date;
     if (reading == null) return;
-    final wrong = {
-      for (final t in _named(said))
-        if (_names(reading, t.deadline.due) &&
-            (!_namesNothing(said) || t.lastMove != null))
-          t: t.dateBeforeDisowned(said.message),
-    };
+    final wrong = _datedWrong(reading, said);
+    _askRightDate(wrong, reading, said, 'calls the date wrong');
+  }
+
+  /// The deadlines due on the date in [reading] that [said] speaks against, each
+  /// with the date before if there is one.
+  Map<TrackedDeadline, DueDate?> _datedWrong(DateReading reading, Said said) =>
+      {
+        for (final t in _named(said))
+          if (_names(reading, t.deadline.due) &&
+              (!_namesNothing(said) || t.lastMove != null))
+            t: t.dateBeforeDisowned(said.message),
+      };
+
+  void _askRightDate(
+    Map<TrackedDeadline, DueDate?> wrong,
+    DateReading reading,
+    Said said,
+    String reason,
+  ) {
     if (wrong.length > 1) {
       final before = wrong.values.nonNulls.toList()..sort();
       return _book.ask(
@@ -693,7 +714,7 @@ class GroupReplay {
       );
     }
     for (final MapEntry(key: known, value: old) in wrong.entries) {
-      _book.mention(known, said, const ['calls the date wrong']);
+      _book.mention(known, said, [reason]);
       if (old != null) return _deny(known, said, old);
       _book.askDates(known, said, QuestionKind.conflict, {known.deadline.due});
     }

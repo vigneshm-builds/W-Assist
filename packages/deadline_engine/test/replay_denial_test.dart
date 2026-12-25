@@ -930,6 +930,24 @@ void main() {
       }
     });
 
+    test('asks for the right date when no earlier one is known', () {
+      const text = 'DBMS assignment 2 is not moved to 8 Jan';
+      final result = run([
+        say('DBMS assignment 2 due 8 Jan', at(4)),
+        say(text, at(5), by: 'Bala'),
+      ]);
+      expect(kinds(result), [QuestionKind.conflict]);
+      expect(result.questions.single.proposed, jan(8));
+      expect(listed(result), ['DBMS assignment 2: 8']);
+
+      final either = run([
+        say('DBMS assignment 2 due 8 Jan', at(4)),
+        say('DBMS quiz on 8 Jan', at(4)),
+        say('DBMS is not moved to 8 Jan', at(5), by: 'Bala'),
+      ]);
+      expect(kinds(either), [QuestionKind.whichDeadline]);
+    });
+
     test('a bare "no extension" days later is about a new request', () {
       final result = run([
         a2,
