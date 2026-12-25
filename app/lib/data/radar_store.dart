@@ -1,0 +1,293 @@
+/// Everything the app keeps, in one SQLite file in its private storage.
+///
+/// Messages are stored as they came and never edited by the app. What the
+/// student did is stored apart from them.
+library;
+
+import 'dart:convert';
+
+import 'package:deadline_engine/deadline_engine.dart';
+import 'package:sqflite/sqflite.dart';
+
+import '../core/changes.dart';
+import 'edit_codec.dart';
+
+/// A chosen WhatsApp group. The [ownGroup] holds what the student adds without
+/// one.
+class Group {
+  final String id;
+  final String name;
+
+  /// When its newest message was sent.
+  final DateTime? lastSeen;
+
+  /// How far the last import reached.
+  final DateTime? checkedTo;
+
+  const Group({
+    required this.id,
+    required this.name,
+    this.lastSeen,
+    this.checkedTo,
+  });
+}
+
+const ownGroup = Group(id: 'own', name: 'Added by you');
+
+/// A message read from a notification that no update has handled yet.
+typedef Queued = ({int seq, ChatMessage message});
+
+class RadarStore {
+  final Database _db;
+
+  RadarStore._(this._db);
+
+  static Future<RadarStore> open(DatabaseFactory factory, String path) async {
+    final db = await factory.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+        onCreate: _create,
+      ),
+    );
+    return RadarStore._(db);
+  }
+
+  static Future<void> _create(Database db, int version) async {
+    final batch = db.batch();
+    for (final table in const [
+      '''CREATE TABLE chat_group (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL,
+        last_seen INTEGER, checked_to INTEGER)''',
+      '''CREATE TABLE message (
+        id TEXT NOT NULL,
+        group_id TEXT NOT NULL REFERENCES chat_group (id) ON DELETE CASCADE,
+        sender TEXT NOT NULL, text TEXT NOT NULL, sent_at INTEGER NOT NULL,
+        source TEXT NOT NULL, edited INTEGER NOT NULL, deleted INTEGER NOT NULL,
+        PRIMARY KEY (group_id, id))''',
+      '''CREATE TABLE edit (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        group_id TEXT NOT NULL REFERENCES chat_group (id) ON DELETE CASCADE,
+        json TEXT NOT NULL)''',
+      '''CREATE TABLE subject (name TEXT PRIMARY KEY, aliases TEXT NOT NULL)''',
+      '''CREATE TABLE queue (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        group_id TEXT NOT NULL REFERENCES chat_group (id) ON DELETE CASCADE,
+        sender TEXT NOT NULL, text TEXT NOT NULL, sent_at INTEGER NOT NULL,
+        UNIQUE (group_id, sender, text, sent_at))''',
+      '''CREATE TABLE shown (
+        group_id TEXT PRIMARY KEY REFERENCES chat_group (id) ON DELETE CASCADE,
+        json TEXT NOT NULL)''',
+    ]) {
+      batch.execute(table);
+    }
+    batch.insert('chat_group', {'id': ownGroup.id, 'name': ownGroup.name});
+    await batch.commit(noResult: true);
+  }
+
+  Future<void> close() => _db.close();
+
+  // Groups and subjects.
+
+  Future<List<Group>> groups() async => [
+    for (final row in await _db.query('chat_group', orderBy: 'name'))
+      Group(
+        id: row['id']! as String,
+        name: row['name']! as String,
+        lastSeen: _time(row['last_seen']),
+        checkedTo: _time(row['checked_to']),
+      ),
+  ];
+
+  Future<void> addGroup(Group group) => _db.insert('chat_group', {
+    'id': group.id,
+    'name': group.name,
+  }, conflictAlgorithm: ConflictAlgorithm.ignore);
+
+  Future<List<Subject>> subjects() async => [
+    for (final row in await _db.query('subject', orderBy: 'name'))
+      Subject(
+        name: row['name']! as String,
+        aliases: (jsonDecode(row['aliases']! as String) as List).cast<String>(),
+      ),
+  ];
+
+  Future<void> setSubjects(List<Subject> subjects) =>
+      _db.transaction((txn) async {
+        await txn.delete('subject');
+        for (final s in subjects) {
+          await txn.insert('subject', {
+            'name': s.name,
+            'aliases': jsonEncode(s.aliases),
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+      });
+
+  // Messages.
+
+  Future<List<ChatMessage>> messages(String groupId) async => [
+    for (final row in await _db.query(
+      'message',
+      where: 'group_id = ?',
+      whereArgs: [groupId],
+      orderBy: 'sent_at, rowid',
+    ))
+      ChatMessage(
+        id: row['id']! as String,
+        groupId: groupId,
+        sender: row['sender']! as String,
+        text: row['text']! as String,
+        sentAt: _time(row['sent_at'])!,
+        source: MessageSource.values.byName(row['source']! as String),
+        edited: row['edited'] == 1,
+        deleted: row['deleted'] == 1,
+      ),
+  ];
+
+  /// Keeps a message from a notification until the next update.
+  Future<void> enqueue(ChatMessage message) => _db.insert('queue', {
+    'group_id': message.groupId,
+    'sender': message.sender,
+    'text': message.text,
+    'sent_at': message.sentAt.microsecondsSinceEpoch,
+  }, conflictAlgorithm: ConflictAlgorithm.ignore);
+
+  Future<List<Queued>> queued(String groupId) async => [
+    for (final row in await _db.query(
+      'queue',
+      where: 'group_id = ?',
+      whereArgs: [groupId],
+      orderBy: 'seq',
+    ))
+      (
+        seq: row['seq']! as int,
+        message: () {
+          final sentAt = _time(row['sent_at'])!;
+          final text = row['text']! as String;
+          return ChatMessage(
+            id: messageId(groupId, sentAt, text),
+            groupId: groupId,
+            sender: row['sender']! as String,
+            text: text,
+            sentAt: sentAt,
+            source: MessageSource.notification,
+            edited: false,
+            deleted: false,
+          );
+        }(),
+      ),
+  ];
+
+  // The student's edits.
+
+  Future<List<StudentEdit>> edits(String groupId) async => [
+    for (final row in await _db.query(
+      'edit',
+      where: 'group_id = ?',
+      whereArgs: [groupId],
+      orderBy: 'seq',
+    ))
+      editFromJson(_object(row['json'])),
+  ];
+
+  Future<void> addEdit(String groupId, StudentEdit edit) => _db.insert('edit', {
+    'group_id': groupId,
+    'json': jsonEncode(editToJson(edit)),
+  });
+
+  /// Takes back the newest edit of [groupId], for the "Undo" after a tap.
+  Future<void> removeLastEdit(String groupId) => _db.execute(
+    'DELETE FROM edit WHERE seq = '
+    '(SELECT MAX(seq) FROM edit WHERE group_id = ?)',
+    [groupId],
+  );
+
+  // Updates.
+
+  Future<List<Shown>> shown(String groupId) async {
+    final rows = await _db.query(
+      'shown',
+      where: 'group_id = ?',
+      whereArgs: [groupId],
+    );
+    if (rows.isEmpty) return const [];
+    return [
+      for (final json in jsonDecode(rows.single['json']! as String) as List)
+        Shown.fromJson((json as Map).cast<String, Object?>()),
+    ];
+  }
+
+  /// Stores all that an update found, or nothing when it is interrupted.
+  Future<void> saveUpdate({
+    required String groupId,
+    required List<ChatMessage> messages,
+    required List<Shown> shown,
+    int? handledTo,
+    DateTime? checkedTo,
+  }) => _db.transaction((txn) async {
+    final batch = txn.batch()
+      ..delete('message', where: 'group_id = ?', whereArgs: [groupId]);
+    for (final m in messages) {
+      batch.insert('message', {
+        'id': m.id,
+        'group_id': groupId,
+        'sender': m.sender,
+        'text': m.text,
+        'sent_at': m.sentAt.microsecondsSinceEpoch,
+        'source': m.source.name,
+        'edited': m.edited ? 1 : 0,
+        'deleted': m.deleted ? 1 : 0,
+      });
+    }
+    if (handledTo != null) {
+      batch.delete(
+        'queue',
+        where: 'group_id = ? AND seq <= ?',
+        whereArgs: [groupId, handledTo],
+      );
+    }
+    batch.insert('shown', {
+      'group_id': groupId,
+      'json': jsonEncode([for (final s in shown) s.toJson()]),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    final last = messages.isEmpty
+        ? null
+        : messages
+              .map((m) => m.sentAt.microsecondsSinceEpoch)
+              .reduce((a, b) => a > b ? a : b);
+    batch.rawUpdate(
+      'UPDATE chat_group SET last_seen = COALESCE(?, last_seen), '
+      'checked_to = MAX(COALESCE(?, checked_to), COALESCE(checked_to, ?)) '
+      'WHERE id = ?',
+      [
+        last,
+        checkedTo?.microsecondsSinceEpoch,
+        checkedTo?.microsecondsSinceEpoch,
+        groupId,
+      ],
+    );
+    await batch.commit(noResult: true);
+  });
+
+  /// Deletes every message, edit, group and subject.
+  Future<void> deleteAll() => _db.transaction((txn) async {
+    for (final table in const [
+      'queue',
+      'shown',
+      'edit',
+      'message',
+      'subject',
+      'chat_group',
+    ]) {
+      await txn.delete(table);
+    }
+    await txn.insert('chat_group', {'id': ownGroup.id, 'name': ownGroup.name});
+  });
+
+  static DateTime? _time(Object? value) =>
+      value == null ? null : DateTime.fromMicrosecondsSinceEpoch(value as int);
+
+  static Map<String, Object?> _object(Object? json) =>
+      (jsonDecode(json! as String) as Map).cast<String, Object?>();
+}
