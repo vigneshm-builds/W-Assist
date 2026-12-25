@@ -115,8 +115,13 @@ class TrackedDeadline {
   /// without naming one. Null when nothing was moved.
   ///
   /// Also null when its sender made the move or gave the new date too, unless
-  /// the message [retracts] that. One that gives the date itself does not.
-  DueDate? dateBeforeMove(ChatMessage message, {required bool retracts}) {
+  /// the message [retracts] that. One that gives the date itself does not. One
+  /// that names the date it denies can do so at [anyTime].
+  DueDate? dateBeforeMove(
+    ChatMessage message, {
+    required bool retracts,
+    bool anyTime = false,
+  }) {
     final move = lastMove;
     if (move == null) return null;
     final own = {
@@ -126,7 +131,7 @@ class TrackedDeadline {
     if (own.isNotEmpty && (!retracts || own.contains(message.id))) return null;
     final earlier = [
       for (final s in _stated)
-        if (_isSoonAfter(s, message) &&
+        if ((anyTime || _isSoonAfter(s, message)) &&
             (retracts || s.message.sender != message.sender) &&
             s.before.due.compareTo(deadline.due) < 0)
           s.before.due,
@@ -137,7 +142,7 @@ class TrackedDeadline {
   /// The date to go back to when [message] calls the current one wrong, however
   /// long ago the move to it was. Null when it did not move to a later date.
   DueDate? dateBeforeDisowned(ChatMessage message) =>
-      dateBeforeMove(message, retracts: true) ??
+      dateBeforeMove(message, retracts: true, anyTime: true) ??
       (movedLater ? lastMove!.before.due : null);
 
   /// Whether this deadline was cancelled shortly before [message].

@@ -751,6 +751,30 @@ void main() {
       }
     });
 
+    test('denies it more than a day later too', () {
+      for (final text in [
+        'DBMS assignment 2 extended to 8 Jan illa',
+        'DBMS assignment 2 is not moved to 8 Jan',
+      ]) {
+        final result = run([
+          a2,
+          say('DBMS assignment 2 extended to Friday', at(4, 20), by: 'Priya'),
+          say(text, at(6, 10), by: 'Bala'),
+        ]);
+        expect(kinds(result), [QuestionKind.conflict], reason: text);
+        expect(result.deadlines.single.reminderDates, [jan(6), jan(8)]);
+      }
+    });
+
+    test('a bare "no extension" days later is about a new request', () {
+      final result = run([
+        a2,
+        say('DBMS assignment 2 extended to Friday', at(4, 20), by: 'Priya'),
+        say('No extension for DBMS assignment 2', at(6, 10), by: 'Bala'),
+      ]);
+      expect(result.questions, isEmpty);
+    });
+
     test('is silent from the mover, unless taken back', () {
       const text = 'DBMS assignment 2 is not moved to 8 Jan';
       expect(after(text, by: 'Priya').questions, isEmpty);

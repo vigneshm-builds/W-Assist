@@ -453,7 +453,11 @@ class GroupReplay {
     return {
       for (final t in _named(said))
         t: ?reading == null || refusesDate && _names(reading, t.deadline.due)
-            ? t.dateBeforeMove(said.message, retracts: retracts)
+            ? t.dateBeforeMove(
+                said.message,
+                retracts: retracts,
+                anyTime: refusesDate && !_namesNothing(said),
+              )
             : _justMovedFrom(reading, t, said),
     };
   }
