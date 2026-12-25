@@ -824,6 +824,28 @@ void main() {
       }
     });
 
+    test('goes back over the last move only', () {
+      for (final text in [
+        '12 Jan is wrong for DBMS assignment 2',
+        'DBMS assignment 2 is not moved to 12 Jan',
+      ]) {
+        for (final sentAt in [at(7, 14), at(8, 15)]) {
+          final result = run([
+            a2,
+            say('DBMS assignment 2 extended to 8 Jan', at(5, 9), by: 'Priya'),
+            say('DBMS assignment 2 extended to 12 Jan', at(7, 9), by: 'Priya'),
+            say(text, sentAt, by: 'Bala'),
+          ]);
+          final reason = '$text at $sentAt';
+          expect(kinds(result), [QuestionKind.conflict], reason: reason);
+          expect(result.deadlines.single.reminderDates, [
+            jan(8),
+            jan(12),
+          ], reason: reason);
+        }
+      }
+    });
+
     test('asks in the minute of the move', () {
       asks6or8(
         run([
