@@ -79,6 +79,27 @@ RegExp besideDay(
   );
 }
 
+/// Whether "to", "from", "is now" or "ku" marks a day in [piece] as the one a
+/// change is about, also after a reason: "due to rain to friday".
+class TargetMarks {
+  final RegExp _before, _after;
+
+  TargetMarks(Lexicon lexicon)
+    : _before = unicodeRegExp(
+        '$notAfterWord(?:${anyOf(lexicon.words('targetBefore'))}'
+        '|${anyOf(lexicon.words('newDate'))}'
+        '(?:[ \\t]+${anyOf(lexicon.words('linkingWord'))})?)[ \\t]+'
+        '(?:${anyOf(wordsOf(lexicon, ['article', 'dateLink']))}[ \\t]+)*\$',
+      ),
+      _after = unicodeRegExp(
+        '^[ \\t]*${anyOf(lexicon.words('ordinalSuffixCue'))}$notBeforeWord',
+      );
+
+  bool on(Piece piece, DateReading date) =>
+      _before.hasMatch(piece.normalised.substring(0, date.start)) ||
+      _after.hasMatch(piece.normalised.substring(date.end));
+}
+
 const noTopic = Topic(
   subject: null,
   kind: null,

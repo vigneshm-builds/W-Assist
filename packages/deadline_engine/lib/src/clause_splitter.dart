@@ -20,6 +20,8 @@ class ClauseSplitter {
   final SubjectPatterns _subjects;
   final RegExp _separator, _opener, _numberAbbreviation, _clockAbbreviation;
   final RegExp _afterClock, _fileEnding, _dateTail, _reason, _joiner, _wish;
+  final RegExp _reasonInside;
+  final TargetMarks _marks;
 
   ClauseSplitter(Lexicon lexicon, this._subjects)
     : _lexicon = lexicon,
@@ -62,6 +64,11 @@ class ClauseSplitter {
         '^[^\\p{L}\\p{N}]*${anyOf(lexicon.words('reasonWord'))}$notBeforeWord',
         caseSensitive: false,
       ),
+      _reasonInside = wholeWord(
+        lexicon.words('reasonWord'),
+        caseSensitive: false,
+      ),
+      _marks = TargetMarks(lexicon),
       // What may stand between a date and the topic after it.
       _dateTail = unicodeRegExp(
         '^(?:[^\\p{L}\\p{N}]|${anyOf(lexicon.words('dateLink'))}'
@@ -290,6 +297,21 @@ class ClauseSplitter {
       ];
     }
     final reason = _reason.matchAsPrefix(sentence.substring(start, end));
+    // "Quiz postponed due to OS exam on friday" also tells the day of the exam.
+    final inside = _reasonInside.allMatches(sentence.substring(start, end));
+    for (final cause in inside.take(reason == null ? 8 : 0)) {
+      final at = start + cause.start;
+      final rest = read(sentence.substring(at, end));
+      if (rest.dates.isEmpty || rest.dates.any((d) => _marks.on(rest, d))) {
+        continue;
+      }
+      final topic = traits(rest).topic;
+      if (topic.kind == null || !hasSubject(topic)) continue;
+      // "Quiz moved" says too little without its reason; "trip moved" nothing.
+      final lead = traits(read(sentence.substring(start, at)));
+      if (lead.topic.kind != null && !(lead.changes && lead.complete)) continue;
+      return [(start, at), (at, end)];
+    }
     if (reason != null) {
       // Past a task that is the reason itself, else before the first task.
       int? first, cut;

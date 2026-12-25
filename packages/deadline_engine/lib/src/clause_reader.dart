@@ -50,7 +50,7 @@ class ClauseReader {
     'toldWord',
   ]);
   late final _reasonFirst = opensWith(_lexicon, 'reasonWord');
-  late final _reasonNounFirst = opensWith(_lexicon, 'reasonNoun');
+  late final _insteadFirst = opensWith(_lexicon, 'insteadWord');
   late final _closingTag = unicodeRegExp(
     '(?:[,;][ \\t]*|[ \\t]+|^)$notAfterWord'
     '${anyOf(_lexicon.words('closingTag'))}[ \\t]*\\?+[^\\p{L}\\p{N}]*\$',
@@ -408,14 +408,14 @@ class ClauseReader {
       _chooser.first(whole) != null &&
       _isOnlyDate(whole, _besideNewDay);
 
-  /// "Due to holiday tomorrow", "instead of OS quiz friday": the day of a
-  /// reason. "As discussed tomorrow DBMS quiz" still announces the quiz.
+  /// "Due to holiday tomorrow", "instead of OS quiz friday": no task is due on
+  /// that day. "Due to OS exam on friday" still announces the exam.
   bool _isReason(Piece part) {
     final text = part.normalised;
     if (!_reasonFirst.hasMatch(text)) return false;
     final kind = _topics.kindWords(text).firstOrNull;
     return kind == null ||
-        _reasonNounFirst.hasMatch(text) && kind.start < part.dates.first.start;
+        _insteadFirst.hasMatch(text) && kind.start < part.dates.first.start;
   }
 
   /// "Friday:", "Due tomorrow:": a day for the lines below.
@@ -544,7 +544,7 @@ class ClauseReader {
       }
       if (dated) return MessageClass.change;
       if (action.cancels) return MessageClass.cancellation;
-      return action.postpones
+      return action.postpones || _chooser.hasReasonDay(piece)
           ? MessageClass.postponedNoDate
           : MessageClass.unrelated;
     }

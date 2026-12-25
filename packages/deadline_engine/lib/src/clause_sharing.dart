@@ -31,6 +31,11 @@ class Sharer {
   late final _besideDate = besideDay(_lexicon);
   late final _reasonFirst = opensWith(_lexicon, 'reasonWord');
 
+  /// Also the "of" that is left when the line is cut at "because".
+  late final _causeFirst = unicodeRegExp(
+    '^(?:of|${anyOf(_lexicon.words('reasonWord'))})$notBeforeWord',
+  );
+
   /// "Done", but not "to be done", after the task.
   late final _finished = unicodeRegExp(
     '$notAfterWord(?<!be[ \\t]+)${anyOf(_lexicon.words('finishedWord'))}'
@@ -99,7 +104,12 @@ class Sharer {
   /// line fills what is missing.
   void share(List<Piece> parts, List<Topic> topics, Topic header) {
     for (var i = 0; i < topics.length; i++) {
-      final from = i == 0 ? header : topics[i - 1];
+      // "Quiz postponed due to OS exam on friday, new date monday": the quiz.
+      var before = i - 1;
+      while (before > 0 && _causeFirst.hasMatch(parts[before].normalised)) {
+        before--;
+      }
+      final from = i == 0 ? header : topics[before];
       final t = topics[i];
       topics[i] = isEmptyTopic(t)
           ? from

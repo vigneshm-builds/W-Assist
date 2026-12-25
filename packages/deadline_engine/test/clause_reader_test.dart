@@ -1751,6 +1751,7 @@ void main() {
     ],
     'As discussed tomorrow DBMS quiz': ['newDeadline DBMS quiz - 5 -'],
     'Because of exam tomorrow DBMS record due friday': [
+      'newDeadline - exam - 5 -',
       'newDeadline DBMS record - 8 -',
     ],
     'DBMS quiz postponed because of OS exam on friday': [
@@ -1954,6 +1955,77 @@ void main() {
     'When is OS record due, tomorrow or friday last date',
     'What about OS record, tomorrow is last date?',
   ]);
+
+  table('the day of a reason is no new date', {
+    for (final reason in [
+      'due to holiday tomorrow',
+      'due to fest on friday',
+      'due to fest till friday',
+      'as sir is on leave friday',
+    ])
+      for (final change in ['postponed', 'moved', 'extended'])
+        'DBMS quiz $change $reason': ['postponedNoDate DBMS quiz - - -'],
+    'DBMS assignment extended due to holiday on friday': [
+      'postponedNoDate DBMS assignment - - -',
+    ],
+    for (final reason in ['due to', 'as'])
+      'DBMS quiz postponed $reason OS exam on friday': [
+        'postponedNoDate DBMS quiz - - -',
+        'newDeadline OS exam - 8 -',
+      ],
+    'DBMS quiz cancelled due to holiday on friday': [
+      'cancellation DBMS quiz - - -',
+    ],
+    'DBMS quiz on friday postponed due to holiday tomorrow': [
+      'postponedNoDate DBMS quiz - - 8',
+    ],
+    'DBMS quiz friday moved due to holiday tomorrow': [
+      'postponedNoDate DBMS quiz - - 8',
+    ],
+    'DBMS quiz postponed due to rain to friday': ['change DBMS quiz - 8 -'],
+    'DBMS quiz postponed due to rain friday ku': ['change DBMS quiz - 8 -'],
+    'DBMS quiz postponed due to fest from thursday to friday': [
+      'change DBMS quiz - 8 7',
+    ],
+    'DBMS quiz postponed due to OS exam to friday': ['change DBMS quiz - 8 -'],
+    'DBMS quiz postponed due to friday': ['change DBMS quiz - 8 -'],
+    'DBMS quiz postponed due to holiday tomorrow, will be on friday': [
+      'change DBMS quiz - 8 -',
+    ],
+    'DBMS quiz postponed due to sir absence, now on friday': [
+      'postponedNoDate DBMS quiz - - -',
+      'change DBMS quiz - 8 -',
+    ],
+    'DBMS quiz postponed to friday due to holiday tomorrow': [
+      'change DBMS quiz - 8 -',
+    ],
+    'DBMS quiz postponed to friday as sir is on leave tomorrow': [
+      'change DBMS quiz - 8 -',
+    ],
+    for (final reason in ['due to', 'because of'])
+      'DBMS quiz postponed $reason OS exam on friday, new date saturday': [
+        'postponedNoDate DBMS quiz - - -',
+        'newDeadline OS exam - 8 -',
+        'change DBMS quiz - 9 -',
+      ],
+    'DBMS quiz moved due to OS exam on friday': [
+      'postponedNoDate DBMS quiz - - -',
+    ],
+    'Trip postponed due to DBMS exam on friday': [
+      'newDeadline DBMS exam - 8 -',
+    ],
+    'Due to OS exam on friday, DBMS quiz is postponed': [
+      'newDeadline OS exam - 8 -',
+      'postponedNoDate DBMS quiz - - -',
+    ],
+    for (final change in ['postponed', 'moved'])
+      'Due to holiday on friday, DBMS quiz is $change': [
+        'postponedNoDate DBMS quiz - - -',
+      ],
+    'DBMS quiz postponed because sir is on leave friday': [
+      'postponedNoDate DBMS quiz - - -',
+    ],
+  });
 
   group('deleted messages', () {
     test('a placeholder gives nothing', () {

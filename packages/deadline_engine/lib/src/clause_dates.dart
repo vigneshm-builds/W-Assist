@@ -9,11 +9,21 @@ import 'date_reader.dart';
 import 'lexicon.dart';
 import 'model.dart';
 
+final _comma = RegExp('[,;]');
+
 class DateChooser {
   final TopicReader _topics;
   final DateReader _reader;
   final RegExp _newCue, _targetAfter, _fromBefore, _oneAfter, _notBefore;
-  final RegExp _weekday, _announced, _reason, _earlier;
+  final RegExp _weekday,
+      _announced,
+      _reason,
+      _earlier,
+      _change,
+      _cause,
+      _causeFirst;
+  final Set<String> _links;
+  final TargetMarks _marks;
 
   DateChooser(Lexicon lexicon, this._topics, this._reader)
     : _newCue = _before(lexicon, ['rangeWord', 'upTo', 'isNow'], ['article']),
@@ -33,6 +43,13 @@ class DateChooser {
       ),
       _earlier = wholeWord(lexicon.words('movedEarlier')),
       _reason = wholeWord(lexicon.words('reasonWord')),
+      _change = wholeWord(
+        wordsOf(lexicon, ['change', 'postponed', 'cancel', 'extend']),
+      ),
+      _cause = wholeWord(wordsOf(lexicon, ['reasonWord', 'causeWord'])),
+      _causeFirst = opensWith(lexicon, 'reasonWord'),
+      _links = singleWords(lexicon, const ['dateLink', 'article', 'beforeDay']),
+      _marks = TargetMarks(lexicon),
       _weekday = unicodeRegExp(anyOf(lexicon.words('weekdays')));
 
   /// One of the [cues], then perhaps words of [between], right before a date.
@@ -47,12 +64,51 @@ class DateChooser {
 
   /// The dates of [piece], without the day on which news is to follow, as in
   /// "new date will be announced tomorrow", and without the day of a reason
-  /// given first, as in "as tomorrow is holiday quiz is moved to thursday".
+  /// as in "as tomorrow is holiday quiz is moved to thursday" and "postponed
+  /// due to holiday tomorrow".
   Iterable<DateReading> dates(Piece piece) => piece.dates.where(
     (d) =>
         !_announced.hasMatch(piece.normalised.substring(0, d.start)) &&
-        !_isReason(piece, d),
+        !_isReason(piece, d) &&
+        !_isReasonBeside(piece, d),
   );
+
+  /// Whether a change in [piece] gives its reason with a day.
+  bool hasReasonDay(Piece piece) =>
+      piece.dates.any((d) => _isReasonBeside(piece, d));
+
+  /// Whether [date] stands after a word such as "due to" and at least one word
+  /// more, with no comma between them and no mark that it is the new day, and
+  /// that reason comes after a change or opens a sentence about one. "Postponed
+  /// due to friday" keeps its day.
+  bool _isReasonBeside(Piece piece, DateReading date) {
+    var before = piece.normalised.substring(0, date.start);
+    final change = _change.firstMatch(before);
+    if (_marks.on(piece, date)) return false;
+    if (change == null) {
+      final after = piece.normalised.substring(date.end);
+      if (!_causeFirst.hasMatch(before) ||
+          _topics.kindWords(before).isNotEmpty ||
+          _topics.kindWords(after).isEmpty ||
+          !_change.hasMatch(after)) {
+        return false;
+      }
+    }
+    for (final other in piece.dates) {
+      if (other.end > date.start) continue;
+      before = before.replaceRange(
+        other.start,
+        other.end,
+        ' ' * (other.end - other.start),
+      );
+    }
+    final last = before.substring(change?.end ?? 0).split(_comma).last;
+    final cause = _cause.allMatches(last).lastOrNull;
+    return cause != null &&
+        word
+            .allMatches(last.substring(cause.end))
+            .any((w) => !_links.contains(w[0]));
+  }
 
   bool _isReason(Piece piece, DateReading date) {
     final text = piece.normalised;
@@ -115,6 +171,8 @@ class DateChooser {
       if (minute != null) return _at(stays!, minute);
     }
     if (last != null) return last;
+    // "Quiz friday moved due to holiday monday" may be leaving friday.
+    if (hasReasonDay(piece)) return null;
     // "Quiz is friday, changed from thursday", "assignment friday extended".
     return marked || !counted && !action.postpones ? left : null;
   }
