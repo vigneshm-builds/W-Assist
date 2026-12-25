@@ -164,7 +164,7 @@
     "hallTicket": ["hall ticket", "hall tickets"],
     "countNoun": ["marks", "mark", "units", "unit", "questions", "question", "hours", "hour", "mins", "minutes", "pages", "chapters", "programs", "sums"],
     "rangeWord": ["to", "till"],
-    "upTo": ["upto", "up to"],
+    "upTo": ["upto", "up to", "until"],
     "dayMoved": ["pushed"],
     "movedEarlier": ["preponed"],
     "movedLater": ["postponed", "extended", "pushed", "thalli vechutanga"],

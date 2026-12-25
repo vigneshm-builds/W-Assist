@@ -726,6 +726,16 @@ void main() {
       'DBMS assignment 2 extended to Friday illa',
       'Extended to 8 Jan illa',
       'DBMS assignment 2 moved to 8/1 kidaiyathu',
+      'DBMS assignment 2 is not extended till 8 Jan',
+      'DBMS assignment 2 is not extended until 8 Jan',
+      'DBMS assignment 2 is not extended upto this Friday',
+      'DBMS assignment 2 is not extended up to 8 Jan',
+      'No extension till 8 Jan for DBMS assignment 2',
+      'DBMS assignment 2 extended till 8 Jan illa',
+      'DBMS assignment 2 extended until 8 Jan illa',
+      'DBMS assignment 2 8 Jan ku extension illa',
+      'DBMS assignment 2 ku Friday ku extension kidaiyathu',
+      '8 Jan ku extend aagala',
     ]) {
       test('denies it: $text', () {
         final result = after(text);
@@ -743,6 +753,10 @@ void main() {
         'DBMS assignment 2 is not moved to 11 Jan, 8 Jan only',
         'DBMS assignment 2 not cancelled just moved to 8 Jan',
         'DBMS assignment 2 is moved to 8 Jan not cancelled',
+        'No extension, submit DBMS assignment 2 till 8 Jan',
+        'DBMS assignment 2 till 8 Jan only, no extension',
+        'DBMS assignment 2 8 Jan only, extension illa',
+        'DBMS assignment 2 8 Jan ku mela extension illa',
         'No extension for DBMS assignment 2 after it was extended to 8 Jan',
         'No change: DBMS assignment 2 extended to 8 Jan only',
         'DBMS assignment 2 will not be extended again to 8 Jan',

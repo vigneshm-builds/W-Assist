@@ -40,11 +40,14 @@ class GroupReplay {
     '(?!.*$notAfterWord${anyOf(_lexicon.words('reportWord'))}$notBeforeWord)',
   );
 
-  /// A word for moving or cancelling, also in "won't extend".
+  /// The words for moving or cancelling, also in "won't extend".
+  late final _changing = anyOf([
+    for (final c in ['change', 'postponed', 'extend', 'cancel', 'refusable'])
+      ..._lexicon.words(c),
+  ]);
+
   late final _changeWord = unicodeRegExp(
-    '$notAfterWord${anyOf([
-      for (final c in ['change', 'postponed', 'extend', 'cancel', 'refusable']) ..._lexicon.words(c),
-    ])}$notBeforeWord',
+    '$notAfterWord$_changing$notBeforeWord',
   );
 
   late final _negation = unicodeRegExp(
@@ -57,10 +60,18 @@ class GroupReplay {
   );
 
   /// What may stand between such a word and its new date: "DBMS assignment 2
-  /// to".
+  /// to", or "till".
   late final _toDate = unicodeRegExp(
-    r'^(?: [^\s,.:;]+){0,5} to '
+    r'^(?: [^\s,.:;]+){0,5} '
+    '${anyOf([..._lexicon.words('rangeWord'), ..._lexicon.words('upTo')])} '
     '(?:${anyOf([..._lexicon.words('article'), ..._lexicon.words('beforeDay')])} )?\$',
+  );
+
+  /// What follows a new date that stands before such a word: "8 Jan ku
+  /// extension".
+  late final _dateToChange = unicodeRegExp(
+    '^ ${anyOf([..._lexicon.words('sameDateLink'), ..._lexicon.words('untilAfter')])}'
+    ' $_changing$notBeforeWord',
   );
 
   /// Edits for deadlines that are not known yet.
@@ -568,7 +579,12 @@ class GroupReplay {
         .normalise(said.clause.text)
         .trim()
         .replaceAll(RegExp(r'\s+'), ' ');
-    if (reading.start > text.length) return false;
+    if (reading.end > text.length) return false;
+    // "8 Jan ku extension illa".
+    final after = text.substring(reading.end);
+    if (_dateToChange.hasMatch(after) && _negationAfter.hasMatch(after)) {
+      return true;
+    }
     final words = _changeWord.allMatches(text).toList();
     final at = words.lastIndexWhere((w) => w.end <= reading.start);
     if (at < 0 ||
@@ -578,8 +594,7 @@ class GroupReplay {
     final since = at == 0 ? 0 : words[at - 1].end;
     return _negation.hasMatch(text.substring(since, words[at].start)) ||
         // "Extended to 8 Jan illa".
-        words.length == 1 &&
-            _negationAfter.hasMatch(text.substring(reading.start));
+        words.length == 1 && _negationAfter.hasMatch(after);
   }
 
   /// The date in [reading] from which [known] was just moved to a later one, or
