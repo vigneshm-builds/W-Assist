@@ -336,7 +336,10 @@ class Sharer {
     final own = _topics.topic(parts[i]), other = _topics.topic(parts[j]);
     // "Submit OS record, date extended to friday" is about one task.
     return !isEmptyTopic(other) &&
-        (hasSubject(other) ? own != other : own.kind != other.kind);
+        (hasSubject(other)
+            ? own != other
+            : own.kind != other.kind ||
+                  other.number != null && own.number != other.number);
   }
 
   /// "Bring OS record", or "CN record" after it.

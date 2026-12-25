@@ -2484,6 +2484,19 @@ void main() {
     ],
   });
 
+  table('another number is another task', {
+    'Submit DBMS assignment 1, assignment 2 is cancelled': [
+      'cancellation DBMS assignment 2 - -',
+    ],
+    'Submit DBMS assignment 1, assignment 2 moved to friday': [
+      'newDeadline DBMS assignment 1 8 -',
+      'change DBMS assignment 2 8 -',
+    ],
+    'Submit DBMS assignment 1, assignment 1 moved to friday': [
+      'change DBMS assignment 1 8 -',
+    ],
+  });
+
   borrowed('a new date said of the task beside this one', {
     'Bring OS record, DBMS quiz moved to friday': ['OS record borrowed'],
     'Submit OS record, DBMS record moved to friday': ['OS record borrowed'],
