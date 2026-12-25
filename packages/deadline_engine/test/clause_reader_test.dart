@@ -1733,6 +1733,16 @@ void main() {
     'Hope DBMS quiz is tomorrow and not today': ['newDeadline DBMS quiz - 5 -'],
   });
 
+  // It once read the rest of the line again at each of the words: 20 seconds.
+  test('a long line of wish words is read quickly', () {
+    final watch = Stopwatch()..start();
+    final found = brief(
+      'DBMS quiz tomorrow ${'think try hope vote ' * 150}'.trim(),
+    );
+    expect(found.first, 'newDeadline DBMS quiz - 5 -');
+    expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
+  });
+
   table('a reason is no deadline', {
     'Due to holiday tomorrow, OS record submission moved to thursday': [
       'change OS record - 7 -',

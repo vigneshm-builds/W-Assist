@@ -276,8 +276,10 @@ class ClauseSplitter {
         read(sentence.substring(from, to)).dates.isNotEmpty;
 
     final spans = <(int, int)>[];
-    // "DBMS quiz tomorrow hope it gets postponed".
-    for (final wish in _wish.allMatches(sentence.substring(start, end))) {
+    // "DBMS quiz tomorrow hope it gets postponed". A few tries are enough and
+    // keep a long line quick.
+    final wishes = _wish.allMatches(sentence.substring(start, end)).take(8);
+    for (final wish in wishes) {
       final at = start + wish.start;
       if (wish.start == 0 || !dated(start, at) || !names(start, at)) continue;
       if (!traits(read(sentence.substring(at, end))).wishes) continue;
