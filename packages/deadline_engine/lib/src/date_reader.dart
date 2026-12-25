@@ -410,6 +410,12 @@ class DateReader {
     return (match[3] ?? match[6]) == null ? count : count * 7;
   }
 
+  /// The clock times in [normalised], in text order, with a day or without.
+  List<({int start, int end, int minute})> clockTimes(String normalised) => [
+    for (final t in _times(normalised, const []))
+      if (t.minute != null) (start: t.start, end: t.end, minute: t.minute!),
+  ];
+
   // Finding days.
 
   /// Numeric, month-name and ordinal dates. [named] are the weekdays and

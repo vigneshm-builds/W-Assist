@@ -78,13 +78,29 @@ class DueDate implements Comparable<DueDate> {
 }
 
 /// The sort of work a deadline is for.
-enum TaskKind { assignment, record, quiz, exam, project, fee, form, other }
+enum TaskKind {
+  assignment,
+  record,
+  quiz,
+  exam,
+  viva,
+  practical,
+  presentation,
+  retest,
+  project,
+  fee,
+  form,
+  other,
+}
 
 /// What a clause is about.
 class Topic {
   final String? subject;
   final TaskKind? kind;
   final int? number;
+
+  /// A word nobody knows where a subject or a kind of work would stand. Beside
+  /// a [subject] it is what the change is about, as in "DBMS hackathon".
   final String? unknownSubject;
 
   const Topic({

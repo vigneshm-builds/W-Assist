@@ -1,5 +1,9 @@
+import 'dart:io';
+
 import 'package:deadline_engine/src/clause.dart';
+import 'package:deadline_engine/src/clause_reader.dart';
 import 'package:deadline_engine/src/date_reader.dart';
+import 'package:deadline_engine/src/lexicon.dart';
 import 'package:deadline_engine/src/matcher.dart';
 import 'package:deadline_engine/src/model.dart';
 import 'package:test/test.dart';
@@ -612,6 +616,15 @@ void main() {
       expect(asked(outcome), ['n', 'a']);
     });
 
+    test('a known subject with an unknown word asks', () {
+      // "DBMS hackathon moved to friday" must not move the DBMS quiz.
+      final hackathon = clause(topic('DBMS', null, null, 'hackathon'));
+      final quiz = deadline('q', topic('DBMS', TaskKind.quiz));
+      expect(asked(match(hackathon, [quiz])), ['q']);
+      final other = deadline('h', topic(null, null, null, 'hackathon'));
+      expect(match(hackathon, [quiz, other]), isA<Ask>());
+    });
+
     test('a known subject never wins over an unknown one', () {
       final outcome = match(clause(topic('DBMS', null, 2)), [
         deadline('d', topic(null, null, 2, 'DSA')),
@@ -622,6 +635,61 @@ void main() {
     test('a subject missing on one side neither scores nor rules out', () {
       final outcome = match(clause(dbms), [deadline('n', topic())]);
       expect((outcome as Ask).candidates.single.score, 1);
+    });
+  });
+
+  group('a message about other work never wins', () {
+    final reader = ClauseReader(
+      Lexicon.fromJson(File('lib/lexicon.json').readAsStringSync()),
+      const [Subject(name: 'DBMS', aliases: [])],
+    );
+    Clause said(String text) => reader
+        .read(
+          ChatMessage(
+            id: 'change',
+            groupId: 'class',
+            sender: 'Zed',
+            text: text,
+            sentAt: now,
+            source: MessageSource.export,
+            edited: false,
+            deleted: false,
+          ),
+        )
+        .single;
+
+    for (final (text, stored) in [
+      ('No practicals tomorrow', TaskKind.exam),
+      ('No practical tomorrow', TaskKind.exam),
+      ('No presentation tomorrow', TaskKind.exam),
+      ('DBMS viva postponed to 11 mar', TaskKind.exam),
+      ('DBMS viva cancelled', TaskKind.exam),
+      ('DBMS practical moved to friday', TaskKind.exam),
+      ('DBMS practical cancelled', TaskKind.viva),
+      ('DBMS presentation moved to friday', TaskKind.exam),
+      ('DBMS retest cancelled', TaskKind.quiz),
+    ]) {
+      test('$text, with a ${stored.name}', () {
+        for (final due in [on(3), on(thursday), on(friday)]) {
+          final outcome = match(said(text), [
+            deadline('d', topic('DBMS', stored), due: due),
+          ]);
+          expect(outcome, anyOf(isA<Ask>(), isA<NoMatch>()));
+        }
+      });
+    }
+
+    test('but it does win over the same work', () {
+      for (final (text, kind) in [
+        ('DBMS viva postponed to 11 mar', TaskKind.viva),
+        ('DBMS retest cancelled', TaskKind.retest),
+        ('DBMS practical exam moved to friday', TaskKind.exam),
+      ]) {
+        final outcome = match(said(text), [
+          deadline('d', topic('DBMS', kind), due: on(thursday)),
+        ]);
+        expect(winner(outcome), 'd', reason: text);
+      }
     });
   });
 }

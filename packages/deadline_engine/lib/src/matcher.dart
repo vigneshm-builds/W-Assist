@@ -105,10 +105,12 @@ MatchOutcome matchChange(
     return candidates.isEmpty ? const NoMatch() : Ask(candidates);
   }
 
-  // A subject word nobody recognises, and no deadline shares it.
+  // A word nobody recognises that no deadline shares, or that stands beside a
+  // known subject: "DBMS hackathon" is not the DBMS quiz.
   final unknown = clause.topic.unknownSubject;
   if (unknown != null &&
-      !possible.any((d) => _sameWord(unknown, _subjectOf(d.topic)))) {
+      (clause.topic.subject != null ||
+          !possible.any((d) => _sameWord(unknown, _subjectOf(d.topic))))) {
     return Ask(candidates);
   }
 
