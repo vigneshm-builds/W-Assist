@@ -3,7 +3,9 @@ import 'dart:ui' as ui;
 
 import 'package:deadline_radar/app.dart';
 import 'package:deadline_radar/core/radar.dart';
+import 'package:deadline_radar/data/alerts.dart';
 import 'package:deadline_radar/data/chat_files.dart';
+import 'package:deadline_radar/data/phone.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -69,6 +71,9 @@ Future<Radar> openApp(
   WidgetTester tester,
   List<(String, DateTime, String)>? texts, {
   FakeFiles? files,
+  Taps? taps,
+  Phone? phone,
+  Alerts? alerts,
   DateTime? now,
   Size size = const Size(411, 891),
   double textScale = 1,
@@ -83,7 +88,9 @@ Future<Radar> openApp(
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearAllTestValues);
   final time = now ?? at(5, 10);
-  final radar = (await tester.runAsync(() => openRadar(() => time)))!;
+  final radar = (await tester.runAsync(
+    () => openRadar(() => time, phone: phone, alerts: alerts),
+  ))!;
   addTearDown(() => tester.runAsync(radar.store.close));
   await tester.runAsync(
     () => texts == null
@@ -95,7 +102,9 @@ Future<Radar> openApp(
             ],
           ),
   );
-  await tester.pumpWidget(RadarApp(radar: radar, files: files ?? FakeFiles()));
+  await tester.pumpWidget(
+    RadarApp(radar: radar, files: files ?? FakeFiles(), taps: taps ?? Taps()),
+  );
   await settle(tester);
   return radar;
 }

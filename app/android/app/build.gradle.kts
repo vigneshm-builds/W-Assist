@@ -1,3 +1,5 @@
+import com.android.build.api.artifact.SingleArtifact
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -12,6 +14,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -46,4 +49,42 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    testImplementation("junit:junit:4.13.2")
+}
+
+/** Fails when a plugin brings a permission that is not in the list. */
+abstract class CheckPermissions : DefaultTask() {
+    @get:InputFile
+    abstract val manifest: RegularFileProperty
+
+    @get:Input
+    abstract val allowed: SetProperty<String>
+
+    @TaskAction
+    fun check() {
+        val used = Regex("""<uses-permission[^>]*?android:name="([^"]+)"""")
+            .findAll(manifest.get().asFile.readText()).map { it.groupValues[1] }.toSet()
+        check(used.isNotEmpty()) { "No permission found: does this check still read the manifest?" }
+        val extra = used - allowed.get()
+        check(extra.isEmpty()) { "Not allowed in this app: $extra" }
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        val task = tasks.register<CheckPermissions>("checkReleasePermissions") {
+            manifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
+            allowed.set(
+                listOf("POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED", "WAKE_LOCK", "VIBRATE")
+                    .map { "android.permission.$it" } +
+                    "app.deadlineradar.deadline_radar.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+            )
+        }
+        tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }
+            .configureEach { dependsOn(task) }
+    }
 }

@@ -1,8 +1,11 @@
 import 'dart:io';
 
 import 'package:deadline_engine/deadline_engine.dart';
+import 'package:deadline_radar/core/notices.dart';
 import 'package:deadline_radar/core/radar.dart';
 import 'package:deadline_radar/core/update_service.dart';
+import 'package:deadline_radar/data/alerts.dart';
+import 'package:deadline_radar/data/phone.dart';
 import 'package:deadline_radar/data/radar_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -55,14 +58,23 @@ UpdateService serviceFor(RadarStore store) => UpdateService(
   replayer: (input) async => replayNow(input),
 );
 
-Future<Radar> openRadar(DateTime Function() clock) async {
+Future<Radar> openRadar(
+  DateTime Function() clock, {
+  Phone? phone,
+  Alerts? alerts,
+}) async {
   final store = await openStore();
   return Radar(
     store: store,
     service: serviceFor(store),
     clock: clock,
-    run: _runNow,
+    run: runNow,
+    phone: phone,
+    notices: alerts == null
+        ? null
+        : Notices(store: store, alerts: alerts, clock: clock),
+    patience: Duration.zero,
   );
 }
 
-Future<T> _runNow<T>(T Function() work) async => work();
+Future<T> runNow<T>(T Function() work) async => work();

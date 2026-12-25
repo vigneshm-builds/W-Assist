@@ -2,23 +2,35 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/radar.dart';
+import 'core/home_list.dart';
+import 'core/wording.dart';
+import 'data/alerts.dart';
 import 'data/chat_files.dart';
+import 'screens/detail_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/import_screen.dart';
+import 'screens/question_card.dart';
+import 'screens/settings_screen.dart';
 import 'ui/scope.dart';
 import 'ui/theme.dart';
 
 class RadarApp extends StatefulWidget {
   final Radar radar;
   final ChatFiles files;
+  final Taps taps;
 
-  const RadarApp({required this.radar, required this.files, super.key});
+  const RadarApp({
+    required this.radar,
+    required this.files,
+    required this.taps,
+    super.key,
+  });
 
   @override
   State<RadarApp> createState() => _RadarAppState();
 }
 
-class _RadarAppState extends State<RadarApp> {
+class _RadarAppState extends State<RadarApp> with WidgetsBindingObserver {
   final _navigator = GlobalKey<NavigatorState>();
   final _messenger = GlobalKey<ScaffoldMessengerState>();
 
@@ -26,8 +38,74 @@ class _RadarAppState extends State<RadarApp> {
   void initState() {
     super.initState();
     widget.files.onShared(_openShared);
-    widget.radar.load();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _openShared());
+    widget.radar.phone?.onChanged(_onChanged);
+    widget.radar
+      ..load()
+      ..check();
+    WidgetsBinding.instance
+      ..addObserver(this)
+      ..addPostFrameCallback((_) {
+        _openShared();
+        widget.taps.listen(_openTapped);
+        _openTapped();
+      });
+  }
+
+  Future<void> _onChanged() async {
+    final radar = widget.radar;
+    await radar.refresh();
+    if (!radar.isVisible()) await radar.warnIfStopped();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    widget.radar
+      ..refresh()
+      ..check();
+  }
+
+  /// Goes where a notification leads.
+  Future<void> _openTapped() async {
+    final tapped = widget.taps.take();
+    if (tapped == null) return;
+    final radar = widget.radar;
+    // Waits for the list, with what the notification is about.
+    await radar.refresh();
+    final navigator = _navigator.currentState;
+    if (navigator == null) return;
+    void open(Widget screen) => navigator
+      ..popUntil((route) => route.isFirst)
+      ..push(MaterialPageRoute<void>(builder: (_) => screen));
+    final id = tapped.payload['deadline'] as String?;
+    if (tapped.payload['open'] == 'questions') {
+      open(const QuestionsScreen());
+    } else if (tapped.payload['open'] == 'settings') {
+      open(const SettingsScreen());
+    } else if (id != null) {
+      final d = radar.deadline(id);
+      open(DetailScreen(d?.id ?? id));
+      if (d == null || tapped.action != undoAction) return;
+      final change = undoable(d);
+      final messenger = _messenger.currentState!;
+      // Another message can have changed it since.
+      if (change == null || change.messageId != tapped.payload['undo']) {
+        showDone(messenger, 'This changed again. Check the date here.');
+        return;
+      }
+      await radar.undo(d, change);
+      showDone(
+        messenger,
+        'Back to ${dueInWords(change.from!, radar.now)}',
+        onUndo: () => radar.takeBack(d.groupId),
+      );
+    }
   }
 
   Future<void> _openShared() async {

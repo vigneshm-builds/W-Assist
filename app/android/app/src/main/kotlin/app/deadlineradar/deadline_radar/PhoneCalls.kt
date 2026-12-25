@@ -1,0 +1,112 @@
+package app.deadlineradar.deadline_radar
+
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+
+/** What the Dart side can ask, with or without a screen. */
+object PhoneCalls {
+    const val CHANNEL = "radar/phone"
+
+    fun answer(context: Context, call: MethodCall, result: MethodChannel.Result) {
+        val inbox = Inbox.of(context)
+        when (call.method) {
+            "heard" -> result.success(inbox.heard())
+            "taken" -> {
+                inbox.taken((call.arguments as Number).toLong())
+                result.success(null)
+            }
+            "setGroups" -> {
+                @Suppress("UNCHECKED_CAST")
+                val groups = call.arguments as Map<String, String>
+                val isNew = !inbox.chosen.keys.containsAll(groups.keys)
+                inbox.chosen = groups
+                result.success(null)
+                if (isNew) WhatsAppListener.readAgain()
+            }
+            "groupNames" -> result.success(inbox.groupNames())
+            "state" -> result.success(
+                mapOf(
+                    "canRead" to canRead(context),
+                    "isListening" to WhatsAppListener.isListening,
+                    "isBatteryFree" to (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
+                        .isIgnoringBatteryOptimizations(context.packageName),
+                    "brand" to Build.MANUFACTURER,
+                ),
+            )
+            "restart" -> {
+                if (canRead(context)) WhatsAppListener.restart(context)
+                result.success(null)
+            }
+            "open" -> {
+                open(context, call.arguments as String)
+                result.success(null)
+            }
+            "forget" -> {
+                inbox.forget()
+                calendarFile(context).delete()
+                result.success(null)
+            }
+            "sendCalendar" -> result.success(
+                sendCalendar(context, call.argument<String>("ics")!!, call.argument<Boolean>("open")!!),
+            )
+            else -> result.notImplemented()
+        }
+    }
+
+    private fun canRead(context: Context): Boolean {
+        val own = ComponentName(context, WhatsAppListener::class.java)
+        return Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
+            .orEmpty().split(":").any { ComponentName.unflattenFromString(it) == own }
+    }
+
+    private fun open(context: Context, page: String) {
+        val app = Uri.fromParts("package", context.packageName, null)
+        val info = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app)
+        val intent = when (page) {
+            "access" -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+            "battery" -> Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            "notifications" -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            else -> info
+        }
+        try {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: ActivityNotFoundException) {
+            context.startActivity(info.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    private fun calendarFile(context: Context) = File(File(context.cacheDir, "calendar"), "deadlines.ics")
+
+    private fun sendCalendar(context: Context, ics: String, toCalendarApp: Boolean): Boolean {
+        val file = calendarFile(context)
+        file.parentFile?.mkdirs()
+        file.writeText(ics)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        val send = if (toCalendarApp) {
+            Intent(Intent.ACTION_VIEW).setDataAndType(uri, "text/calendar")
+        } else {
+            Intent(Intent.ACTION_SEND).setType("text/calendar").putExtra(Intent.EXTRA_STREAM, uri)
+        }
+        send.clipData = ClipData.newRawUri("", uri)
+        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val intent = if (toCalendarApp) send else Intent.createChooser(send, null)
+        return try {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        }
+    }
+}

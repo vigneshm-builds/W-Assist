@@ -1,14 +1,18 @@
 /// What the screens show, and everything the student can do.
 library;
 
+import 'dart:async';
 import 'dart:isolate';
 
 import 'package:deadline_engine/deadline_engine.dart';
 import 'package:flutter/foundation.dart';
 
+import '../data/phone.dart';
 import '../data/radar_store.dart';
 import 'changes.dart';
 import 'choices.dart';
+import 'notices.dart';
+import 'reminders.dart';
 import 'update_service.dart';
 import 'wording.dart';
 
@@ -64,18 +68,40 @@ class Radar extends ChangeNotifier {
   final DateTime Function() clock;
   final Runner run;
 
+  /// Null where there is no phone, as in most tests.
+  final Phone? phone;
+  final Notices? notices;
+
+  /// Whether the student is looking at the app.
+  final bool Function() isVisible;
+
+  /// How long the listener may take to start before it counts as stopped.
+  final Duration patience;
+
   Radar({
     required this.store,
     required this.service,
     this.clock = DateTime.now,
     this.run = _inIsolate,
+    this.phone,
+    this.notices,
+    this.isVisible = _always,
+    this.patience = const Duration(seconds: 20),
   });
+
+  static bool _always() => true;
 
   List<Group> _groups = const [];
   List<Subject> _subjects = const [];
   final _updates = <String, Update>{};
   final _messages = <String, Map<String, ChatMessage>>{};
+  final _editCounts = <String, int>{};
+  Set<String> _notRead = const {};
+  ReminderTimes _times = const ReminderTimes();
+  Overrides _overrides = const {};
   bool _isReady = false;
+  Future<void> _last = Future.value();
+  Future<void> _synced = Future.value();
 
   /// False until the list was worked out for the first time.
   bool get isReady => _isReady;
@@ -120,6 +146,7 @@ class Radar extends ChangeNotifier {
       await _update(group.id);
     }
     if (_isReady) notifyListeners();
+    _syncReminders();
   }
 
   List<Deadline> get deadlines => [
@@ -161,34 +188,305 @@ class Radar extends ChangeNotifier {
   }
 
   /// Reads what came in and works out the list of every group.
-  Future<void> load() async {
-    _groups = await store.groups();
-    _subjects = await store.subjects();
+  Future<void> load() => _inTurn(() async {
+    await _readStore();
+    await _takeHeard();
+    final isSeen = isVisible();
     for (final group in _groups) {
-      await _update(group.id);
+      await _update(group.id, isSeen: isSeen);
     }
     _isReady = true;
     notifyListeners();
+    _syncReminders();
+  });
+
+  /// Reads what came in since, and what a button of a reminder did.
+  Future<void> refresh() => _inTurn(() async {
+    if (!_isReady) return;
+    await _takeHeard();
+    final isSeen = isVisible();
+    for (final group in _groups) {
+      if ((await store.queued(group.id)).isNotEmpty ||
+          await store.editCount(group.id) != _editCounts[group.id]) {
+        await _update(group.id, isSeen: isSeen);
+      }
+    }
+    _syncReminders();
+  });
+
+  Future<void> _inTurn(Future<void> Function() work) {
+    final next = _last.then((_) => work());
+    _last = next.then((_) {}, onError: (_) {});
+    return next;
   }
 
-  Future<Update> _update(String groupId, {List<ChatMessage>? imported}) async {
+  Future<void> _readStore() async {
+    _groups = await store.groups();
+    _subjects = await store.subjects();
+    _notRead = {
+      ...(await store.setting('not-read') as List? ?? const []).cast<String>(),
+    };
+    _isReadingWanted = await store.setting('reading') == true;
+    _isSetupPutOff = await store.setting('setup-later') == true;
+    if (notices case final notices?) {
+      _times = await notices.times();
+      _overrides = await notices.overrides();
+    }
+  }
+
+  /// Moves the messages the listener kept into the store.
+  Future<void> _takeHeard() async {
+    final phone = this.phone;
+    if (phone == null) return;
+    await _tellGroups();
+    final heard = await phone.heard();
+    if (heard.isEmpty) return;
+    final known = {for (final group in chats) group.id};
+    for (final h in heard) {
+      if (!known.contains(h.groupId)) continue;
+      await store.enqueue(
+        ChatMessage(
+          id: messageId(h.groupId, h.sentAt, h.text),
+          groupId: h.groupId,
+          sender: h.sender,
+          text: h.text,
+          sentAt: h.sentAt,
+          source: MessageSource.notification,
+          edited: false,
+          deleted: false,
+        ),
+      );
+    }
+    await phone.taken(heard.last.seq);
+  }
+
+  // The groups that are read.
+
+  bool isRead(Group group) => !_notRead.contains(group.id);
+
+  Future<void> _tellGroups() async => phone?.setGroups({
+    for (final group in chats)
+      if (isRead(group)) group.id: group.name,
+  });
+
+  Future<void> setRead(Group group, bool isRead) async {
+    _notRead = isRead
+        ? _notRead.difference({group.id})
+        : {..._notRead, group.id};
+    await store.setSetting('not-read', _notRead.toList());
+    await _tellGroups();
+    notifyListeners();
+  }
+
+  /// Starts to read the group called [name].
+  Future<void> addGroup(String name) async {
+    final id = await chooseGroup(name);
+    _groups = await store.groups();
+    await setRead(_groups.firstWhere((g) => g.id == id), true);
+    await _update(id);
+  }
+
+  /// Deletes a group with all its deadlines.
+  Future<void> removeGroup(Group group) async {
+    await store.removeGroup(group.id);
+    _updates.remove(group.id);
+    _messages.remove(group.id);
+    _groups = await store.groups();
+    await _tellGroups();
+    notifyListeners();
+    _syncReminders();
+  }
+
+  /// Deletes everything the app knows.
+  Future<void> deleteAll() => _inTurn(() async {
+    await phone?.forget();
+    await _synced;
+    await store.deleteAll();
+    await notices?.forget();
+    _updates.clear();
+    _messages.clear();
+    _editCounts.clear();
+    await _readStore();
+    notifyListeners();
+  });
+
+  // Reminders.
+
+  ReminderTimes get times => _times;
+
+  Future<void> setTimes(ReminderTimes times) async {
+    _times = times;
+    notifyListeners();
+    await notices?.setTimes(times);
+    _syncReminders();
+  }
+
+  /// The reminders that are still to come for [d].
+  List<Reminder> remindersAhead(Deadline d) => [
+    for (final r in remindersFor(
+      d,
+      _times.without(offFor(d, _overrides)),
+      isAsked: _askedAbout.contains(d.id),
+    ))
+      if (r.at.isAfter(now)) r,
+  ];
+
+  Set<ReminderKind> offForThis(Deadline d) => offFor(d, _overrides);
+
+  Future<void> setOff(Deadline d, Set<ReminderKind> off) async {
+    final notices = this.notices;
+    if (notices == null) return;
+    await notices.setOff(d, off);
+    _overrides = await notices.overrides();
+    notifyListeners();
+    _syncReminders();
+  }
+
+  List<Question> get _allQuestions => [
+    for (final u in _updates.values) ...u.result.questions,
+  ];
+
+  Set<String> get _askedAbout => {
+    for (final q in _allQuestions) ...q.deadlineIds,
+  };
+
+  /// Done when the reminders fit the list again.
+  Future<void> get synced => _synced;
+
+  void _syncReminders() {
+    final notices = this.notices;
+    if (notices == null) return;
+    // A reminder that could not be set is tried again at the next update.
+    _synced = notices
+        .sync(deadlines, _allQuestions)
+        .then((_) {}, onError: (_) {});
+  }
+
+  // Whether the phone lets the app work.
+
+  PhoneState? _phoneState;
+  bool _isReadingWanted = false;
+  bool _isSetupPutOff = false;
+  bool _isStopped = false;
+  bool _canRemind = true;
+
+  PhoneState? get phoneState => _phoneState;
+
+  /// Whether the student set up reading new messages.
+  bool get isReadingWanted => _isReadingWanted;
+  bool get isSetupPutOff => _isSetupPutOff;
+  bool get canRemind => _canRemind;
+
+  /// Whether new messages come in as far as the app can tell.
+  bool get isReading =>
+      _isReadingWanted && (_phoneState?.canRead ?? false) && !_isStopped;
+
+  /// Whether reading was set up and has stopped.
+  bool get hasStopped =>
+      _isReadingWanted &&
+      _phoneState != null &&
+      (!_phoneState!.canRead || _isStopped);
+
+  Future<void> setReadingWanted() async {
+    _isReadingWanted = true;
+    await store.setSetting('reading', true);
+    notifyListeners();
+  }
+
+  Future<void> putOffSetup() async {
+    _isSetupPutOff = true;
+    await store.setSetting('setup-later', true);
+    notifyListeners();
+  }
+
+  final _hurried = Completer<void>();
+
+  /// Ends the wait for the listener: the app itself will look.
+  void hurry() {
+    if (!_hurried.isCompleted) _hurried.complete();
+  }
+
+  /// Asks the phone how things stand.
+  Future<void> check() async {
+    final phone = this.phone;
+    if (phone == null) return;
+    var state = await phone.state();
+    _canRemind = await notices?.alerts.isAllowed() ?? true;
+    _phoneState = state;
+    if (state.isListening || !state.canRead) _isStopped = false;
+    // Whoever gave access wants the messages read, and to hear when it stops.
+    if (state.canRead && !_isReadingWanted) await setReadingWanted();
+    notifyListeners();
+    if (!state.canRead || state.isListening) return;
+    // It takes a while to start after the app was updated or stopped.
+    await phone.restartListener();
+    await Future.any([Future<void>.delayed(patience), _hurried.future]);
+    if (_hurried.isCompleted) return;
+    state = await phone.state();
+    _phoneState = state;
+    _isStopped = state.canRead && !state.isListening;
+    notifyListeners();
+  }
+
+  /// Tells the student when reading has stopped, once each time.
+  Future<void> warnIfStopped() async {
+    await check();
+    final wasTold = await store.setting('stopped-told') == true;
+    if (hasStopped && !wasTold) {
+      await notices?.alerts.showNotice(
+        Notice(
+          id: noticeId(NoticeKind.health, 'stopped'),
+          kind: NoticeKind.health,
+          title: 'New messages are not being read',
+          body:
+              'Changed deadlines can be missed until this is fixed. '
+              'Tap to see how.',
+          payload: const {'open': 'settings'},
+        ),
+      );
+    }
+    if (hasStopped != wasTold) {
+      await store.setSetting('stopped-told', hasStopped);
+    }
+  }
+
+  /// With [isSeen] false the student is told what changed.
+  Future<Update> _update(
+    String groupId, {
+    List<ChatMessage>? imported,
+    bool isSeen = true,
+  }) async {
+    final edits = await store.editCount(groupId);
     final update = await service.update(groupId, imported: imported);
+    _editCounts[groupId] = edits;
     _updates[groupId] = update;
     _messages[groupId] = {for (final m in update.messages) m.id: m};
     _groups = await store.groups();
     if (_isReady) notifyListeners();
+    await notices?.tell(
+      group: _groups.firstWhere((g) => g.id == groupId),
+      changes: update.changes,
+      questions: [
+        for (final asked in questions)
+          if (asked.groupId == groupId) asked,
+      ],
+      deadlines: update.result.deadlines,
+      isSeen: isSeen,
+    );
     return update;
   }
 
   Future<void> _edit(String groupId, StudentEdit edit) async {
     await store.addEdit(groupId, edit);
     await _update(groupId);
+    _syncReminders();
   }
 
   /// Takes back the last thing the student did in [groupId].
   Future<void> takeBack(String groupId) async {
     await store.removeLastEdit(groupId);
     await _update(groupId);
+    _syncReminders();
   }
 
   Future<void> tick(Deadline d, bool ticked) {
@@ -315,6 +613,8 @@ class Radar extends ChangeNotifier {
     final before = _messages[groupId]?.keys.toSet() ?? {};
     final edits = await store.edits(groupId);
     final update = await _update(groupId, imported: messages);
+    await _tellGroups();
+    _syncReminders();
     return (
       added: update.added,
       changes: update.changes,

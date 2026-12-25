@@ -42,17 +42,28 @@ class RadarStore {
 
   RadarStore._(this._db);
 
-  static Future<RadarStore> open(DatabaseFactory factory, String path) async {
+  /// With [isShared] false the store has a connection of its own, for one
+  /// short edit while the app may be open.
+  static Future<RadarStore> open(
+    DatabaseFactory factory,
+    String path, {
+    bool isShared = true,
+  }) async {
     final db = await factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
+        singleInstance: isShared,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
         onCreate: _create,
+        onUpgrade: (db, from, to) => db.execute(_settingTable),
       ),
     );
     return RadarStore._(db);
   }
+
+  static const _settingTable =
+      'CREATE TABLE setting (name TEXT PRIMARY KEY, value TEXT NOT NULL)';
 
   static Future<void> _create(Database db, int version) async {
     final batch = db.batch();
@@ -79,6 +90,7 @@ class RadarStore {
       '''CREATE TABLE shown (
         group_id TEXT PRIMARY KEY REFERENCES chat_group (id) ON DELETE CASCADE,
         json TEXT NOT NULL)''',
+      _settingTable,
     ]) {
       batch.execute(table);
     }
@@ -179,7 +191,31 @@ class RadarStore {
       ),
   ];
 
+  // Settings, as JSON.
+
+  Future<Object?> setting(String name) async {
+    final rows = await _db.query(
+      'setting',
+      where: 'name = ?',
+      whereArgs: [name],
+    );
+    return rows.isEmpty ? null : jsonDecode(rows.single['value']! as String);
+  }
+
+  Future<void> setSetting(String name, Object? value) => _db.insert('setting', {
+    'name': name,
+    'value': jsonEncode(value),
+  }, conflictAlgorithm: ConflictAlgorithm.replace);
+
   // The student's edits.
+
+  Future<int> editCount(String groupId) async =>
+      Sqflite.firstIntValue(
+        await _db.rawQuery('SELECT COUNT(*) FROM edit WHERE group_id = ?', [
+          groupId,
+        ]),
+      ) ??
+      0;
 
   Future<List<StudentEdit>> edits(String groupId) async => [
     for (final row in await _db.query(
@@ -270,9 +306,20 @@ class RadarStore {
     await batch.commit(noResult: true);
   });
 
-  /// Deletes every message, edit, group and subject.
-  Future<void> deleteAll() => _db.transaction((txn) async {
+  /// Deletes a group with its messages and edits.
+  Future<void> removeGroup(String groupId) =>
+      _db.delete('chat_group', where: 'id = ?', whereArgs: [groupId]);
+
+  /// Deletes every message, edit, group, subject and setting, and wipes them
+  /// from the file.
+  Future<void> deleteAll() async {
+    await _deleteAll();
+    await _db.execute('VACUUM');
+  }
+
+  Future<void> _deleteAll() => _db.transaction((txn) async {
     for (final table in const [
+      'setting',
       'queue',
       'shown',
       'edit',

@@ -10,10 +10,15 @@ import 'deadline_row.dart';
 import 'due_screen.dart';
 import 'import_screen.dart';
 import 'question_card.dart';
+import 'settings_screen.dart';
+import 'setup_screen.dart';
 import 'subjects_screen.dart';
 
 /// After how long a new export is suggested.
 const _freshDays = 7;
+
+/// After how long without a message the group may be muted.
+const _silentDays = 3;
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -49,6 +54,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final radar = RadarScope.of(context);
     final isEmpty = radar.isReady && radar.deadlines.isEmpty;
+    final hasRoom =
+        MediaQuery.textScalerOf(context).scale(1) <= 1.15 &&
+        MediaQuery.sizeOf(context).width >= 400;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Deadlines'),
@@ -58,7 +66,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             tooltip: 'Your subjects',
             icon: const Icon(Icons.menu_book_outlined),
           ),
-          if (!isEmpty && MediaQuery.textScalerOf(context).scale(1) > 1.3)
+          if (!isEmpty && !hasRoom)
             IconButton(
               onPressed: () => _open(const ImportScreen()),
               tooltip: 'Import chat',
@@ -70,7 +78,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               icon: const Icon(Icons.upload_file_outlined),
               label: const Text('Import chat'),
             ),
-          const SizedBox(width: 8),
+          IconButton(
+            onPressed: () => _open(const SettingsScreen()),
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings_outlined),
+          ),
         ],
       ),
       floatingActionButton: isEmpty
@@ -87,10 +99,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               chats: radar.chats,
               onImport: () => _open(const ImportScreen()),
               onAdd: () => _open(const DueScreen()),
+              onSetup: radar.isReadingWanted
+                  ? null
+                  : () => _open(const SetupScreen()),
             )
           : _List(
               radar: radar,
               onQuestions: () => _open(const QuestionsScreen()),
+              onSetup: () => _open(const SetupScreen()),
+              onSettings: () => _open(const SettingsScreen()),
             ),
     );
   }
@@ -99,8 +116,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 class _List extends StatelessWidget {
   final Radar radar;
   final VoidCallback onQuestions;
+  final VoidCallback onSetup;
+  final VoidCallback onSettings;
 
-  const _List({required this.radar, required this.onQuestions});
+  const _List({
+    required this.radar,
+    required this.onQuestions,
+    required this.onSetup,
+    required this.onSettings,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -115,7 +139,39 @@ class _List extends StatelessWidget {
         bottom: 96 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
-        for (final group in radar.chats) _ChatStatus(group: group, now: now),
+        if (radar.hasStopped)
+          _Banner(
+            title: 'New messages are not being read',
+            text: 'Changed deadlines can be missed until this is fixed.',
+            action: 'Fix this',
+            onAction: onSettings,
+            isBad: true,
+          )
+        else if (!radar.canRemind && radar.deadlines.isNotEmpty)
+          _Banner(
+            title: 'Reminders are off',
+            text: 'Allow notifications to be reminded of your deadlines.',
+            action: 'Fix this',
+            onAction: onSettings,
+            isBad: true,
+          )
+        else if (radar.phoneState != null &&
+            !radar.isReadingWanted &&
+            !radar.isSetupPutOff &&
+            radar.chats.isNotEmpty)
+          _Banner(
+            title: 'Let the app read new messages',
+            text: 'Then you hear of a changed date without importing again.',
+            action: 'Set it up',
+            onAction: onSetup,
+            onLater: radar.putOffSetup,
+          ),
+        for (final group in radar.chats)
+          _ChatStatus(
+            group: group,
+            now: now,
+            isRead: radar.isReading && radar.isRead(group),
+          ),
         if (questions.isNotEmpty) ...[
           _Heading('Needs your answer', count: questions.length),
           Padding(
@@ -217,7 +273,14 @@ class _ChatStatus extends StatelessWidget {
   final Group group;
   final DateTime now;
 
-  const _ChatStatus({required this.group, required this.now});
+  /// Whether its new messages come in by themselves.
+  final bool isRead;
+
+  const _ChatStatus({
+    required this.group,
+    required this.now,
+    required this.isRead,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -225,6 +288,7 @@ class _ChatStatus extends StatelessWidget {
     final seen = group.lastSeen;
     final checked = group.checkedTo;
     final isOld = checked == null || daysBetween(checked, now) > _freshDays;
+    final silent = seen == null ? 0 : daysBetween(seen, now);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
       child: Column(
@@ -236,10 +300,72 @@ class _ChatStatus extends StatelessWidget {
               if (seen != null) 'Last message ${momentInWords(seen, now)}.',
               if (checked != null)
                 'Fully checked up to ${momentInWords(checked, now)}.',
+              if (isRead && silent >= _silentDays)
+                'Nothing new for $silent days: is the group muted?',
               if (isOld) 'Import the chat again to be sure nothing is missing.',
             ].join(' '),
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Something the student should set right, above the list.
+class _Banner extends StatelessWidget {
+  final String title;
+  final String text;
+  final String action;
+  final VoidCallback onAction;
+  final VoidCallback? onLater;
+  final bool isBad;
+
+  const _Banner({
+    required this.title,
+    required this.text,
+    required this.action,
+    required this.onAction,
+    this.onLater,
+    this.isBad = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
+      decoration: BoxDecoration(
+        border: Border.all(
+          color: isBad ? scheme.error : scheme.outlineVariant,
+          width: isBad ? 2 : 1,
+        ),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: theme.textTheme.titleMedium),
+          const SizedBox(height: 2),
+          Text(text, style: theme.textTheme.bodyMedium),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Wrap(
+              children: [
+                if (onLater != null)
+                  TextButton(onPressed: onLater, child: const Text('Not now')),
+                TextButton(
+                  onPressed: onAction,
+                  style: isBad
+                      ? TextButton.styleFrom(foregroundColor: scheme.error)
+                      : null,
+                  child: Text(action),
+                ),
+              ],
             ),
           ),
         ],
@@ -268,10 +394,14 @@ class _Empty extends StatelessWidget {
   final VoidCallback onImport;
   final VoidCallback onAdd;
 
+  /// Null when new messages are read already.
+  final VoidCallback? onSetup;
+
   const _Empty({
     required this.chats,
     required this.onImport,
     required this.onAdd,
+    required this.onSetup,
   });
 
   @override
@@ -299,6 +429,13 @@ class _Empty extends StatelessWidget {
           label: const Text('Import chat'),
         ),
         const SizedBox(height: 8),
+        if (onSetup != null) ...[
+          OutlinedButton(
+            onPressed: onSetup,
+            child: const Text('Start with new messages only'),
+          ),
+          const SizedBox(height: 8),
+        ],
         OutlinedButton(
           onPressed: onAdd,
           child: const Text('Add a deadline by hand'),

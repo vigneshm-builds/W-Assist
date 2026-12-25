@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import androidx.core.content.IntentCompat
 import io.flutter.embedding.android.FlutterActivity
@@ -19,11 +21,14 @@ import java.util.zip.ZipInputStream
 class MainActivity : FlutterActivity() {
     private val reader = Executors.newSingleThreadExecutor()
     private var channel: MethodChannel? = null
+    private var phone: MethodChannel? = null
     private var shared: List<Uri> = emptyList()
     private var picking: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        answerPhoneCalls(flutterEngine)
+        DailyCheck.plan(applicationContext)
         // Not again after a rotation or when opened from the recent apps.
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
             shared = filesIn(intent)
@@ -41,6 +46,23 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+    }
+
+    /** From here on this app does the updates, until its engine goes. */
+    private fun answerPhoneCalls(flutterEngine: FlutterEngine) {
+        val calls = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PhoneCalls.CHANNEL)
+        phone = calls
+        calls.setMethodCallHandler { call, result ->
+            if (call.method == "claim") Updater.claim(calls, result) else PhoneCalls.answer(this, call, result)
+        }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        super.cleanUpFlutterEngine(flutterEngine)
+        val gone = phone ?: return
+        phone = null
+        // After the engine is gone, so that never two of them write.
+        Handler(Looper.getMainLooper()).post { Updater.release(applicationContext, gone) }
     }
 
     override fun onNewIntent(intent: Intent) {

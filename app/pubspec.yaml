@@ -11,9 +11,11 @@ dependencies:
     path: ../packages/deadline_engine
   flutter:
     sdk: flutter
+  flutter_local_notifications: ^23.0.4
   material_ui: ^1.1.0
   path: ^1.9.0
   sqflite: ^2.4.4
+  timezone: ^0.11.2
 
 dev_dependencies:
   flutter_lints: ^6.0.0

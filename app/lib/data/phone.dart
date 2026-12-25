@@ -1,0 +1,107 @@
+import 'package:flutter/services.dart';
+
+/// A message that the listener kept until this side has stored it.
+typedef Heard = ({
+  int seq,
+  String groupId,
+  String sender,
+  String text,
+  DateTime sentAt,
+});
+
+/// What the phone lets the app do.
+class PhoneState {
+  final bool canRead;
+
+  /// Whether Android has the listener running just now.
+  final bool isListening;
+  final bool isBatteryFree;
+
+  /// The maker, for the hints about its own battery settings.
+  final String brand;
+
+  const PhoneState({
+    required this.canRead,
+    required this.isListening,
+    required this.isBatteryFree,
+    this.brand = '',
+  });
+}
+
+/// The settings pages of Android that the setup leads to.
+enum PhonePage { access, appInfo, battery, notifications }
+
+/// The Android side: the messages it heard, and the phone's settings.
+class Phone {
+  static const _channel = MethodChannel('radar/phone');
+
+  /// Waits for an update without a screen to end. From then on this app does
+  /// the updates, for two at once would undo each other's work.
+  Future<void> claim() => _channel.invokeMethod<void>('claim');
+
+  /// Called when a message came in or the time zone changed.
+  void onChanged(void Function() listener) => _on('changed', listener);
+
+  /// Called without a screen when the app was opened and waits for the end.
+  void onHurry(void Function() listener) => _on('hurry', listener);
+
+  void _on(String method, void Function() listener) =>
+      _channel.setMethodCallHandler((call) async {
+        if (call.method == method) listener();
+      });
+
+  /// Ends an update without a screen.
+  Future<void> finished() => _channel.invokeMethod<void>('finished');
+
+  Future<List<Heard>> heard() async => [
+    for (final row
+        in await _channel.invokeListMethod<Map<Object?, Object?>>('heard') ??
+            const <Map<Object?, Object?>>[])
+      (
+        seq: row['seq']! as int,
+        groupId: row['group']! as String,
+        sender: row['sender']! as String,
+        text: row['text']! as String,
+        sentAt: DateTime.fromMillisecondsSinceEpoch(row['sent']! as int),
+      ),
+  ];
+
+  /// The messages up to [seq] are stored here now.
+  Future<void> taken(int seq) => _channel.invokeMethod<void>('taken', seq);
+
+  /// The groups to read, names by id. All others are dropped unread.
+  Future<void> setGroups(Map<String, String> groups) =>
+      _channel.invokeMethod<void>('setGroups', groups);
+
+  /// The names of groups that had a message since access was given.
+  Future<List<String>> groupNames() async =>
+      await _channel.invokeListMethod<String>('groupNames') ?? const [];
+
+  Future<PhoneState> state() async {
+    final map = (await _channel.invokeMapMethod<String, Object?>('state'))!;
+    return PhoneState(
+      canRead: map['canRead']! as bool,
+      isListening: map['isListening']! as bool,
+      isBatteryFree: map['isBatteryFree']! as bool,
+      brand: map['brand']! as String,
+    );
+  }
+
+  /// Asks Android to start the listener again.
+  Future<void> restartListener() => _channel.invokeMethod<void>('restart');
+
+  Future<void> open(PhonePage page) =>
+      _channel.invokeMethod<void>('open', page.name);
+
+  /// Deletes what the listener kept.
+  Future<void> forget() => _channel.invokeMethod<void>('forget');
+
+  /// Hands a calendar file to another app: with the share sheet, or to a
+  /// calendar app. False when no app on the phone takes it.
+  Future<bool> sendCalendar(String ics, {required bool toCalendarApp}) async =>
+      await _channel.invokeMethod<bool>('sendCalendar', {
+        'ics': ics,
+        'open': toCalendarApp,
+      }) ??
+      false;
+}

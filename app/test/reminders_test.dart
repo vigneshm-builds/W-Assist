@@ -1,0 +1,213 @@
+import 'package:deadline_engine/deadline_engine.dart';
+import 'package:deadline_radar/core/buttons.dart';
+import 'package:deadline_radar/core/reminders.dart';
+import 'package:deadline_radar/data/alerts.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'fakes.dart';
+import 'helpers.dart';
+
+void main() {
+  late Rig rig;
+
+  Future<void> begin(List<String> texts, {DateTime? now}) async {
+    rig = await Rig.start(now ?? at(4, 10));
+    addTearDown(rig.store.close);
+    var minute = 0;
+    for (final text in texts) {
+      rig.phone.hear(text, at(4, 9, minute++));
+    }
+    await rig.load();
+  }
+
+  test('without a time: the evening before and at 8 on the day', () async {
+    await begin(['DBMS assignment due 8 Jan']);
+    expect(rig.times, [at(7, 19), at(8, 8)]);
+    expect(rig.alerts.waiting.values.map((r) => r.body), [
+      'Due tomorrow, Fri 8 Jan.',
+      'Due today, Fri 8 Jan.',
+    ]);
+  });
+
+  test('with a time: the evening before and 3 hours before', () async {
+    await begin(['DBMS assignment due 8 Jan 5 pm']);
+    expect(rig.times, [at(7, 19), at(8, 14)]);
+  });
+
+  test('a moved deadline drops its old reminders', () async {
+    await begin(['DBMS assignment due 8 Jan']);
+    rig.phone.hear('DBMS assignment moved to 12 Jan', at(4, 11));
+    await rig.refresh();
+    expect(rig.times, [at(11, 19), at(12, 8)]);
+  });
+
+  test('what the group cancelled is quiet, also in the status bar', () async {
+    await begin(['DBMS assignment due 8 Jan']);
+    rig.now = at(7, 19, 1);
+    rig.alerts.passTime(rig.now);
+    expect(rig.alerts.inBar, hasLength(1));
+    rig.phone.hear('DBMS assignment cancelled', at(7, 19, 1));
+    await rig.refresh();
+    expect(rig.times, isEmpty);
+    expect(rig.alerts.inBar, isEmpty);
+  });
+
+  test('ticked and dismissed ones are quiet, and back after undo', () async {
+    await begin(['DBMS assignment due 8 Jan']);
+    await rig.radar.tick(rig.radar.deadlines.single, true);
+    await rig.radar.synced;
+    expect(rig.times, isEmpty);
+    await rig.radar.takeBack('cse');
+    await rig.radar.synced;
+    expect(rig.times, hasLength(2));
+    await rig.radar.dismiss(rig.radar.deadlines.single);
+    await rig.radar.synced;
+    expect(rig.times, isEmpty);
+  });
+
+  test('every date in question is reminded for', () async {
+    await begin([
+      'DBMS assignment due 8 Jan',
+      'OS assignment due 12 Jan',
+      'assignment moved to 6 Jan',
+    ]);
+    expect(rig.radar.questions, isNotEmpty);
+    expect(rig.times, containsAll([at(5, 19), at(6, 8), at(7, 19), at(8, 8)]));
+    expect(rig.alerts.waiting.values.first.body, contains('not certain'));
+  });
+
+  test('a cancelled deadline with an open question is reminded for', () {
+    final d = Deadline(
+      id: 'x',
+      groupId: 'cse',
+      topic: const Topic(
+        subject: 'DBMS',
+        unknownSubject: null,
+        kind: TaskKind.quiz,
+        number: null,
+      ),
+      title: 'DBMS quiz',
+      due: jan(8),
+      status: DeadlineStatus.cancelled,
+      ticked: false,
+      flags: const {},
+      reminderDates: [jan(8)],
+      history: const [],
+      messageIds: const {'x'},
+      revision: 0,
+    );
+    const times = ReminderTimes();
+    expect(remindersFor(d, times, isAsked: false), isEmpty);
+    expect(remindersFor(d, times, isAsked: true), hasLength(2));
+  });
+
+  test('a late reminder is kept, a lost one shown, neither twice', () async {
+    await begin(['DBMS assignment due 8 Jan']);
+    // Android is a little late with it.
+    rig.now = at(7, 19, 10);
+    await rig.refresh();
+    expect(rig.times, [at(7, 19), at(8, 8)]);
+    expect(rig.alerts.inBar, isEmpty);
+    // It never came.
+    rig.now = at(7, 22);
+    await rig.refresh();
+    expect(rig.times, [at(8, 8)]);
+    expect(rig.alerts.inBar, hasLength(1));
+    rig.alerts.inBar.clear();
+    await rig.refresh();
+    expect(rig.alerts.inBar, isEmpty);
+  });
+
+  test('read when its reminders are over: told at once, only once', () async {
+    await begin(['DBMS quiz on 4 Jan 12 pm']);
+    expect(rig.alerts.inBar.values.single.body, 'Due today, Mon 4 Jan, 12 pm.');
+    rig.alerts.inBar.clear();
+    await rig.refresh();
+    rig.open();
+    await rig.load();
+    expect(rig.alerts.inBar, isEmpty);
+  });
+
+  test('no second word for a reminder that came at its time', () async {
+    await begin(['DBMS quiz on 4 Jan 5 pm']);
+    expect(rig.times, [at(4, 14)]);
+    rig.now = at(4, 15);
+    rig.alerts.passTime(rig.now);
+    rig.alerts.inBar.clear();
+    await rig.refresh();
+    expect(rig.alerts.inBar, isEmpty);
+  });
+
+  test('with notifications off it is told once they are on', () async {
+    rig = await Rig.start(at(4, 10));
+    addTearDown(rig.store.close);
+    rig.alerts.allowed = false;
+    rig.phone.hear('DBMS quiz on 4 Jan 12 pm', at(4, 9));
+    await rig.load();
+    expect(rig.alerts.inBar, isEmpty);
+    rig.alerts.allowed = true;
+    await rig.refresh();
+    expect(rig.alerts.inBar, hasLength(1));
+  });
+
+  test('only the next 14 days are set, and topped up later', () async {
+    await begin(['DBMS assignment due 25 Jan']);
+    expect(rig.times, isEmpty);
+    rig.now = at(12, 9);
+    await rig.refresh();
+    expect(rig.times, [at(24, 19), at(25, 8)]);
+  });
+
+  test('the times can be changed for all and for one', () async {
+    await begin(['DBMS assignment due 8 Jan', 'OS quiz on 9 Jan 5 pm']);
+    await rig.radar.setTimes(
+      const ReminderTimes(evening: 20 * 60, hoursBefore: 1, morning: null),
+    );
+    await rig.radar.synced;
+    expect(rig.times, [at(7, 20), at(8, 20), at(9, 16)]);
+    final dbms = rig.radar.deadlines.firstWhere((d) => d.due == jan(8));
+    await rig.radar.setOff(dbms, {ReminderKind.evening});
+    await rig.radar.synced;
+    expect(rig.times, [at(8, 20), at(9, 16)]);
+    rig.open();
+    await rig.load();
+    expect(rig.times, [at(8, 20), at(9, 16)]);
+    expect(rig.radar.times.hoursBefore, 1);
+  });
+
+  group('the buttons', () {
+    Future<void> press(String action) async {
+      final r = rig.alerts.inBar.values.single;
+      await pressButton(
+        Tapped(id: r.id, action: action, payload: Tapped.payloadOf(r.payload)),
+        store: rig.store,
+        alerts: rig.alerts,
+        now: rig.now,
+      );
+      rig.alerts.inBar.clear();
+    }
+
+    setUp(() async {
+      await begin(['DBMS assignment due 8 Jan']);
+      rig.now = at(7, 19, 5);
+      rig.alerts.passTime(rig.now);
+    });
+
+    test('Done ticks it, without the app', () async {
+      await press(doneAction);
+      expect(rig.times, isEmpty);
+      await rig.refresh();
+      expect(rig.radar.deadlines.single.ticked, isTrue);
+      expect(rig.times, isEmpty);
+    });
+
+    test('Remind me in 1 hour stays through an update', () async {
+      await press(laterAction);
+      await rig.refresh();
+      expect(rig.times, [at(7, 20, 5), at(8, 8)]);
+      rig.phone.hear('DBMS assignment moved to 12 Jan', at(7, 19, 30));
+      await rig.refresh();
+      expect(rig.times, [at(11, 19), at(12, 8)]);
+    });
+  });
+}

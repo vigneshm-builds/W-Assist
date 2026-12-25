@@ -9,6 +9,7 @@ import '../ui/scope.dart';
 import 'deadline_row.dart';
 import 'due_screen.dart';
 import 'question_card.dart';
+import 'reminders_tile.dart';
 
 class DetailScreen extends StatelessWidget {
   final String id;
@@ -136,6 +137,10 @@ class DetailScreen extends StatelessWidget {
                     : 'Undo: back to ${dueInWords(change.from!, now)}',
               ),
             ),
+          ],
+          if (isOpen && !d.ticked) ...[
+            const SizedBox(height: 16),
+            RemindersTile(d),
           ],
           const SizedBox(height: 32),
           Semantics(
