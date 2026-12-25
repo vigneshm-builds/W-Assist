@@ -350,6 +350,13 @@ extension StudentAnswers on DeadlineBook {
 
   /// Does to [known] what [said] says.
   void _pick(TrackedDeadline known, Said said, Question asked) {
+    if (said.clause.disownsDay) {
+      // The question named the date that is wrong, not the one that is right.
+      return askDates(known, said, QuestionKind.conflict, {
+        ?known.dateBeforeDisowned(said.message),
+        known.deadline.due,
+      });
+    }
     switch (said.clause.type) {
       case MessageClass.cancellation:
         // Chosen after the student gave the date, so it is no news.

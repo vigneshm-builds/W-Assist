@@ -201,7 +201,7 @@ class GroupReplay {
 
     final known = _current(said, isSame, isDismissed: true).firstOrNull;
     if (known == null) return false;
-    if (reading.alternative == null) {
+    if (reading.alternative == null && !said.clause.dayBorrowed) {
       _book.setDate(known, said, reading.due, announcedAgain);
     } else {
       _book.mention(known, said, announcedAgain);
@@ -347,7 +347,8 @@ class GroupReplay {
       }
       return;
     }
-    if (_justMovedTo(said) case final known?) {
+    if (_justMovedTo(said) case final known?
+        when !_book.isAnsweredOtherwise(said, known)) {
       return _book.mention(known, said, const ['gives the date it moved to']);
     }
     final reading = said.clause.date;

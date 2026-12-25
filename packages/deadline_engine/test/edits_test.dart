@@ -1707,4 +1707,169 @@ void main() {
     expect(tick('a2#0'), isNot(tick('a2#0', ticked: false)));
     expect(dismiss('a2#0'), isNot(undo('a2#0', 'moved')));
   });
+
+  group('a day said of another task', () {
+    final os = say('OS assignment 2 due tomorrow', at(4, 9), id: 'os');
+    final borrowed = say(
+      'DBMS quiz friday, dont forget OS assignment 2',
+      at(4, 18),
+      by: 'Priya',
+      id: 'borrowed',
+    );
+    ReplayResult after(StudentEdit edit, [List<ChatMessage> more = const []]) =>
+        run([os, borrowed, ...more], [edit]);
+
+    test('leaves the own date, earlier or later, and asks', () {
+      for (final day in [7, 12]) {
+        for (final hour in [12, 20]) {
+          final result = after(setDate('os#0', jan(day), when: at(4, hour)));
+          final record = titled(result, 'OS assignment 2');
+          expect(record.due, jan(day));
+          expect(record.reminderDates, contains(jan(8)));
+          expect(kinds(result), [QuestionKind.newOrChange]);
+        }
+      }
+    });
+
+    test('gives a dismissed deadline no later date when it comes back', () {
+      final gone = dismiss('os#0', when: at(4, 12));
+      expect(listed(after(gone)), ['DBMS quiz: 8']);
+      final back = tick('os#0', when: at(4, 20), ticked: false);
+      expect(listed(run([os, borrowed], [gone, back])), [
+        'OS assignment 2: 5',
+        'DBMS quiz: 8',
+      ]);
+    });
+
+    test('is asked about once the student answered', () {
+      final again = say(borrowed.text, at(4, 19), by: 'Bala', id: 'again');
+      AnswerDeadline said({String? it, bool isNew = false}) =>
+          choose('borrowed#1?', deadline: it, isNew: isNew, when: at(4, 20));
+      final results = {
+        said(it: 'os#0'): ['OS assignment 2: 8', 'DBMS quiz: 8'],
+        said(isNew: true): [
+          'OS assignment 2: 5',
+          'DBMS quiz: 8',
+          'OS assignment 2: 8',
+        ],
+        said(): ['OS assignment 2: 5', 'DBMS quiz: 8'],
+      };
+      for (final MapEntry(key: answer, value: dates) in results.entries) {
+        final result = after(answer, [again]);
+        expect(listed(result), unorderedEquals(dates));
+        expect(result.questions, isEmpty);
+      }
+    });
+  });
+
+  group('a message that calls a date wrong', () {
+    final first = say('DBMS assignment 2 due 6 Jan', at(4, 9), id: 'a2');
+    final extended = say(
+      'DBMS assignment 2 extended to Friday',
+      at(4, 12),
+      by: 'Priya',
+      id: 'extended',
+    );
+    final wrong = say(
+      '8 Jan is wrong for DBMS assignment 2',
+      at(4, 18),
+      by: 'Bala',
+      id: 'wrong',
+    );
+
+    test('never changes the own date', () {
+      ReplayResult own(int day, int hour) => run(
+        [first, extended, wrong],
+        [setDate('a2#0', jan(day), when: at(4, hour))],
+      );
+      expect(listed(own(7, 14)), ['DBMS assignment 2: 7']);
+      expect(own(7, 14).questions, isEmpty);
+      expect(listed(own(8, 14)), ['DBMS assignment 2: 8']);
+      expect(kinds(own(8, 14)), [QuestionKind.conflict]);
+      // The student had read it.
+      expect(own(8, 20).questions, isEmpty);
+    });
+
+    test('says nothing about a dismissed deadline or an undone move', () {
+      for (final edit in [
+        dismiss('a2#0', when: at(4, 14)),
+        dismiss('a2#0', when: at(4, 20)),
+      ]) {
+        final result = run([first, extended, wrong], [edit]);
+        expect(result.deadlines, isEmpty);
+        expect(result.questions, isEmpty);
+      }
+      final undone = run(
+        [first, extended, wrong],
+        [undo('a2#0', 'extended', when: at(4, 14))],
+      );
+      expect(listed(undone), ['DBMS assignment 2: 6']);
+      expect(undone.questions, isEmpty);
+    });
+
+    test('asks nothing that the student answered', () {
+      final again = say(
+        'DBMS assignment 2 due 8 Jan is fake',
+        at(4, 19),
+        by: 'Chitra',
+        id: 'again',
+      );
+      for (final day in [6, 8]) {
+        final result = run(
+          [first, extended, wrong, again],
+          [answer('wrong#0?', jan(day), when: at(4, 20))],
+        );
+        expect(listed(result), ['DBMS assignment 2: $day']);
+        expect(result.questions, isEmpty);
+      }
+    });
+
+    test('still asks for the date of the deadline the student chose', () {
+      final record = say('DBMS record due 8 Jan', at(4, 10), id: 'record');
+      final either = say(
+        '8 Jan is wrong for DBMS',
+        at(4, 18),
+        by: 'Bala',
+        id: 'wrong',
+      );
+      ReplayResult chosen(List<ChatMessage> chat, String id) =>
+          run(chat, [choose('wrong#0?', deadline: id, when: at(4, 20))]);
+
+      final moved = chosen([first, record, extended, either], 'a2#0');
+      expect(kinds(moved), [QuestionKind.conflict]);
+      expect(titled(moved, 'DBMS assignment 2').reminderDates, [
+        jan(6),
+        jan(8),
+      ]);
+      expect(titled(moved, 'DBMS record').reminderDates, [jan(8)]);
+
+      // The date it is due on is the wrong one, and no other is known.
+      final never = chosen([first, record, extended, either], 'record#0');
+      expect(kinds(never), [QuestionKind.conflict]);
+      expect(titled(never, 'DBMS record').reminderDates, [jan(8)]);
+      final neither = say('DBMS assignment 1 due 8 Jan', at(4, 9), id: 'a1');
+      final fixed = chosen([neither, record, either], 'record#0');
+      expect(kinds(fixed), [QuestionKind.conflict]);
+      expect(listed(fixed), hasLength(2));
+    });
+  });
+
+  test('a repeated move goes where the student said it belongs', () {
+    final result = run(
+      [
+        say('DBMS assignment 2 due 6 Jan', at(4, 9), id: 'a2'),
+        say('OS record due 7 Jan', at(4, 10), id: 'record'),
+        say(
+          'DBMS assignment 2 extended to Friday',
+          at(4, 12),
+          by: 'Priya',
+          id: 'extended',
+        ),
+        say('Yes extended to Friday', at(4, 18), by: 'Bala', id: 'yes'),
+      ],
+      [choose('yes#0?', deadline: 'record#0', when: at(4, 20))],
+    );
+    expect(listed(result), ['DBMS assignment 2: 8', 'OS record: 8']);
+    expect(result.questions, isEmpty);
+  });
 }
