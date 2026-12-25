@@ -178,6 +178,123 @@ void main() {
     ]);
   });
 
+  test('a warning about cancelling does not cancel', () {
+    for (final text in [
+      'Pay the exam fee by 8 Jan, otherwise your registration will be '
+          'cancelled.',
+      'Pay the exam fee by 8 Jan. Unpaid registrations will be cancelled.',
+    ]) {
+      expect(list(read(['Exam fee\n$text'], group: mail)), [
+        'Exam fee | 8',
+      ], reason: text);
+    }
+    expect(list(read(['Interview on 8 Jan', 'Interview is cancelled'])), [
+      'Interview | 8 | cancelled',
+    ]);
+  });
+
+  test('the bill of the next month is another one', () {
+    List<String> bills(List<StudentEdit> edits) => list(
+      replayAll(
+        messages: [
+          for (final (id, month) in [('a', 1), ('b', 2)])
+            ChatMessage(
+              id: id,
+              groupId: mail,
+              sender: 'Power',
+              text: 'Electricity bill\nYour bill is due on 15/0$month/2027',
+              sentAt: DateTime(2027, month, 4),
+              source: MessageSource.notification,
+              edited: false,
+              deleted: false,
+            ),
+        ],
+        edits: edits,
+        subjects: const [],
+        lexicon: lexicon,
+      ),
+    );
+    expect(bills([]), hasLength(2));
+    final paid = Tick(
+      madeAt: DateTime(2027, 1, 10),
+      deadlineId: 'general:a',
+      ticked: true,
+    );
+    expect(bills([paid]), hasLength(2));
+  });
+
+  test('a done thing stays done when it is said again', () {
+    const texts = ['Exam fee\nPay by 8 Jan', 'Exam fee\nPay by 8 Jan please'];
+    final done = Tick(
+      madeAt: DateTime(2027, 1, 4, 9, 30),
+      deadlineId: 'general:m0',
+      ticked: true,
+    );
+    expect(
+      read(texts, group: mail, edits: [done]).deadlines.single.ticked,
+      isTrue,
+    );
+  });
+
+  test('things that only look alike stay apart', () {
+    expect(
+      list(
+        read([
+          'Assignment 1 posted\nDue 8 Jan',
+          'Assignment 2 posted\nDue 13 Jan',
+        ], group: mail),
+      ),
+      ['Assignment 1 posted | 8', 'Assignment 2 posted | 13'],
+    );
+    expect(list(read(['Holiday on 15 Jan', 'Holiday on 26 Jan'])), [
+      'Holiday | 15',
+      'Holiday | 26',
+    ]);
+    expect(
+      read([
+        'Circular\nThe library opens late',
+        'Circular\nThe hostel has a new warden',
+        'Circular\nThe hostel has a new warden, Mr Rao',
+      ], group: mail).unsure,
+      hasLength(2),
+    );
+  });
+
+  test('the new date counts, not the old one', () {
+    for (final text in [
+      'Interview rescheduled from 5 Jan to 8 Jan',
+      'Interview postponed to 8 Jan from 5 Jan',
+    ]) {
+      expect(list(read([text])), [endsWith('| 8')], reason: text);
+      expect(list(read(['Interview on 5 Jan at 10 am', text])), [
+        'Interview | 8 | 10',
+      ], reason: text);
+      expect(list(read(['Your interview\n$text'], group: mail)), [
+        'Your interview | 8',
+      ]);
+    }
+  });
+
+  test('every date of a mail is reminded for', () {
+    final d = read([
+      'Your interview\nIt is on 12 Jan at 10 am. Please confirm by 8 Jan.',
+    ], group: mail).deadlines.single;
+    expect(line(d), startsWith('Your interview | 8'));
+    expect(d.reminderDates.map((r) => r.day.day), [8, 12]);
+    expect(d.flags, {DeadlineFlag.checkDate});
+  });
+
+  test('a general sentence does not settle a class question', () {
+    const said = 'Workshop is postponed to 9 Jan.';
+    final before = read(['Assignment shifted to 7 Jan']).questions;
+    final r = read([
+      'Workshop on robotics on 6 Jan',
+      '$said\nAssignment shifted to 7 Jan',
+    ]);
+    expect(r.questions, hasLength(before.length));
+    expect(list(r), contains('Workshop on robotics | 9'));
+  });
+
   test('what the student decides about a mail and its sender', () {
     const texts = ['Hello from the club\nWe did many things this month.'];
     final r = read(texts, group: mail);
@@ -279,6 +396,7 @@ void main() {
       'Gift cards for everyone',
     ]);
     check(MailSort.unsure, [
+      'Semester fee: last chance',
       'Last date to register\nGet 50% off, register before 12 Jan',
       'Webinar on AI on 9 Jan\nEarly bird discounts inside',
       'Your order has been shipped\nIt is on the way.',

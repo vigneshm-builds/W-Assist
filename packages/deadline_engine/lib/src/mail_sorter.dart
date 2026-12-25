@@ -10,6 +10,14 @@ enum SenderRule { always, never }
 
 const _mail = 'mail:';
 
+const _dear = [
+  GeneralKind.payment,
+  GeneralKind.form,
+  GeneralKind.interview,
+  GeneralKind.study,
+  GeneralKind.appointment,
+];
+
 /// The id of the group that holds the mails of one account.
 String mailGroupId(String app, String account) => '$_mail$app:$account';
 
@@ -43,9 +51,11 @@ MailSort sortMail(String text, {required bool hasDate, SenderRule? rule}) {
       isAbout && (hasDate || actionWords.hasMatch(text)) ||
       hasDate && askWords.hasMatch(text);
   final sells = advertWords.hasMatch(text);
+  // Too much to lose to leave it out because of an advert word.
+  final isDear = _dear.any((k) => kindWords[k]!.hasMatch(text));
   return switch ((matters, sells)) {
     (true, false) => MailSort.important,
-    (false, true) => MailSort.promotion,
+    (false, true) when !isDear => MailSort.promotion,
     _ => MailSort.unsure,
   };
 }

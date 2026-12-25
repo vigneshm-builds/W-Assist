@@ -5,6 +5,8 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.security.MessageDigest
+import java.time.Instant
+import java.time.ZoneId
 
 /**
  * Messages of the chosen groups and mail accounts, kept until the Dart side has stored them.
@@ -39,10 +41,14 @@ class Inbox private constructor(context: Context) :
     fun add(group: String, sender: String, text: String, sent: Long): Boolean =
         insert(listOf(group, sender, text, sent), group, sender, text, sent)
 
-    /** A mail can be shown again at another time, so that does not count. */
+    /** A mail can be shown again later that day, so only the day counts. */
     fun addMail(group: String, mail: MailNotice.Mail, sent: Long, isCode: Boolean): Boolean =
         insert(
-            listOf(group, mail.sender, mail.text), group,
+            listOf(
+                group, mail.sender, mail.text,
+                Instant.ofEpochMilli(sent).atZone(ZoneId.systemDefault()).toLocalDate(),
+            ),
+            group,
             if (isCode) "" else mail.sender, if (isCode) MailNotice.CODE else mail.text, sent,
         )
 

@@ -19,14 +19,16 @@ object MailNotice {
 
     /** "5 new messages" and what the app says about its own work. */
     private val noMail = Regex(
-        """^\W*(?:\d+\+? (?:new|more|unread)?\s*(?:messages?|e-?mails?|mails?|conversations?)\b.*""" +
-            """|(?:sending|syncing|checking|downloading|updating|connecting)\b.*""" +
-            """|(?:message|e-?mail|mail) (?:sent|not sent|deleted|archived)\b.*|couldn.t (?:send|sync).*)$""",
+        """^\W*(?:\d+\+? (?:new|more|unread)?\s*(?:messages?|e-?mails?|mails?|conversations?)""" +
+            """|(?:sending|syncing|checking|downloading|updating|connecting)""" +
+            """(?: (?:for )?(?:new )?(?:messages?|e-?mails?|mails?|inbox|account|attachments?))?""" +
+            """|(?:message|e-?mail|mail) (?:sent|not sent|deleted|archived)""" +
+            """|couldn.t (?:send|sync)(?: (?:the )?(?:message|e-?mail|mail|account))?)\W*$""",
         RegexOption.IGNORE_CASE,
     )
 
     private const val NAMES = "otp|one[- ]?time (?:password|passcode|pin|code)|" +
-        "(?:verification|security|login|log[- ]in|sign[- ]?in|access|confirmation|authentication) code|passcode"
+        "(?:verification|security|login|log[- ]in|sign[- ]?in|authentication) code"
     private val codeSubject = Regex(
         """\b(?:$NAMES|new (?:sign|log)[- ]?in|(?:sign|log)[- ]?in (?:attempt|alert|from)|""" +
             """verify your (?:e-?mail|account|identity)|(?:reset|change) your password|password reset)\b""",
@@ -37,11 +39,19 @@ object MailNotice {
         RegexOption.IGNORE_CASE,
     )
 
+    /** A code too, unless it opens a meeting or belongs to a booking. */
+    private val otherCode = Regex("""\b(?:passcode|(?:access|confirmation) code)\b[^.\n]{0,40}?\b\d{4,8}\b""", RegexOption.IGNORE_CASE)
+    private val hasUse = Regex(
+        """\b(?:meet(?:ing)?|zoom|teams|webex|join|interview|test|exam|assessment|class|webinar|booking|pnr|ticket|order|appointment)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
     fun read(title: String?, text: String?, big: String?, lines: List<String>): List<Mail> {
         val sender = title.orEmpty().trim()
         val short = text.orEmpty().trim()
         val long = big.orEmpty().trim()
-        if (lines.isNotEmpty()) return lines.mapNotNull(::ofLine)
+        val listed = lines.mapNotNull(::ofLine)
+        if (listed.isNotEmpty()) return listed
         if (sender.isEmpty() || noMail.matches(sender) || noMail.matches(short)) return emptyList()
         val subject = short.lineSequence().first().trim()
         val rest = when {
@@ -67,6 +77,7 @@ object MailNotice {
 
     fun isCode(mail: Mail): Boolean {
         val subject = mail.text.substringBefore('\n')
-        return codeSubject.containsMatchIn(subject) || codeText.containsMatchIn(mail.text)
+        return codeSubject.containsMatchIn(subject) || codeText.containsMatchIn(mail.text) ||
+            otherCode.containsMatchIn(mail.text) && !hasUse.containsMatchIn(mail.text)
     }
 }

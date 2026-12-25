@@ -43,6 +43,17 @@ final _dateText = words(
   r'\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm|a\.m\.?|p\.m\.?))',
 );
 
+typedef _Day = ({DueDate due, bool isLast, bool isNew});
+
+/// Goes on about what an earlier sentence named.
+final _itIs = words(r'(?:it|this|which|that) (?:is|will be|takes place)');
+
+/// Stands before the new date of what was moved.
+final _to = RegExp(
+  r'(?:\bto|\btill|\buntil|\bnow(?: on)?|\bnew date(?: is)?)[\s:]+'
+  r'(?:the\s+)?(?:[a-z]+day,?\s+)?$',
+);
+
 /// A clock time that stands apart from its day.
 final _clock = RegExp(
   r'(?<![\d:.])(1[0-2]|0?[1-9])(?:[:.]([0-5]\d))? ?(am|pm)\b',
@@ -53,6 +64,9 @@ class _Item {
   final GeneralKind? kind;
   final String title;
   final DueDate? due;
+
+  /// Every day it could be about, in order. All of them are reminded for.
+  final List<DueDate> days;
   final bool isUnclear, isMoved, isCancelled;
 
   /// Whether the class reader asks about this message. It then counts only
@@ -64,6 +78,7 @@ class _Item {
     required this.kind,
     required this.title,
     required this.due,
+    this.days = const [],
     this.isUnclear = false,
     this.isMoved = false,
     this.isCancelled = false,
@@ -127,7 +142,7 @@ class _GeneralReader {
   final _known = <String, List<_Known>>{};
   final _notices = <Finding>[], _unsure = <Finding>[];
   final _items = <_Item>[];
-  final _answered = <String>{};
+  final _answered = <(String, DateTime?)>{};
 
   _GeneralReader(this.lexicon, List<StudentEdit> edits, this.senders)
     : dates = DateReader(lexicon) {
@@ -164,7 +179,7 @@ class _GeneralReader {
   }
 
   /// The days named in [text] that were not over when it was sent.
-  List<({DueDate due, bool isLast})> _days(String text, DateTime sentAt) {
+  List<_Day> _days(String text, DateTime sentAt) {
     final plain = lexicon
         .normalise(text)
         .replaceAll(RegExp(r'\btonight\b'), 'today');
@@ -185,12 +200,27 @@ class _GeneralReader {
               day: d.due.day,
               minuteOfDay: d.due.minuteOfDay ?? clock,
             ),
-            isLast: _by.hasMatch(
-              plain.substring(d.start < 24 ? 0 : d.start - 24, d.start),
-            ),
+            isLast: _by.hasMatch(_before(plain, d.start)),
+            isNew: _to.hasMatch(_before(plain, d.start)),
           ),
     ];
   }
+
+  String _before(String text, int at) =>
+      text.substring(at < 24 ? 0 : at - 24, at);
+
+  /// The date that [sentence] moves something to: "from 5 Jan to 8 Jan".
+  DueDate? _newDay(String sentence, List<_Day> days) {
+    if (days.isEmpty || !movedWords.hasMatch(sentence)) return null;
+    return (days.where((d) => d.isNew).firstOrNull ?? days.last).due;
+  }
+
+  /// Whether [sentence] says that something is off. "Pay by Friday, otherwise
+  /// it will be cancelled" only warns.
+  bool _cancels(String sentence, String text) =>
+      cancelWords.hasMatch(sentence) &&
+      !warningWords.hasMatch(sentence) &&
+      !(mayBeCancelled.hasMatch(sentence) && askWords.hasMatch(text));
 
   GeneralKind? _kindIn(String text) => kindWords.entries
       .where((e) => e.value.hasMatch(text))
@@ -209,7 +239,11 @@ class _GeneralReader {
           (
             due: d.due,
             isLast: d.isLast,
-            counts: _kindIn(s) != null || actionWords.hasMatch(s),
+            isNew: d.isNew,
+            counts:
+                _kindIn(s) != null ||
+                actionWords.hasMatch(s) ||
+                _itIs.hasMatch(s),
           ),
     ];
     final id = _idOf(mail);
@@ -227,19 +261,26 @@ class _GeneralReader {
       return;
     }
     // The day to act by comes before others, such as when an exam begins.
-    var likely = days.where((d) => d.counts && d.isLast).toList();
-    if (likely.isEmpty) likely = days.where((d) => d.counts).toList();
-    if (likely.isEmpty) likely = days;
-    likely.sort((a, b) => a.due.compareTo(b.due));
+    var counted = days.where((d) => d.counts).toList();
+    if (counted.isEmpty) counted = days;
+    counted.sort((a, b) => a.due.compareTo(b.due));
+    final moved = [
+      for (final s in sentences) ?_newDay(s, _days(s, mail.sentAt)),
+    ].firstOrNull;
+    final all = [for (final d in counted) d.due];
     _items.add(
       _Item(
         mail,
         kind: _kindIn(mail.text),
         title: title,
-        due: likely.firstOrNull?.due,
-        isUnclear: {for (final d in likely) d.due.day}.length > 1,
+        due:
+            moved ??
+            counted.where((d) => d.isLast).firstOrNull?.due ??
+            all.firstOrNull,
+        days: moved == null ? all : [moved],
+        isUnclear: moved == null && {for (final d in all) d.day}.length > 1,
         isMoved: movedWords.hasMatch(mail.text),
-        isCancelled: cancelWords.hasMatch(mail.text),
+        isCancelled: sentences.any((s) => _cancels(s, mail.text)),
       ),
     );
   }
@@ -262,7 +303,9 @@ class _GeneralReader {
         (taken[(d.groupId, id)] ??= []).add(d);
       }
     }
-    final asked = {for (final q in work.questions) q.messageId};
+    final asked = {
+      for (final q in work.questions) (q.messageId, q.proposed?.day),
+    };
     final names = <Deadline, String>{};
     for (final m in chats) {
       if (m.deleted || !_seen.add((m.groupId, m.id))) continue;
@@ -270,7 +313,7 @@ class _GeneralReader {
       for (final item in _read(m)) {
         final same = held.where((d) => d.due.day == item.due?.day);
         if (same.isEmpty) {
-          _items.add(item..isAsked = asked.contains(m.id));
+          _items.add(item..isAsked = asked.contains((m.id, item.due?.day)));
           continue;
         }
         for (final d in same) {
@@ -309,7 +352,8 @@ class _GeneralReader {
           lexicon.has('hearsay', plain)) {
         continue;
       }
-      final day = _days(sentence, m.sentAt).firstOrNull?.due;
+      final days = _days(sentence, m.sentAt);
+      final day = _newDay(sentence, days) ?? days.firstOrNull?.due;
       if (dayOff.hasMatch(sentence) && day != null ||
           chatNews.hasMatch(sentence)) {
         yield _Item(m, kind: null, title: _withoutDate(sentence), due: day);
@@ -318,7 +362,7 @@ class _GeneralReader {
       final kind = _kindIn(sentence);
       if (kind == null || kind == GeneralKind.study) continue;
       final isMoved = movedWords.hasMatch(sentence);
-      final isCancelled = cancelWords.hasMatch(sentence);
+      final isCancelled = _cancels(sentence, m.text);
       if (day == null && !isMoved && !isCancelled) continue;
       final isTold = actionWords.hasMatch(sentence);
       if (kind == GeneralKind.travel && !isTold) continue;
@@ -385,16 +429,30 @@ class _GeneralReader {
     return '${line.substring(0, cut < 40 ? 78 : cut)}…';
   }
 
-  Finding _finding(ChatMessage m, String id, String title) => Finding(
-    id: id,
-    groupId: m.groupId,
-    messageId: m.id,
-    title: title,
-    sender: m.sender,
-    at: m.sentAt,
-    ticked:
-        (_edits[id] ?? const []).whereType<Tick>().lastOrNull?.ticked ?? false,
-  );
+  Finding _finding(ChatMessage m, String id, String title) {
+    _texts[id] = m.text;
+    return Finding(
+      id: id,
+      groupId: m.groupId,
+      messageId: m.id,
+      title: title,
+      sender: m.sender,
+      at: m.sentAt,
+      ticked:
+          (_edits[id] ?? const []).whereType<Tick>().lastOrNull?.ticked ??
+          false,
+    );
+  }
+
+  /// The text each finding comes from.
+  final _texts = <String, String>{};
+
+  bool _isRepeat(String a, String b) {
+    String plain(String id) =>
+        (_texts[id] ?? '').replaceAll(RegExp(r'[\s.\u2026]+$'), '');
+    final (one, two) = (plain(a), plain(b));
+    return one.startsWith(two) || two.startsWith(one);
+  }
 
   /// A mail shown again, now with more of its text, counts once.
   void _keep(List<Finding> list, Finding found) {
@@ -405,6 +463,7 @@ class _GeneralReader {
             f.sender == found.sender &&
             f.title == found.title &&
             f.ticked == found.ticked &&
+            _isRepeat(f.id, found.id) &&
             found.at.difference(f.at).abs() < const Duration(days: 1),
       );
     }
@@ -414,16 +473,43 @@ class _GeneralReader {
   bool _isDismissed(String id) =>
       (_edits[id] ?? const []).any((e) => e is Dismiss);
 
+  /// What the thing is called. "Assignment 1" is not "Assignment 2".
   Set<String> _names(String title) => {
     for (final w in _word.allMatches(
-      title.toLowerCase().replaceAll(_reply, ''),
+      title.toLowerCase().replaceAll(_reply, '').replaceAll(_dateText, ' '),
     ))
       if (!notName.hasMatch(w[0]!) &&
           !movedWords.hasMatch(w[0]!) &&
-          !cancelWords.hasMatch(w[0]!) &&
-          !RegExp(r'^[\d.]+$').hasMatch(w[0]!))
+          !cancelWords.hasMatch(w[0]!))
         w[0]!.replaceAll(RegExp(r'[.]+$|s$'), ''),
   };
+
+  /// Whether [d] can still be what [item] is about. The bill of the next month
+  /// is not the one that was paid, and another date is another thing unless
+  /// the message says that it was moved.
+  bool _isOpenFor(Deadline d, _Item item) {
+    final at = item.message.sentAt;
+    final due = item.due;
+    final isChange = item.isMoved || item.isCancelled;
+    if (due != null && !isChange && due.day != d.due.day) return false;
+    final daysOver = DateTime(
+      at.year,
+      at.month,
+      at.day,
+    ).difference(d.due.day).inHours;
+    if (daysOver > (isChange ? 48 : 0) + 2) return false;
+    final isClosed = (_edits[d.id] ?? const <StudentEdit>[])
+        .where((e) => e.madeAt.isBefore(at))
+        .fold(
+          false,
+          (closed, e) => switch (e) {
+            Tick(:final ticked) => ticked,
+            Dismiss() => true,
+            _ => closed,
+          },
+        );
+    return !isClosed || due == null || due.day == d.due.day;
+  }
 
   /// The open item that [item] tells more about.
   _Known? _match(_Item item) {
@@ -432,7 +518,7 @@ class _GeneralReader {
     final open = [
       for (final k in _known[item.message.groupId] ?? const <_Known>[])
         if (k.kind == item.kind &&
-            k.deadline.status != DeadlineStatus.dismissed &&
+            _isOpenFor(k.deadline, item) &&
             (!isMail || k.deadline.history.first.sender == item.message.sender))
           k,
     ];
@@ -458,8 +544,17 @@ class _GeneralReader {
     final known = _match(item);
     final id = _idOf(m, n);
     if (item.isAsked) {
-      if (known == null) return;
-      _answered.add(m.id);
+      // Which fee or form it is only the student knows. An interview or a
+      // workshop is no class work, so it is new.
+      final isNew = switch (item.kind) {
+        GeneralKind.interview ||
+        GeneralKind.event ||
+        GeneralKind.appointment ||
+        GeneralKind.travel => true,
+        _ => false,
+      };
+      if (known == null && !isNew) return;
+      _answered.add((m.id, item.due?.day));
     }
     if (known == null) {
       final due = item.due;
@@ -486,7 +581,7 @@ class _GeneralReader {
                 : DeadlineStatus.open,
             ticked: false,
             flags: {if (item.isUnclear) DeadlineFlag.checkDate},
-            reminderDates: [due],
+            reminderDates: item.days.isEmpty ? [due] : item.days,
             history: [
               HistoryEntry(
                 messageId: m.id,
@@ -519,7 +614,9 @@ class _GeneralReader {
         if (item.isMoved && item.due == null) DeadlineFlag.postponedNoDate,
         if (item.isUnclear) DeadlineFlag.checkDate,
       },
-      reminderDates: [to ?? d.due],
+      reminderDates: item.days.isEmpty || to == null
+          ? [to ?? d.due]
+          : item.days,
       history: [
         ...d.history,
         HistoryEntry(
@@ -596,7 +693,7 @@ class _GeneralReader {
           }),
       questions: [
         for (final q in questions)
-          if (!_answered.contains(q.messageId)) q,
+          if (!_answered.contains((q.messageId, q.proposed?.day))) q,
       ],
       notices: _notices..sort(byTime),
       unsure: _unsure..sort(byTime),

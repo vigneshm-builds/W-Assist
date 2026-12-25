@@ -13,7 +13,7 @@ enum GeneralKind { payment, form, interview, event, appointment, travel, study }
 /// What names each kind. The longest name that fits counts.
 final kindWords = {
   GeneralKind.payment: words(
-    r'fees?|bills?|invoices?|payments?|emi|premium|rent|dues|instal?lments?|'
+    r'fees?|bills?|invoices?|payments?|emi|(?:insurance|policy|your) premium|premium (?:due|payment)|rent|dues|instal?lments?|'
     r'challan|loan repayment',
   ),
   GeneralKind.form: words(
@@ -84,6 +84,16 @@ final movedWords = words(
   r'new date|revised|advanced to|delayed',
 );
 final cancelWords = words(r'cancell?ed|called off|will not be held|scrapped');
+
+/// Turns a cancellation into a warning.
+final warningWords = words(
+  r'otherwise|or else|failing which|unless|if|to avoid|in case|'
+  r'failure to|non-?payment|liable to|without which',
+);
+final mayBeCancelled = words(
+  r'(?:will|may|can|shall|would|could|might) (?:be|get|stand) '
+  r'(?:\p{L}+ )?cancell?ed',
+);
 
 /// Matters by itself, with or without a date.
 final strongWords = words(

@@ -5,6 +5,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
@@ -25,7 +28,23 @@ class WhatsAppListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (read(sbn)) Updater.start(this)
+        if (read(sbn, isSettled = false)) Updater.start(this)
+        // The mails of a summary may come after it. Without any it is read itself.
+        if (sbn.packageName in MailNotice.APPS && sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) {
+            later.removeCallbacksAndMessages(sbn.key)
+            later.postAtTime({ if (running === this && read(sbn, isSettled = true)) Updater.start(this) }, sbn.key, SystemClock.uptimeMillis() + 5000)
+        }
+    }
+
+    private val later = Handler(Looper.getMainLooper())
+
+    private fun hasMails(summary: StatusBarNotification): Boolean = try {
+        activeNotifications.orEmpty().any {
+            it.packageName == summary.packageName && it.groupKey == summary.groupKey &&
+                it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
+        }
+    } catch (_: SecurityException) {
+        true
     }
 
     /** What is in the status bar, for it may have come while this was off. */
@@ -35,13 +54,13 @@ class WhatsAppListener : NotificationListenerService() {
         } catch (_: SecurityException) {
             return
         }
-        if (waiting.count(::read) > 0) Updater.start(this)
+        if (waiting.count { read(it, isSettled = true) } > 0) Updater.start(this)
     }
 
     /** True when it held a new message of a chosen group. */
     @Suppress("DEPRECATION")
-    private fun read(sbn: StatusBarNotification): Boolean {
-        if (sbn.packageName in MailNotice.APPS) return readMail(sbn)
+    private fun read(sbn: StatusBarNotification, isSettled: Boolean): Boolean {
+        if (sbn.packageName in MailNotice.APPS) return readMail(sbn, isSettled)
         if (sbn.packageName != "com.whatsapp" && sbn.packageName != "com.whatsapp.w4b") return false
         val notification = sbn.notification
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return false
@@ -71,12 +90,14 @@ class WhatsAppListener : NotificationListenerService() {
     }
 
     /** True when it held a new mail of an account that is read. */
-    private fun readMail(sbn: StatusBarNotification): Boolean {
+    private fun readMail(sbn: StatusBarNotification, isSettled: Boolean): Boolean {
         val inbox = Inbox.of(this)
         if (sbn.packageName !in inbox.mailApps) return false
         val notification = sbn.notification
-        // Each mail has a notification of its own beside the summary.
-        if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 || sbn.isOngoing) return false
+        if (sbn.isOngoing) return false
+        // Each mail has a notification of its own beside the summary, mostly.
+        val isSummary = notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
+        if (isSummary && (!isSettled || hasMails(sbn))) return false
         val extras = notification.extras
         fun said(key: String) = extras.getCharSequence(key)?.toString()
         val account = MailNotice.account(
