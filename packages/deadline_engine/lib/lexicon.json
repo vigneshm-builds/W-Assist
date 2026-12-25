@@ -209,6 +209,7 @@
       "must", "compulsory", "mandatory", "needed", "required", "sign", "signing", "signature", "same day", "same date"],
     "toldVerb": ["kudukanum", "pannanum", "mudikanum", "mudinga", "kondu"],
     "sameDay": ["same day", "same date"],
+    "remindWord": ["remember"],
     "forgetWord": ["forget", "miss"],
     "handInPlace": ["in classroom", "in google classroom", "in gcr"],
     "notToday": ["later", "soon", "asap", "next", "doubts", "details", "can be", "will get", "check", "there in classroom", "varala"],

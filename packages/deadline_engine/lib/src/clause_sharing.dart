@@ -88,6 +88,13 @@ class Sharer {
     '${anyOf(_lexicon.words('forgetWord'))})$notBeforeWord',
   );
 
+  /// "Dont forget", "remember".
+  late final _reminds = unicodeRegExp(
+    '$notAfterWord(?:${anyOf(_lexicon.words('remindWord'))}'
+    '|${anyOf(_lexicon.words('negation'))}[ \\t]+'
+    '${anyOf(_lexicon.words('forgetWord'))})$notBeforeWord',
+  );
+
   late final _ordered = wholeWord(wordsOf(_lexicon, ['orderVerb', 'toldVerb']));
 
   /// "In classroom", "to Priya mam", but not "is in classroom", after the task.
@@ -222,7 +229,11 @@ class Sharer {
     final part = parts[i];
     final at = parts.indexOf(from);
     if (at > i) {
-      // "Dont forget OS record, DBMS quiz friday": nobody submits a quiz.
+      if (_reminds.hasMatch(part.normalised) ||
+          _actions.mentionsChange(from.normalised)) {
+        return true;
+      }
+      // "Submit OS record, DBMS quiz friday": nobody submits a quiz.
       final kind = _topics.topic(from).kind;
       return _isForTheDay(part) &&
           kind != null &&
@@ -277,9 +288,7 @@ class Sharer {
       }
       final lends =
           types[j] == MessageClass.newDeadline ||
-          types[j] == MessageClass.change &&
-              _isOrdered(parts, i) &&
-              _chooser.change(parts[j], _actions.read(parts[j])).date != null;
+          _isOrdered(parts, i) && _movesToDay(parts[j], types[j]);
       if (!also && !lends) break;
       before = j;
     }
@@ -288,6 +297,11 @@ class Sharer {
     final kind = _topics.topic(parts[i]).kind;
     for (var j = i + 1; j < parts.length; j++) {
       if (!says(j)) continue;
+      // "Submit OS record, DBMS quiz cancelled": the record is not.
+      if (_isOrderBeside(parts, types, i, j) &&
+          !_movesToDay(parts[j], types[j])) {
+        return before;
+      }
       if (told && kind != null && kind != _topics.topic(parts[j]).kind) {
         return before;
       }
@@ -302,6 +316,29 @@ class Sharer {
     return before;
   }
 
+  bool _movesToDay(Piece part, MessageClass type) =>
+      type == MessageClass.change &&
+      _chooser.change(part, _actions.read(part)).date != null;
+
+  /// Whether part [i] is an order and part [j] changes another task.
+  bool _isOrderBeside(
+    List<Piece> parts,
+    List<MessageClass> types,
+    int i,
+    int j,
+  ) {
+    if (types[j] != MessageClass.change &&
+            types[j] != MessageClass.cancellation &&
+            types[j] != MessageClass.postponedNoDate ||
+        !_isOrdered(parts, i)) {
+      return false;
+    }
+    final own = _topics.topic(parts[i]), other = _topics.topic(parts[j]);
+    // "Submit OS record, date extended to friday" is about one task.
+    return !isEmptyTopic(other) &&
+        (hasSubject(other) ? own != other : own.kind != other.kind);
+  }
+
   /// "Bring OS record", or "CN record" after it.
   bool _isOrdered(List<Piece> parts, int i) =>
       _ordered.hasMatch(parts[i].normalised)
@@ -309,7 +346,7 @@ class Sharer {
       : i > 0 && _topics.isBare(parts[i]) && _isOrdered(parts, i - 1);
 
   /// What part [i] takes from its [donor]: what becomes of it and the day. An
-  /// order after a change is new: "quiz moved to friday, bring your record".
+  /// order beside a change is new: "quiz moved to friday, bring your record".
   (MessageClass, Piece) taken(
     List<Piece> parts,
     List<MessageClass> types,
@@ -319,7 +356,10 @@ class Sharer {
   ) {
     final from = parts[donor];
     final lent =
-        types[donor] == MessageClass.change && donor < i && !_isAlso(parts[i])
+        types[donor] == MessageClass.change &&
+            (donor < i
+                ? !_isAlso(parts[i])
+                : _isOrderBeside(parts, types, i, donor))
         ? _chooser.newDay(from, _actions.read(from), sentAt)
         : null;
     return (

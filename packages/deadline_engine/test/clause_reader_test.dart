@@ -2264,6 +2264,11 @@ void main() {
       'OS assignment borrowed',
       'DBMS quiz',
     ],
+    'Dont forget OS assignment 2, DBMS assignment due friday': [
+      'OS assignment borrowed',
+      'DBMS assignment',
+    ],
+    'Remember OS quiz, DBMS quiz friday': ['OS quiz borrowed', 'DBMS quiz'],
     'Submit DBMS assignment by friday and OS record in classroom': [
       'DBMS assignment',
       'OS record borrowed',
@@ -2459,7 +2464,29 @@ void main() {
     },
   });
 
+  table('an order before a change', {
+    'Bring OS record, DBMS quiz moved to friday': [
+      'newDeadline OS record - 8 -',
+      'change DBMS quiz - 8 -',
+    ],
+    'Submit OS assignment 2, DBMS quiz cancelled': [
+      'cancellation DBMS quiz - - -',
+    ],
+    'Dont forget OS assignment 2, DBMS quiz postponed': [
+      'postponedNoDate DBMS quiz - - -',
+    ],
+    'Submit OS record, DBMS assignment extended by 2 days': [
+      'change DBMS assignment - - -',
+    ],
+    'DBMS and OS assignment moved to friday': [
+      'change DBMS assignment - 8 -',
+      'change OS assignment - 8 -',
+    ],
+  });
+
   borrowed('a new date said of the task beside this one', {
+    'Bring OS record, DBMS quiz moved to friday': ['OS record borrowed'],
+    'Submit OS record, DBMS record moved to friday': ['OS record borrowed'],
     'DBMS quiz moved to friday, bring OS record without fail': [
       'OS record borrowed',
     ],
