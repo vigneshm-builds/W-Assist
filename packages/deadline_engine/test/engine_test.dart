@@ -478,6 +478,54 @@ New date: 15 Jan
     );
   }
 
+  chat(
+    'a seminar that moves',
+    '''
+04/01/27, 9:00 am - Arun: DBMS seminar on Friday
+05/01/27, 10:00 am - Priya: DBMS seminar moved to 11 Jan
+''',
+    list: ['DBMS seminar: 11'],
+  );
+
+  chat(
+    'a seminar that moves, named without its subject',
+    '''
+04/01/27, 9:00 am - Arun: DBMS seminar on Friday
+05/01/27, 10:00 am - Priya: Seminar moved to Thursday
+''',
+    list: ['DBMS seminar: 8, remind 7 and 8'],
+    questions: ['whichDeadline: DBMS seminar, 7'],
+  );
+
+  chat(
+    'a seminar that is cancelled',
+    '''
+04/01/27, 9:00 am - Arun: DBMS seminar on Friday
+04/01/27, 9:05 am - Arun: DBMS quiz on Friday
+05/01/27, 10:00 am - Priya: DBMS seminar cancelled
+''',
+    list: ['DBMS seminar: 8, cancelled', 'DBMS quiz: 8'],
+  );
+
+  chat(
+    'a seminar that gets its hour',
+    '''
+04/01/27, 9:00 am - Arun: DBMS seminar on Friday
+05/01/27, 9:00 am - Priya: DBMS seminar at 11 am
+''',
+    list: ['DBMS seminar: 8 at 11:00'],
+  );
+
+  chat(
+    'two internal assessments',
+    '''
+04/01/27, 9:00 am - Arun: OS IA 1 on Friday
+04/01/27, 9:05 am - Arun: OS internal assessment 2 on 20 Jan
+05/01/27, 9:00 am - Priya: OS IA 2 moved to 22 Jan
+''',
+    list: ['OS exam 1: 8', 'OS exam 2: 22'],
+  );
+
   // "Tuesday" is the 5th.
   for (final (name, stored, said, day) in [
     (

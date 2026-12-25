@@ -440,7 +440,8 @@ class ActionReader {
     TaskKind.viva ||
     TaskKind.practical ||
     TaskKind.presentation ||
-    TaskKind.retest => true,
+    TaskKind.retest ||
+    TaskKind.seminar => true,
     _ => false,
   };
 

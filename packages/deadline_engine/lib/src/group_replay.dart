@@ -70,7 +70,8 @@ class GroupReplay {
 
   void read(ChatMessage message, List<Clause> clauses) {
     _position++;
-    for (final (index, clause) in clauses.indexed) {
+    for (final (index, read) in clauses.indexed) {
+      final clause = _ofKnownKind(read);
       final said = (
         message: message,
         clause: clause,
@@ -99,6 +100,25 @@ class GroupReplay {
           break;
       }
     }
+  }
+
+  /// [clause], with "seminar" as its kind instead of an unknown word when a
+  /// seminar it can mean is known.
+  Clause _ofKnownKind(Clause clause) {
+    final Topic(:subject, :kind, :number, unknownSubject: word) = clause.topic;
+    final named = word == null || kind != null
+        ? null
+        : _lexicon.kindOf(word.toLowerCase());
+    if (named == null) return clause;
+    final topic = Topic(
+      subject: subject,
+      kind: named,
+      number: number,
+      unknownSubject: null,
+    );
+    return _book.tracked.values.any((t) => couldName(topic, t.deadline.topic))
+        ? clause.copyWith(topic: topic)
+        : clause;
   }
 
   /// Handles "Sorry, its 7 Jan", which names no work. Its sender may move their

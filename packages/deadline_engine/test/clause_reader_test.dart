@@ -2757,4 +2757,32 @@ void main() {
       test(text, () => expect(types(text), [type]));
     }
   });
+
+  table('seminars and internal assessments', {
+    'DBMS seminar on Friday': ['newDeadline DBMS seminar - 8 -'],
+    'DBMS seminar friday': ['newDeadline DBMS seminar - 8 -'],
+    'Friday DBMS seminar': ['newDeadline DBMS seminar - 8 -'],
+    'DBMS seminar 2 on friday': ['newDeadline DBMS seminar 2 8 -'],
+    'Attend DBMS seminar on friday': ['newDeadline DBMS seminar - 8 -'],
+    'DBMS seminar is on friday, OS quiz moved to monday': [
+      'newDeadline DBMS seminar - 8 -',
+      'change OS quiz - 4 -',
+    ],
+    'DBMS seminar topics on friday': [],
+    'DBMS seminar hall on friday': [],
+    'Seminar on friday': [],
+    'Seminar 2 on friday': [],
+    'OS record due friday. Seminar on monday': ['newDeadline OS record - 8 -'],
+    'DBMS quiz friday in seminar hall': ['newDeadline DBMS quiz - 8 -'],
+    'OS IA 1 on Friday': ['newDeadline OS exam 1 8 -'],
+    'OS IA 2 on Friday': ['newDeadline OS exam 2 8 -'],
+    'OS IA on Friday': ['newDeadline OS exam - 8 -'],
+    'OS IA1 on Friday': ['newDeadline OS exam 1 8 -'],
+    'IA 1 on friday': ['newDeadline - exam 1 8 -'],
+    'OS internal assessment on Friday': ['newDeadline OS exam - 8 -'],
+    'OS internal assessment 1 on Friday': ['newDeadline OS exam 1 8 -'],
+    'OS internal assessment 2 moved to monday': ['change OS exam 2 4 -'],
+    'OS IA 1 postponed to monday': ['change OS exam 1 4 -'],
+    'OS IA 1 cancelled': ['cancellation OS exam 1 - -'],
+  });
 }

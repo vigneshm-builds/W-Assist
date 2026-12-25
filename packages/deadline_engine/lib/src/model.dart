@@ -87,6 +87,7 @@ enum TaskKind {
   practical,
   presentation,
   retest,
+  seminar,
   project,
   fee,
   form,
