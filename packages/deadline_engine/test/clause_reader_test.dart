@@ -98,6 +98,12 @@ void main() {
       expect(types('I think they may postpone'), [MessageClass.hearsay]);
     });
 
+    test('hearsay that calls its day wrong says so', () {
+      expect(one('DBMS assignment 2 due 8 Jan is fake').disownsDay, isTrue);
+      expect(one('I heard DBMS quiz is on 8 Jan').disownsDay, isFalse);
+      expect(one('DBMS quiz is on 8 Jan').disownsDay, isFalse);
+    });
+
     test('postponed with no date', () {
       final c = one('OS record postponed, date later');
       expect(c.type, MessageClass.postponedNoDate);

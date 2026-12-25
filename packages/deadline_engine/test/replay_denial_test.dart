@@ -755,6 +755,125 @@ void main() {
     });
   });
 
+  group('a message that calls the date wrong', () {
+    ReplayResult after(
+      String text, {
+      List<ChatMessage> others = const [],
+      DateTime? sentAt,
+      String by = 'Bala',
+    }) => run([
+      a2,
+      ...others,
+      say('DBMS assignment 2 extended to Friday', at(4, 21), by: 'Priya'),
+      say(text, sentAt ?? at(5, 13), by: by),
+    ]);
+
+    void asks6or8(ReplayResult result, {String? reason}) {
+      expect(kinds(result), [QuestionKind.conflict], reason: reason);
+      final d = titled(result, 'DBMS assignment 2');
+      expect(d.due, jan(8), reason: reason);
+      expect(d.reminderDates, [jan(6), jan(8)], reason: reason);
+    }
+
+    for (final text in [
+      '8 Jan is wrong for DBMS assignment 2. No extension',
+      '8 Jan is wrong for DBMS assignment 2',
+      'DBMS assignment 2 due 8 Jan is fake',
+      'No extension for DBMS assignment 2, 8 Jan is wrong',
+      'Fake news: DBMS assignment 2 extended to 8 Jan',
+      'Friday is wrong',
+    ]) {
+      test('asks: $text', () => asks6or8(after(text)));
+    }
+
+    test('asks more than a day after the move too', () {
+      for (final text in [
+        '8 Jan is wrong for DBMS assignment 2. No extension',
+        'DBMS assignment 2 due 8 Jan is fake',
+      ]) {
+        asks6or8(after(text, sentAt: at(6, 13)), reason: text);
+      }
+    });
+
+    test('asks in the minute of the move', () {
+      asks6or8(
+        run([
+          a2,
+          say(
+            'DBMS assignment 2 extended to Friday',
+            at(5),
+            by: 'Priya',
+            id: 'z',
+          ),
+          say(
+            'DBMS assignment 2 due 8 Jan is fake',
+            at(5),
+            by: 'Bala',
+            id: 'a',
+          ),
+        ]),
+      );
+    });
+
+    test('asks when the mover says so', () {
+      asks6or8(after('DBMS assignment 2 due 8 Jan is fake', by: 'Priya'));
+    });
+
+    test('asks about a date that never moved', () {
+      final result = run([
+        a2,
+        say('DBMS assignment 2 due 6 Jan is fake', at(5)),
+      ]);
+      expect(kinds(result), [QuestionKind.conflict]);
+      expect(result.questions.single.proposed, jan(6));
+      expect(listed(result), ['DBMS assignment 2: 6']);
+    });
+
+    test('asks which when two have the date', () {
+      final result = after(
+        '8 Jan is wrong for DBMS',
+        others: [say('DBMS record due 8 Jan', at(4))],
+      );
+      expect(kinds(result), [QuestionKind.whichDeadline]);
+      expect(titled(result, 'DBMS assignment 2').reminderDates, [
+        jan(6),
+        jan(8),
+      ]);
+    });
+
+    test('is silent about another date', () {
+      for (final text in [
+        '6 Jan is wrong for DBMS assignment 2',
+        '9 Jan is wrong for DBMS assignment 2',
+        '8 Jan is wrong for OS assignment 2',
+      ]) {
+        final result = after(text);
+        expect(result.questions, isEmpty, reason: text);
+        expect(listed(result), ['DBMS assignment 2: 8'], reason: text);
+      }
+    });
+
+    test('is not ordinary hearsay or a question', () {
+      for (final text in [
+        'I heard DBMS assignment 2 is on 8 Jan',
+        'I heard DBMS assignment 2 is on 9 Jan',
+        'Is 8 Jan wrong for DBMS assignment 2?',
+      ]) {
+        final result = after(text);
+        expect(result.questions, isEmpty, reason: text);
+        expect(listed(result), ['DBMS assignment 2: 8'], reason: text);
+      }
+    });
+
+    test('takes the right date that comes with it', () {
+      final result = after(
+        '8 Jan is wrong for DBMS assignment 2, submit on 6 Jan',
+      );
+      expect(listed(result), ['DBMS assignment 2: 6']);
+      expect(result.questions, isEmpty);
+    });
+  });
+
   group('a cancellation and a denial in one message', () {
     ReplayResult saying(String text, [List<ChatMessage> others = const []]) =>
         run([

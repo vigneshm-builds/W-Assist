@@ -81,9 +81,9 @@ class GroupReplay {
           _change(said);
         case MessageClass.confirmation:
           _confirm(said);
-        case MessageClass.question ||
-            MessageClass.hearsay ||
-            MessageClass.unrelated:
+        case MessageClass.hearsay:
+          if (clause.disownsDay) _disown(said);
+        case MessageClass.question || MessageClass.unrelated:
           break;
       }
     }
@@ -495,6 +495,34 @@ class GroupReplay {
             known.wasJustDue(said.message, date),
       )
       .firstOrNull;
+
+  /// "8 Jan is wrong" asks about a deadline that is due on 8 Jan. Without a
+  /// name it must have just moved there.
+  void _disown(Said said) {
+    final reading = said.clause.date;
+    if (reading == null) return;
+    final wrong = {
+      for (final t in _named(said))
+        if (_names(reading, t.deadline.due) &&
+            (!_namesNothing(said) || t.justMoved(said.message)))
+          t: t.dateBeforeDisowned(said.message),
+    };
+    if (wrong.length > 1) {
+      final before = wrong.values.nonNulls.toList()..sort();
+      return _book.ask(
+        said,
+        QuestionKind.whichDeadline,
+        [for (final t in wrong.keys) t.deadline.id],
+        proposed: before.firstOrNull ?? reading.due,
+        alternative: before.isEmpty ? null : reading.due,
+      );
+    }
+    for (final MapEntry(key: known, value: old) in wrong.entries) {
+      _book.mention(known, said, const ['calls the date wrong']);
+      if (old != null) return _deny(known, said, old);
+      _book.askDates(known, said, QuestionKind.conflict, {known.deadline.due});
+    }
+  }
 
   void _deny(TrackedDeadline known, Said said, DueDate date) {
     _book.askDates(known, said, QuestionKind.conflict, {

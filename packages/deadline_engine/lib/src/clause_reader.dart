@@ -607,6 +607,7 @@ class ClauseReader {
       oldDate: oldDate,
       extendByDays: change ? _dates.extendByDays(piece.normalised) : null,
       text: text,
+      disownsDay: type == MessageClass.hearsay && _doubts.disowns(piece),
     );
   }
 

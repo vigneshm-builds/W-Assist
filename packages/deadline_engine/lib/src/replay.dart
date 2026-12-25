@@ -91,7 +91,10 @@ int _rank(_Read read) {
   }
   if (types.contains(MessageClass.newDeadline)) return 1;
   if (types.contains(MessageClass.change)) return 2;
-  return types.contains(MessageClass.confirmation) ? 3 : 2;
+  return types.contains(MessageClass.confirmation) ||
+          read.clauses.any((c) => c.disownsDay)
+      ? 3
+      : 2;
 }
 
 int _byDueDate(Deadline a, Deadline b) => _firstDifference([

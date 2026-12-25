@@ -134,6 +134,12 @@ class TrackedDeadline {
     return earlier.firstOrNull;
   }
 
+  /// The date to go back to when [message] calls the current one wrong, however
+  /// long ago the move to it was. Null when it did not move to a later date.
+  DueDate? dateBeforeDisowned(ChatMessage message) =>
+      dateBeforeMove(message, retracts: true) ??
+      (movedLater ? lastMove!.before.due : null);
+
   /// Whether this deadline was cancelled shortly before [message].
   bool wasJustCancelled(ChatMessage message) =>
       deadline.status == DeadlineStatus.cancelled &&

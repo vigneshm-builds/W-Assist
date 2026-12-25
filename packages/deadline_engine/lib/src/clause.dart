@@ -29,6 +29,10 @@ class Clause {
   /// dont forget OS record". Such a day must not replace a stored one unasked.
   final bool dayBorrowed;
 
+  /// Whether a hearsay clause calls its day wrong or fake, as "8 Jan is wrong"
+  /// does. "I heard it is on 8 Jan" does not.
+  final bool disownsDay;
+
   /// The clause as the sender wrote it.
   final String text;
 
@@ -40,6 +44,7 @@ class Clause {
     required this.extendByDays,
     required this.text,
     this.dayBorrowed = false,
+    this.disownsDay = false,
   });
 
   Clause copyWith({Topic? topic, bool? dayBorrowed}) => Clause(
@@ -50,10 +55,11 @@ class Clause {
     extendByDays: extendByDays,
     text: text,
     dayBorrowed: dayBorrowed ?? this.dayBorrowed,
+    disownsDay: disownsDay,
   );
 
   @override
   String toString() =>
       'Clause(${type.name}, $topic, $date, $oldDate, $extendByDays'
-      '${dayBorrowed ? ', borrowed' : ''})';
+      '${dayBorrowed ? ', borrowed' : ''}${disownsDay ? ', disowned' : ''})';
 }
