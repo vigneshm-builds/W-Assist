@@ -54,6 +54,18 @@ class GroupReplay {
     '$notAfterWord${anyOf(_lexicon.words('negation'))}$notBeforeWord',
   );
 
+  /// "Dont ask for", with no other "no" up to the end.
+  late final _dontAsk = unicodeRegExp(
+    '$notAfterWord${anyOf(_lexicon.words('negation'))} '
+    '${anyOf(_lexicon.words('askFor'))}$notBeforeWord'
+    '(?!.*$notAfterWord${anyOf(_lexicon.words('negation'))}$notBeforeWord)',
+  );
+
+  /// Nothing more than "da" or "guys", or a "no" that follows.
+  late final _sentenceEnd = unicodeRegExp(
+    '^(?:[\\s,.!]+${anyOf([..._lexicon.words('vocative'), ..._lexicon.words('negationAfter')])}$notBeforeWord)*[\\s,.!]*\$',
+  );
+
   /// A "no" that follows what it denies.
   late final _negationAfter = unicodeRegExp(
     '$notAfterWord${anyOf(_lexicon.words('negationAfter'))}$notBeforeWord',
@@ -556,7 +568,9 @@ class GroupReplay {
   Map<TrackedDeadline, DueDate> _deniedMoves(Said said) {
     final reading = said.clause.date;
     if (reading == null &&
-        (_has('cancel', said) || _has('furtherWord', said))) {
+        (_has('cancel', said) ||
+            _has('furtherWord', said) ||
+            _changesElse(said))) {
       return const {};
     }
     final refusesDate = reading != null && _refusesMoveTo(reading, said);
@@ -575,6 +589,26 @@ class GroupReplay {
               )
             : _justMovedFrom(reading, t, said),
     };
+  }
+
+  /// Whether [said], which gives no date, is only about changing something else,
+  /// as "dont change the format" is, or about asking: "dont ask for extension".
+  bool _changesElse(Said said) {
+    final text = _textOf(said);
+    final words = _changeWord.allMatches(text).toList();
+    final loose = _lexicon.words('looseChange');
+    final hasDate = _lexicon.has('dateWord', text);
+    bool isElse((int, Match) indexed) {
+      final (at, word) = indexed;
+      final since = at == 0 ? 0 : words[at - 1].end;
+      return _dontAsk.hasMatch(text.substring(since, word.start)) ||
+          !hasDate &&
+              loose.contains(word[0]) &&
+              // "Not moved da" can only be the work itself.
+              !_sentenceEnd.hasMatch(text.substring(word.end));
+    }
+
+    return words.isNotEmpty && words.indexed.every(isElse);
   }
 
   /// Whether [said] refuses a move to the date in [reading], as "won't extend to

@@ -397,6 +397,44 @@ void main() {
       }
     });
 
+    test('is silent when something else is not to change', () {
+      for (final text in [
+        'DBMS assignment 2 dont change the format',
+        'DBMS assignment 2 no changes in the format',
+        'DBMS assignment 2 not changed from last year format',
+        'not changed from last year format',
+        'dont shift to other batch for DBMS assignment 2',
+        'dont move to another group for DBMS assignment 2',
+        'dont ask for extension for DBMS assignment 2',
+        "Don't ask extension for DBMS assignment 2",
+      ]) {
+        for (final by in ['Bala', 'Priya']) {
+          for (final time in [at(5, 10), at(6, 21)]) {
+            final result = denying(text, by: by, time: time);
+            expect(result.questions, isEmpty, reason: '$text by $by');
+            expect(result.deadlines.single.reminderDates, [jan(8)]);
+          }
+        }
+      }
+    });
+
+    test('asks when the date or the work itself is not changed', () {
+      for (final text in [
+        'DBMS assignment 2 date is not changed',
+        'No change in DBMS assignment 2 deadline',
+        'DBMS assignment 2 is not moved da',
+        'DBMS assignment 2 not shifted',
+        'DBMS assignment 2 change aagala',
+        'DBMS assignment 2 not postponed',
+        'DBMS assignment 2 not extended, dont change the format',
+        'dont ask, DBMS assignment 2 is not extended',
+      ]) {
+        final result = denying(text, time: at(6, 21));
+        expect(kinds(result), [QuestionKind.conflict], reason: text);
+        expect(result.deadlines.single.reminderDates, [jan(6), jan(8)]);
+      }
+    });
+
     test('takes the move back when the mover says it', () {
       for (final text in [
         'DBMS assignment 2 is not extended',
