@@ -34,7 +34,7 @@ void main() {
     });
 
     test('means the one of two that just moved there', () {
-      for (final day in [7, 8, 14]) {
+      for (final day in [7, 8]) {
         final result = after(
           'Yes extended to Friday',
           others: [say('OS record due $day Jan', at(4, 10))],
@@ -42,6 +42,46 @@ void main() {
         expect(result.questions, isEmpty, reason: '$day Jan');
         expect(titled(result, 'OS record').due, jan(day));
       }
+    });
+
+    test('asks when it may be news about later work', () {
+      final record = say('OS record due 11 Jan', at(4, 10));
+      for (final text in [
+        'Yes moved to Friday',
+        'Yes extended to Friday',
+        'that also moved to Friday',
+        'Both moved to Friday',
+        'All moved to Friday',
+        'aama Friday ku maathitanga',
+      ]) {
+        for (final others in [
+          [record],
+          [
+            record,
+            say('Is OS record also moved?', at(4, 12, 30), by: 'Chitra'),
+          ],
+        ]) {
+          final result = after(text, others: others);
+          expect(listed(result), [
+            'DBMS assignment 2: 8',
+            'OS record: 11',
+          ], reason: text);
+          expect(titled(result, 'OS record').reminderDates, [
+            jan(8),
+            jan(11),
+          ], reason: text);
+          expect(result.questions, hasLength(1), reason: text);
+        }
+      }
+    });
+
+    test('names its work and so means no other', () {
+      final result = after(
+        'DBMS assignment 2 also moved to Friday',
+        others: [say('OS record due 11 Jan', at(4, 10))],
+      );
+      expect(result.questions, isEmpty);
+      expect(titled(result, 'OS record').due, jan(11));
     });
 
     test('asks when two just moved there', () {

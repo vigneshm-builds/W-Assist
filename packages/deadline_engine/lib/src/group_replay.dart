@@ -347,11 +347,22 @@ class GroupReplay {
       }
       return;
     }
-    if (_justMovedTo(said) case final known?
-        when !_book.isAnsweredOtherwise(said, known)) {
-      return _book.mention(known, said, const ['gives the date it moved to']);
-    }
     final reading = said.clause.date;
+    if (_justMovedTo(said) case final moved
+        when moved.isNotEmpty &&
+            !_book.isAnsweredOtherwise(said, moved.first)) {
+      // "Yes moved to Friday" may be news about work that is due later.
+      final later = _current(
+        said,
+        (d) => d.due.compareTo(reading!.due) > 0 && !reads(reading, d.due),
+      );
+      if (later.isNotEmpty) return _askWhich(said, [...moved, ...later]);
+      if (moved.length == 1) {
+        return _book.mention(moved.single, said, const [
+          'gives the date it moved to',
+        ]);
+      }
+    }
     switch (_match(said)) {
       case Winner(:final candidate):
         final known = _trackedOf(candidate);
@@ -381,23 +392,22 @@ class GroupReplay {
     }
   }
 
-  /// The one deadline whose recent move "Yes extended to Friday" repeats, or
-  /// null. "Preponed" does not repeat a move to a later date.
-  TrackedDeadline? _justMovedTo(Said said) {
+  /// The deadlines whose recent move "Yes extended to Friday" may repeat.
+  /// "Preponed" does not repeat a move to a later date.
+  List<TrackedDeadline> _justMovedTo(Said said) {
     final Clause(:type, date: reading, :oldDate) = said.clause;
     if (type != MessageClass.change ||
         reading == null ||
         reading.alternative != null ||
         oldDate != null ||
         !_namesNothing(said)) {
-      return null;
+      return const [];
     }
     final preponed = _has('movedEarlier', said);
-    final moved = [
+    return [
       for (final t in _current(said, (d) => reads(reading, d.due)))
         if (t.justMoved(said.message) && !(preponed && t.movedLater)) t,
     ];
-    return moved.length == 1 ? moved.single : null;
   }
 
   /// What a second "quiz cancelled" repeats. A cancelled deadline can no longer
