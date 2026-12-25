@@ -45,6 +45,11 @@ class GroupReplay {
     '$notAfterWord${anyOf(_lexicon.words('negation'))}$notBeforeWord',
   );
 
+  /// A "no" that follows what it denies.
+  late final _negationAfter = unicodeRegExp(
+    '$notAfterWord${anyOf(_lexicon.words('negationAfter'))}$notBeforeWord',
+  );
+
   /// What may stand between such a word and its new date: "DBMS assignment 2
   /// to".
   late final _toDate = unicodeRegExp(
@@ -447,7 +452,8 @@ class GroupReplay {
     final since = at == 0 ? 0 : words[at - 1].end;
     return _negation.hasMatch(text.substring(since, words[at].start)) ||
         // "Extended to 8 Jan illa".
-        words.length == 1 && _negation.hasMatch(text.substring(reading.start));
+        words.length == 1 &&
+            _negationAfter.hasMatch(text.substring(reading.start));
   }
 
   /// The date in [reading] from which [known] was just moved to a later one, or

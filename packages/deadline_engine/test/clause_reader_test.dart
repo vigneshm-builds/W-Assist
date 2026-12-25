@@ -120,6 +120,17 @@ void main() {
       expect(c.text, text);
     });
 
+    test('illa after a move to a day refuses the move', () {
+      for (final day in ['Friday', '8 Jan', '8/1']) {
+        final c = one('DBMS assignment 2 extended to $day illa');
+        expect(c.type, MessageClass.confirmation, reason: day);
+        expect(c.date!.due, jan(8), reason: day);
+      }
+      final moved = one('DBMS assignment 2 extended to 8 Jan illa 9 Jan');
+      expect(moved.type, MessageClass.change);
+      expect(moved.date!.due, jan(9));
+    });
+
     test('plain illa cancels nothing', () {
       expect(read('naan pannala illa'), isEmpty);
     });

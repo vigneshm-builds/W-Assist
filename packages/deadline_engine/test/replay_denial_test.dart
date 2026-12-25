@@ -718,6 +718,9 @@ void main() {
       'DBMS assignment 2 will not be postponed to this Friday',
       'No extension to 8 Jan for DBMS assignment 2',
       'DBMS assignment 2 extended to 8 Jan illa',
+      'DBMS assignment 2 extended to Friday illa',
+      'Extended to 8 Jan illa',
+      'DBMS assignment 2 moved to 8/1 kidaiyathu',
     ]) {
       test('denies it: $text', () {
         final result = after(text);

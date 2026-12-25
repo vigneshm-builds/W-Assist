@@ -219,6 +219,8 @@ class ActionReader {
           (start: m.start, end: m.end, word: m[0]!.replaceAll(spaces, ' ')),
     ];
     final denied = <_Mention>{};
+    // Where an "illa" that denies a change starts.
+    final refusals = <int>{};
     var negates = false;
     for (final (from, to) in _splitter.segments(text)) {
       final here = mentions.where((m) => m.start >= from && m.end <= to);
@@ -227,24 +229,31 @@ class ActionReader {
         final target = after
             ? _deniedBefore(piece, here, start)
             : _deniedByEnglish(piece, here, start, end, to);
-        if (target != null) denied.add(target);
+        if (target == null) continue;
+        denied.add(target);
+        if (after) refusals.add(start);
       }
     }
     final live = [
       for (final m in mentions)
         if (!denied.contains(m) && _happens(piece, m) && !_ofClass(text, m)) m,
     ];
-    final called =
-        _calledOff(piece) ??
-        live.where((m) => _lexicon.has('cancel', m.word)).firstOrNull?.end;
+    final cancelled = live
+        .where((m) => _lexicon.has('cancel', m.word))
+        .firstOrNull
+        ?.end;
+    final off = _calledOff(piece) ?? cancelled;
+    final other = off == null ? null : _dayInstead(piece, off);
+    // "Quiz moved to friday illa": the move is off, not the quiz.
+    final called = refusals.contains(off) ? cancelled : off;
     final moves = [
       for (final m in live)
         if (!_lexicon.has('cancel', m.word)) m,
     ];
-    final other = called == null ? null : _dayInstead(piece, called);
     final turning = moves.where((m) => !_new.contains(m.word)).firstOrNull;
     return (
-      refuses: denied.isNotEmpty && live.isEmpty && called == null,
+      refuses:
+          denied.isNotEmpty && live.isEmpty && called == null && other == null,
       cancels: other == null && called != null,
       moves: other != null || moves.isNotEmpty,
       postpones: moves.any((m) => _postponing.contains(m.word)),
@@ -329,7 +338,7 @@ class ActionReader {
   );
 
   /// "Extension kidaiyathu", "postpone panna mudiyathu": the change word at
-  /// most two words before, or a noun further back.
+  /// most two words before, or a noun further back. A day counts as one word.
   _Mention? _deniedBefore(Piece piece, Iterable<_Mention> here, int start) {
     final text = piece.normalised;
     final last = here
@@ -338,9 +347,13 @@ class ActionReader {
     if (last == null) return null;
     final between = text.substring(last.end, start);
     if (_topics.kindWords(between).isNotEmpty) return null;
-    return isNoun(last.word) || word.allMatches(between).length <= 2
-        ? last
-        : null;
+    var words = word.allMatches(between).length;
+    for (final d in piece.dates) {
+      if (d.start < last.end || d.end > start) continue;
+      final day = text.substring(d.start, d.end);
+      words -= word.allMatches(day).length - 1;
+    }
+    return isNoun(last.word) || words <= 2 ? last : null;
   }
 
   /// Whether [m] says that a change happens. "Change" and "move" are everyday
