@@ -22,9 +22,9 @@ extension StudentAnswers on DeadlineBook {
   /// A deadline that is edited after it was dismissed was still in the list
   /// then, so it was other work, which only now looks the same.
   bool apply(StudentEdit edit, {required int position}) {
-    events++;
     switch (edit) {
-      case AddByHand():
+      case AddByHand(:final id):
+        if (tracked.containsKey(id)) return true;
         _addByHand(edit, position);
       case Tick(:final deadlineId, :final ticked):
         final known = findJoined(deadlineId);
@@ -48,30 +48,31 @@ extension StudentAnswers on DeadlineBook {
         known.isDismissed = true;
         questions.withdraw(known.deadline.id);
       case UndoChange():
-        for (final undone in edits.undone) {
-          if (undone.edit != edit) continue;
-          final known = find(undone.deadlineId);
-          if (known == null) return false;
-          known
-            ..isDismissed = false
-            ..countEdit();
-          _keepRevisions(undone);
-        }
+        final undone = edits.undone.where((u) => u.edit == edit).firstOrNull;
+        if (undone == null) return true;
+        final known = find(undone.deadlineId);
+        if (known == null) return false;
+        known
+          ..isDismissed = false
+          ..countEdit();
+        _keepRevisions(undone);
       case AnswerDeadline() || AnswerDate():
-        for (final at in answered[edit] ?? const <AnsweredAt>[]) {
+        final changed = answered[edit];
+        if (changed == null) return true;
+        for (final at in changed) {
           at.known
             ..countEdit()
-            ..raiseRevision(at.revision + events - at.events + 1);
+            ..raiseRevision(at.revision + events - at.events + 2);
           if (at.isChosen) at.known.isDismissed = false;
         }
     }
+    events++;
     return true;
   }
 
-  /// Adds a deadline as the student wrote it, unless its id is taken.
+  /// Adds a deadline as the student wrote it.
   void _addByHand(AddByHand edit, int position) {
     final AddByHand(:id, :due) = edit;
-    if (tracked.containsKey(id)) return;
     final topic = topicOf(edit.title);
     tracked[id] = TrackedDeadline(
       Deadline(
@@ -110,21 +111,28 @@ extension StudentAnswers on DeadlineBook {
     // at its message, before this.
     bool isLater(DateTime? answeredAt) =>
         answeredAt?.isAfter(edit.madeAt) ?? false;
-    final chosenLater = {
+    final chosenLater = [
       for (final a in answeredChoices)
-        if (identical(a.chosen, known) && isLater(a.until)) a.said.clause.type,
-    };
-    if (chosenLater.contains(MessageClass.cancellation) &&
-        known.deadline.status == DeadlineStatus.cancelled) {
+        if (identical(a.chosen, known) && isLater(a.until)) a,
+    ];
+    bool isChange(AnsweredChoice a) =>
+        a.said.clause.type == MessageClass.change ||
+        a.said.clause.type == MessageClass.newDeadline;
+    if (known.deadline.status == DeadlineStatus.cancelled &&
+        chosenLater.any(
+          (a) => a.said.clause.type == MessageClass.cancellation,
+        )) {
       return known.countEdit();
     }
-    final hasLaterDate =
-        isLater(known.answered?.until) ||
-        chosenLater.contains(MessageClass.change) ||
-        chosenLater.contains(MessageClass.newDeadline);
-    final due = hasLaterDate && known.deadline.due.compareTo(edit.due) < 0
-        ? known.deadline.due
-        : edit.due;
+    // The earliest counts. An own date from before the message may have kept
+    // the chosen one from becoming the deadline's date.
+    final possible = [
+      edit.due,
+      if (isLater(known.answered?.until) || chosenLater.any(isChange))
+        known.deadline.due,
+      for (final a in chosenLater.where(isChange)) ?a.question.proposed,
+    ]..sort();
+    final due = possible.first;
     known
       ..forgetStated()
       ..recordEdit(edit.madeAt, due, const ['your own date'])
@@ -154,6 +162,15 @@ extension StudentAnswers on DeadlineBook {
     );
     questions.settleByStudent(known.deadline.id, due);
   }
+
+  /// Whether [known] is only a deadline since the student, who had seen [said],
+  /// answered that it is new.
+  bool wasMadeAfter(TrackedDeadline known, Said said) => answeredChoices.any(
+    (a) =>
+        identical(a.chosen, known) &&
+        clauseIdOf(a.said) == known.deadline.id &&
+        !said.message.sentAt.isAfter(a.until),
+  );
 
   /// Whether the student said that [said] is not about [known], or not about
   /// any known deadline when that is null.
@@ -417,17 +434,27 @@ extension StudentAnswers on DeadlineBook {
         : tracked[asked.question.deadlineIds.single];
     if (known == null || known.isDismissed || isUndone(known, said)) return;
     // The question is gone, as an older message settled it. An earlier date
-    // still counts, for the student may know better.
+    // still counts, for the student may know better, and so does the same one:
+    // then the other date that the words can mean is no other work.
     final deadline = known.deadline;
+    final other = questions.choiceAskedBy(id, said.clause);
+    final isAnswered =
+        other != null &&
+        other.kind == QuestionKind.newOrChange &&
+        answer.due == deadline.due;
     if (asked == null &&
         (deadline.status == DeadlineStatus.cancelled ||
-            answer.due.compareTo(deadline.due) >= 0)) {
+            answer.due.compareTo(deadline.due) >= 0 && !isAnswered)) {
       return;
     }
+    if (asked != null) questions.remove(asked.question);
+    if (asked == null && isAnswered) questions.removeChoice(id, said.clause);
     final answeredDates = (
       until: answer.madeAt,
-      kind: asked?.question.kind ?? QuestionKind.conflict,
-      dates: asked?.dates ?? {deadline.due},
+      kind:
+          asked?.question.kind ??
+          (isAnswered ? QuestionKind.whichDate : QuestionKind.conflict),
+      dates: asked?.dates ?? {deadline.due, if (isAnswered) ?other.proposed},
       before: deadline.due,
       reopened: deadline.status == DeadlineStatus.cancelled,
     );

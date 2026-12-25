@@ -16,16 +16,30 @@ class OpenQuestions {
       _open.map((q) => (question: q.question, message: q.message));
 
   /// Adds [question], raised by [clause], unless the same is already being
-  /// asked.
+  /// asked. Then that one stands for both.
   void add(Question question, ChatMessage message, Clause clause) {
-    final known = _open.any(
-      (q) =>
-          q.clause.topic == clause.topic && asksTheSame(q.question, question),
-    );
-    if (!known) {
+    final known = _open
+        .where(
+          (q) =>
+              q.clause.topic == clause.topic &&
+              asksTheSame(q.question, question),
+        )
+        .firstOrNull;
+    if (known == null) {
       _open.add(_Open(question, message, clause, _datesOf(question)));
+    } else {
+      known.ids.add(question.id);
     }
   }
+
+  /// Whether an announcement after the one in [founderId] may be about
+  /// [deadlineId] or may be other work.
+  bool hasDoubtful(String deadlineId, {required String founderId}) => _open.any(
+    (q) =>
+        q.names(deadlineId) &&
+        q.clause.type == MessageClass.newDeadline &&
+        q.message.id != founderId,
+  );
 
   /// The dates in the question of [kind] about [deadlineId], or null when there
   /// is none.
@@ -73,7 +87,11 @@ class OpenQuestions {
     (q) =>
         q.names(deadlineId) &&
         q.question.deadlineIds.length == 1 &&
-        (aboutDates.contains(q.question.kind) || q.offers(date)),
+        (aboutDates.contains(q.question.kind) ||
+            // Unless the student only put right a date that had passed.
+            q.question.kind == QuestionKind.lateExtension &&
+                !date.day.isBefore(_dayOf(q.message.sentAt)) ||
+            q.offers(date)),
   );
 
   /// [deadlineId] is no deadline. A date that may be for new work, or a subject
@@ -85,15 +103,7 @@ class OpenQuestions {
       final others = [...open.question.deadlineIds]..remove(deadlineId);
       _open.removeAt(i);
       if (others.isEmpty && !mayBeNew.contains(open.question.kind)) continue;
-      _open.insert(
-        i,
-        _Open(
-          _copy(open.question, deadlineIds: others),
-          open.message,
-          open.clause,
-          open.dates,
-        ),
-      );
+      _open.insert(i, open.about(others));
     }
   }
 
@@ -114,7 +124,7 @@ class OpenQuestions {
 
   bool _isChoiceBy(_Open open, String clauseId, Clause clause) =>
       !aboutDates.contains(open.question.kind) &&
-      (open.question.id == questionId(clauseId) ||
+      (open.ids.contains(questionId(clauseId)) ||
           saysTheSame(open.clause, clause));
 
   /// The question about the dates of a single deadline that the clause with
@@ -162,12 +172,7 @@ class OpenQuestions {
       } else if (others.isEmpty) {
         _open.removeAt(i);
       } else {
-        _open[i] = _Open(
-          _copy(open.question, deadlineIds: others),
-          open.message,
-          open.clause,
-          open.dates,
-        );
+        _open[i] = open.about(others);
       }
     }
   }
@@ -249,12 +254,32 @@ class _Open {
   final Clause clause;
   final Set<DueDate> dates;
 
-  _Open(this.question, this.message, this.clause, this.dates);
+  /// The ids of this question and of those it also stands for.
+  final Set<String> ids;
+
+  _Open(
+    this.question,
+    this.message,
+    this.clause,
+    this.dates, {
+    Set<String>? ids,
+  }) : ids = {question.id, ...?ids};
+
+  /// The same question, now about [deadlineIds].
+  _Open about(List<String> deadlineIds) => _Open(
+    _copy(question, deadlineIds: deadlineIds),
+    message,
+    clause,
+    dates,
+    ids: ids,
+  );
 
   bool names(String deadlineId) => question.deadlineIds.contains(deadlineId);
 
   bool offers(DueDate date) => dates.any((d) => agree(d, date));
 }
+
+DateTime _dayOf(DateTime time) => DateTime(time.year, time.month, time.day);
 
 Set<DueDate> _datesOf(Question question) => {
   ?question.proposed,
