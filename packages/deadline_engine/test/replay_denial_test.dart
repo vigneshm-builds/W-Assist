@@ -1117,4 +1117,79 @@ void main() {
       }
     }
   });
+
+  group('a refusal in the minute of what it refuses', () {
+    /// The result of both messages, which must not depend on their ids.
+    ReplayResult together(
+      String one,
+      String two, {
+      List<ChatMessage> before = const [],
+    }) {
+      ReplayResult ids(String a, String b) => run([
+        ...before,
+        say(one, at(5), by: 'Priya', id: a),
+        say(two, at(5), by: 'Bala', id: b),
+      ]);
+      final result = ids('a', 'z');
+      expect(listed(ids('z', 'a')), listed(result), reason: two);
+      expect(kinds(ids('z', 'a')), kinds(result), reason: two);
+      return result;
+    }
+
+    test('is heard whatever else its message says', () {
+      for (final move in [
+        'DBMS assignment 2 moved to 8 Jan',
+        'DBMS assignment 2 is not cancelled, moved to 8 Jan',
+        'DBMS assignment 2 due 8 Jan. No further extension',
+      ]) {
+        for (final refusal in [
+          '8 Jan is wrong for DBMS assignment 2, OS record due 7 Jan',
+          'DBMS assignment 2 is not moved to 8 Jan. OS record due 7 Jan',
+          '8 Jan is wrong for DBMS assignment 2, OS record moved to 7 Jan',
+        ]) {
+          final result = together(move, refusal, before: [a2]);
+          final reason = '$move / $refusal';
+          final d = titled(result, 'DBMS assignment 2');
+          expect(d.reminderDates, [jan(6), jan(8)], reason: reason);
+          expect(
+            kinds(result),
+            contains(QuestionKind.conflict),
+            reason: reason,
+          );
+        }
+      }
+    });
+
+    test('is heard with the old date', () {
+      for (final refusal in [
+        'DBMS assignment 2 due 6 Jan. No extension',
+        'DBMS assignment 2 is not extended. Submit by 6 Jan',
+      ]) {
+        final result = together(
+          'DBMS assignment 2 moved to 8 Jan',
+          refusal,
+          before: [a2],
+        );
+        expect(kinds(result), [QuestionKind.conflict], reason: refusal);
+        expect(result.deadlines.single.reminderDates, [jan(6), jan(8)]);
+      }
+    });
+
+    test('a first announcement still comes before a change to it', () {
+      final result = together(
+        'OS record due 11 Jan. No extension',
+        'OS record preponed to 8 Jan',
+      );
+      expect(listed(result), ['OS record: 8']);
+      expect(result.questions, isEmpty);
+    });
+
+    test('a cancellation with it never hits work of that minute', () {
+      final result = together(
+        'DBMS quiz due 14 Jan',
+        'DBMS quiz cancelled. 8 Jan is wrong for DBMS assignment 2',
+      );
+      expect(listed(result), ['DBMS quiz: 14']);
+    });
+  });
 }

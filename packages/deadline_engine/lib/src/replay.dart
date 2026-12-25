@@ -1,6 +1,7 @@
 /// Plays a chat's messages in order and works out the list of deadlines.
 library;
 
+import 'announcement.dart';
 import 'clause.dart';
 import 'clause_reader.dart';
 import 'clause_topic.dart';
@@ -41,7 +42,7 @@ ReplayResult replay({
   final topicOf = _titleReader(lexicon, subjects);
   final replays = [
     for (final MapEntry(key: id, value: chat) in groups.entries)
-      _replayGroup(chat..sort(_inOrder), [
+      _replayGroup(_inOrder(chat), [
         for (final edit in ordered)
           if (edit is! AddByHand || edit.groupId == id) edit,
       ], (edits) => GroupReplay(lexicon, edits, topicOf: topicOf)),
@@ -158,25 +159,57 @@ int _preferred(ChatMessage a, ChatMessage b) => _firstDifference([
 /// Exports give no seconds, so messages of one minute have no known order.
 /// What takes a date away goes first, so that it never hits a date given in the
 /// same minute. A change comes after the announcements, as it needs something to
-/// change, and a refusal last, as it needs something to deny.
-int _inOrder(_Read a, _Read b) => _firstDifference([
-  a.message.sentAt.compareTo(b.message.sentAt),
-  _rank(a).compareTo(_rank(b)),
-  a.message.id.compareTo(b.message.id),
-]);
+/// change, and a refusal last, as it needs something to deny, whatever else its
+/// message says.
+List<_Read> _inOrder(List<_Read> chat) {
+  final ranked = [for (final read in chat) (read, _rank(read, chat))]
+    ..sort(
+      (a, b) => _firstDifference([
+        a.$1.message.sentAt.compareTo(b.$1.message.sentAt),
+        a.$2.compareTo(b.$2),
+        a.$1.message.id.compareTo(b.$1.message.id),
+      ]),
+    );
+  return [for (final (read, _) in ranked) read];
+}
 
-int _rank(_Read read) {
+int _rank(_Read read, List<_Read> chat) {
   final types = {for (final c in read.clauses) c.type};
   if (types.contains(MessageClass.cancellation) ||
       types.contains(MessageClass.postponedNoDate)) {
     return 0;
   }
-  if (types.contains(MessageClass.newDeadline)) return 1;
-  if (types.contains(MessageClass.change)) return 2;
-  return types.contains(MessageClass.confirmation) ||
-          read.clauses.any((c) => c.disownsDay)
-      ? 3
-      : 2;
+  final announces = types.contains(MessageClass.newDeadline);
+  final changes = types.contains(MessageClass.change);
+  final refusals = [
+    for (final c in read.clauses)
+      if (c.disownsDay || c.type == MessageClass.confirmation) c,
+  ];
+  if (refusals.isEmpty) return announces ? 1 : 2;
+  if (!announces && !changes || refusals.any((c) => c.date != null)) return 4;
+
+  bool isAbout(MessageClass type) => refusals.every(
+    (refusal) => read.clauses.any(
+      (c) => c.type == type && sameWork(c.topic, refusal.topic),
+    ),
+  );
+  // "Not cancelled, just moved to 8 Jan" can itself be refused, and "OS record
+  // due 11 Jan. No extension" changed, unless it only repeats an old date.
+  if (isAbout(MessageClass.change)) return 2;
+  return isAbout(MessageClass.newDeadline) && _isFirst(read, chat) ? 1 : 3;
+}
+
+/// Whether no message before the minute of [read] announced the same work.
+bool _isFirst(_Read read, List<_Read> chat) {
+  Iterable<Topic> announced(_Read r) => r.clauses
+      .where((c) => c.type == MessageClass.newDeadline)
+      .map((c) => c.topic);
+  final own = announced(read).toList();
+  return !chat.any(
+    (r) =>
+        r.message.sentAt.isBefore(read.message.sentAt) &&
+        announced(r).any((t) => own.any((o) => sameWork(o, t))),
+  );
 }
 
 int _byDueDate(Deadline a, Deadline b) => _firstDifference([
