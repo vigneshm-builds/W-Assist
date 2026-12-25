@@ -23,8 +23,39 @@ class group.
 ## Measuring
 
 `evaluate` in `lib/src/evaluation.dart` compares the engine's answer with
-labels made by hand. The command that runs it on a chat export comes with
-`bin/evaluate.dart`, which is not written yet.
+labels made by hand. This command runs it on a chat export:
+
+```
+dart run bin/evaluate.dart <export.txt|export.zip> <labels.json>
+```
+
+It reads the export, replays it with the subjects of the label file and no
+student edits, and prints only counts, never a message or a sender:
+
+```
+correct: 12
+missed: 1
+false deadlines: 0
+wrong dates: 1
+wrong dates that are later: 0
+questions: 2
+```
+
+(These numbers are made up to show the layout.)
+
+| Option | When to use it |
+| --- | --- |
+| `--day-first` | The export writes 04/01 for 4 January. |
+| `--month-first` | The export writes 04/01 for April 1. |
+
+Without an option the order is read from the dates in the file. When they do
+not settle it, the command stops and asks for one of the two.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Counted, and no date is later than its label. |
+| 1 | Counted, and at least one date is later than its label. |
+| 2 | Nothing counted: wrong usage, a file that cannot be read, or an unclear day order. |
 
 ### Label format
 
