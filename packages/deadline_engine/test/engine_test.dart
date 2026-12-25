@@ -552,6 +552,66 @@ New date: 15 Jan
     );
   }
 
+  chat(
+    'a quiz preponed by some days',
+    '''
+04/01/27, 9:00 am - Arun: DBMS quiz on friday 2 pm
+04/01/27, 10:00 am - Priya: DBMS quiz preponed by 2 days
+''',
+    list: ['DBMS quiz: 6 at 14:00'],
+  );
+
+  chat(
+    'a quiz advanced by some days',
+    '''
+04/01/27, 9:00 am - Arun: DBMS quiz on friday
+04/01/27, 10:00 am - Priya: DBMS quiz advanced by 2 days
+''',
+    list: ['DBMS quiz: 6'],
+  );
+
+  chat(
+    'the same prepone passed on by someone else',
+    '''
+04/01/27, 9:00 am - Arun: DBMS quiz on 14 Jan
+04/01/27, 10:00 am - Priya: DBMS quiz preponed by 2 days
+04/01/27, 10:05 am - Bala: DBMS quiz preponed by 2 days
+''',
+    list: ['DBMS quiz: 12, remind 10 and 12'],
+    questions: ['whichDate: DBMS quiz, 10, 12'],
+  );
+
+  chat(
+    'the same prepone said again by its sender',
+    '''
+04/01/27, 9:00 am - Arun: DBMS quiz on 14 Jan
+04/01/27, 10:00 am - Priya: DBMS quiz preponed by 2 days
+04/01/27, 10:05 am - Priya: DBMS quiz preponed by 2 days
+''',
+    list: ['DBMS quiz: 12'],
+  );
+
+  chat(
+    'a quiz preponed to a day that is over asks',
+    '''
+04/01/27, 9:00 am - Arun: DBMS quiz tomorrow
+04/01/27, 10:00 am - Priya: DBMS quiz preponed by 2 days
+''',
+    list: ['DBMS quiz: 5'],
+    questions: ['whichDate: DBMS quiz, 5'],
+  );
+
+  chat(
+    'a prepone that may be about two quizzes',
+    '''
+04/01/27, 9:00 am - Arun: DBMS quiz on friday
+04/01/27, 9:05 am - Arun: OS quiz on 14 Jan
+04/01/27, 10:00 am - Priya: Quiz preponed by 2 days
+''',
+    list: ['DBMS quiz: 8', 'OS quiz: 14'],
+    questions: ['whichDeadline: DBMS quiz or OS quiz'],
+  );
+
   // "Tuesday" is the 5th.
   for (final (name, stored, said, day) in [
     (

@@ -185,7 +185,7 @@ class DateReader {
   final RegExp _ordinalNounAfter, _dayCueBefore, _clauseEnd;
   final RegExp _weekday, _time, _endOfDay, _notDateBefore, _scoreAfter;
   final RegExp _link, _sameDateLink, _punctuation, _partBefore, _partAfter;
-  final RegExp _extension, _countAfter, _dateCueBefore;
+  final RegExp _extension, _earlierBy, _countAfter, _dateCueBefore;
   final RegExp _rangeAfter, _rangeGap, _fromBefore;
   final RegExp _timeAside,
       _linkedTimes,
@@ -364,6 +364,12 @@ class DateReader {
         '[ \\t]+${_dayCount(_lexicon)}(?![\\p{L}\\p{N}])'
         '|${_dayCount(_lexicon)}(?:[ \\t]+${_any(_lexicon, ['extendFiller'])})*'
         '[ \\t]+${_any(_lexicon, ['extend'])}(?![\\p{L}\\p{N}])',
+      ),
+      _earlierBy = _regExp(
+        '(?<![\\p{L}\\p{N}])(?:${_any(_lexicon, ['daysEarlier'])}'
+        '(?:[ \\t]+${_any(_lexicon, ['extendFiller'])})*'
+        '[ \\t]+${_dayCount(_lexicon)}|${_dayCount(_lexicon)}'
+        '[ \\t]+${_any(_lexicon, ['daysEarlier'])})(?![\\p{L}\\p{N}])',
       );
 
   DateReader(Lexicon lexicon)
@@ -405,9 +411,11 @@ class DateReader {
   }
 
   /// The number of days in "extended by 2 days" or "by one week", or null.
+  /// Below zero in "preponed by 2 days".
   int? extendByDays(String normalised) {
     if (_lexicon.has('noExtension', normalised)) return null;
-    final match = _extension.firstMatch(normalised);
+    final later = _extension.firstMatch(normalised);
+    final match = later ?? _earlierBy.firstMatch(normalised);
     if (match == null) return null;
     final digits = match[1] ?? match[4], word = match[2] ?? match[5];
     final count = digits != null
@@ -415,7 +423,8 @@ class DateReader {
         : _lexicon.words('oneWord').contains(word)
         ? 1
         : _lexicon.words('numberWord').indexOf(word!) + 1;
-    return (match[3] ?? match[6]) == null ? count : count * 7;
+    final days = (match[3] ?? match[6]) == null ? count : count * 7;
+    return later == null ? -days : days;
   }
 
   /// The clock times in [normalised], in text order, with a day or without.

@@ -1020,6 +1020,8 @@ void main() {
         expect(reader.extendByDays(text), 2, reason: text);
       }
       expect(reader.extendByDays('extended by 1 day'), 1);
+      expect(reader.extendByDays('preponed by 2 days'), -2);
+      expect(reader.extendByDays('preponed by one week'), -7);
     });
 
     test('reads weeks and number words', () {
@@ -1037,7 +1039,6 @@ void main() {
       for (final text in [
         'extended by one to two weeks',
         'extra week extension',
-        'preponed by one week',
         'no extension by one week',
       ]) {
         expect(reader.extendByDays(text), isNull, reason: text);
@@ -1047,7 +1048,6 @@ void main() {
     test('is null otherwise', () {
       for (final text in [
         'submit in 2 days',
-        'preponed by 2 days',
         'no extension, only 2 days left',
         'no extension for 2 days',
         'extended to friday',

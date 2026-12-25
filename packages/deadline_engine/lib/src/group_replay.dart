@@ -492,6 +492,14 @@ class GroupReplay {
         return known.countChange(said.message);
       }
       final extended = addDays(deadline.due, days);
+      final DateTime(:year, :month, :day) = said.message.sentAt;
+      if (days < 0 && extended.day.isBefore(DateTime(year, month, day))) {
+        // "Preponed by 2 days" cannot lead to a day that is over.
+        known.countChange(said.message);
+        return _book.askDates(known, said, QuestionKind.whichDate, {
+          deadline.due,
+        });
+      }
       // Already in doubt, so one more copy does not decide it.
       final isAsked =
           known.lastMove != null &&

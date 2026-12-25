@@ -2849,4 +2849,30 @@ void main() {
       test(text.replaceAll('\n', ' / '), () => expect(brief(text), expected));
     }
   });
+
+  group('moved earlier by some days', () {
+    for (final MapEntry(key: text, value: expected) in {
+      'DBMS quiz preponed by 2 days': 'change -2',
+      'DBMS quiz advanced by 2 days': 'change -2',
+      'DBMS quiz is preponed by one week': 'change -7',
+      'DBMS quiz preponed 2 days': 'change -2',
+      'DBMS quiz 2 days prepone aagiduchu': 'change -2',
+      'Preponed by 2 days': 'change -2',
+      'DBMS quiz extended by 2 days': 'change 2',
+      'DBMS quiz not preponed by 2 days': 'confirmation null',
+      'Is DBMS quiz preponed by 2 days?': 'question null',
+      'DBMS quiz might be preponed by 2 days': 'hearsay null',
+      'Apparently DBMS quiz is advanced by 2 days': 'hearsay null',
+      'Advanced DBMS quiz on friday': 'newDeadline null',
+      'DBMS quiz preponed by 2 days to friday': 'change -2 to 8',
+    }.entries) {
+      test(text, () {
+        final Clause(:type, :extendByDays, :date) = one(text);
+        final to = type == MessageClass.change && date != null
+            ? ' to ${date.due.day.day}'
+            : '';
+        expect('${type.name} $extendByDays$to', expected);
+      });
+    }
+  });
 }
