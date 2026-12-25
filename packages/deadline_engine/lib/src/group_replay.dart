@@ -552,7 +552,7 @@ class GroupReplay {
             ? t.dateBeforeMove(
                 said.message,
                 retracts: retracts,
-                anyTime: refusesDate && !_namesNothing(said),
+                anyTime: refusesDate,
               )
             : _justMovedFrom(reading, t, said),
     };
@@ -597,14 +597,14 @@ class GroupReplay {
       .firstOrNull;
 
   /// "8 Jan is wrong" asks about a deadline that is due on 8 Jan. Without a
-  /// name it must have just moved there.
+  /// name it must have moved there.
   void _disown(Said said) {
     final reading = said.clause.date;
     if (reading == null) return;
     final wrong = {
       for (final t in _named(said))
         if (_names(reading, t.deadline.due) &&
-            (!_namesNothing(said) || t.justMoved(said.message)))
+            (!_namesNothing(said) || t.lastMove != null))
           t: t.dateBeforeDisowned(said.message),
     };
     if (wrong.length > 1) {

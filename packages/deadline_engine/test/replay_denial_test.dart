@@ -766,6 +766,41 @@ void main() {
       }
     });
 
+    test('denies it more than a day later without a name too', () {
+      for (final (day, text, time) in [
+        (7, 'Extended to 7 Jan illa', at(5, 14)),
+        (8, 'Not extended to 8 Jan', at(5, 12)),
+        (8, "Sir won't extend to Friday", at(6, 10)),
+        (8, '8 Jan is wrong', at(5, 12)),
+      ]) {
+        final result = run([
+          say('DBMS assignment 2 due 6 Jan', at(4, 9)),
+          say('OS record due 5 Jan', at(4, 9)),
+          say('DBMS assignment 2 extended to $day Jan', at(4, 10), by: 'Priya'),
+          say(text, time, by: 'Bala'),
+        ]);
+        expect(kinds(result), [QuestionKind.conflict], reason: text);
+        final d = titled(result, 'DBMS assignment 2');
+        expect(d.due, jan(day), reason: text);
+        expect(d.reminderDates, [jan(6), jan(day)], reason: text);
+      }
+    });
+
+    test('is silent without a name when nothing moved to that date', () {
+      for (final text in ['8 Jan is wrong', 'Not extended to 8 Jan']) {
+        for (final others in [
+          [say('DBMS assignment 2 due 8 Jan', at(4, 9))],
+          [
+            say('DBMS assignment 2 due 6 Jan', at(4, 9)),
+            say('DBMS assignment 2 moved to 7 Jan', at(4, 10)),
+          ],
+        ]) {
+          final result = run([...others, say(text, at(5, 14), by: 'Bala')]);
+          expect(result.questions, isEmpty, reason: text);
+        }
+      }
+    });
+
     test('a bare "no extension" days later is about a new request', () {
       final result = run([
         a2,
