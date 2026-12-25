@@ -23,7 +23,7 @@ class TopicReader {
   final SubjectPatterns _subjects;
   final RegExp _changeStart, _kindNumber, _notNumber;
   final RegExp _paperAfter, _groupBefore, _groupAfter, _linking;
-  final RegExp _nextInList, _monthAfter;
+  final RegExp _nextInList, _monthAfter, _daysAfter;
   final RegExp _change, _otherThing;
   final RegExp _notTheEvent, _dayBeside, _dayBefore, _ownBefore;
   final Set<String> _fillers, _headerWords, _loose, _doubtful, _ofSubject;
@@ -44,6 +44,10 @@ class TopicReader {
       _nextInList = unicodeRegExp(
         '^[ \\t]*(?:(?:${lexicon.words('listJoiner').map(RegExp.escape).join('|')})'
         '[ \\t]*)+(\\d{1,2})$notBeforeWord',
+      ),
+      _daysAfter = unicodeRegExp(
+        '^[ \\t]*\\d{1,2}(?:[ \\t]*(?:[,&]|and)[ \\t]*(?:and[ \\t]*)?\\d{1,2})+'
+        '[ \\t]*${anyOf(lexicon.words('months'))}$notBeforeWord',
       ),
       _monthAfter = unicodeRegExp(
         '^[ \\t]*${anyOf(lexicon.words('months'))}$notBeforeWord',
@@ -220,6 +224,11 @@ class TopicReader {
     for (final kind in kindWords(text)) {
       final first = _kindNumber.firstMatch(text.substring(kind.end));
       if (first == null) continue;
+      // "Exam 6, 7 and 8 Jan" lists days.
+      if (heldOnce.contains(kind.kind) &&
+          _daysAfter.hasMatch(text.substring(kind.end))) {
+        continue;
+      }
       var end = kind.end + first.end;
       while (true) {
         final next = _nextInList.firstMatch(text.substring(end));

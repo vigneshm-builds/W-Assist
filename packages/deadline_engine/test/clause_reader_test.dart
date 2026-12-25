@@ -2691,8 +2691,9 @@ void main() {
       );
     }
 
-    test('a time that is over today says nothing without a task', () {
-      expect(read('submit by 5 pm'), isEmpty);
+    test('a time that is over today keeps no day of its own', () {
+      expect(one('submit by 5 pm').date!.dayAssumed, isTrue);
+      expect(read('by 5 pm'), isEmpty);
       expect(one('OS record by 5 pm').date!.dayAssumed, isTrue);
     });
 

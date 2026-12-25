@@ -180,7 +180,7 @@ Rules that override scores:
 - A change message can also match a deadline up to two days past due, because extensions are often announced late. This always asks.
 - A new announcement after the old due date, with no number, is a new deadline. This suits weekly tasks.
 
-**Edited and deleted messages [my call]:** the first copy is kept. If an export shows a message marked as edited, with the same sender and time as a stored one but different text, the newer text replaces it in the replay, and the student is told if a date changed. If a source message was deleted, the deadline stays, marked "source message deleted".
+**Edited and deleted messages [my call]:** the first copy is kept. If an export shows a message marked as edited, with the same sender and time as a stored one but different text, the newer text replaces it in the replay, and the student is told if a date changed. If a source message was deleted, the deadline stays, marked "source message deleted". If the deleted message cancelled work or moved it to a later date, the app asks, because the sender may have taken it back.
 
 Score weights and thresholds are left to the builder, tuned on the test set in section 9. Every applied change stores its reasons, for the detail screen and for debugging.
 

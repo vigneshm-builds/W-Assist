@@ -227,7 +227,9 @@ class DeadlineBook {
     if (isWrongWay) {
       return keepDate(known, said, to, reasons, QuestionKind.whichDate);
     }
-    if (to.compareTo(before.due) > 0 && isLaterByUndo(known, said, to)) {
+    // Whoever deletes a move to a later date may be taking it back.
+    if (to.compareTo(before.due) > 0 &&
+        (message.deleted || isLaterByUndo(known, said, to))) {
       return keepDate(known, said, to, reasons, QuestionKind.conflict);
     }
     if (clause.type == MessageClass.newDeadline) {
@@ -462,6 +464,10 @@ class DeadlineBook {
       ..forgetStated();
     known.deadline = known.deadline.copyWith(status: DeadlineStatus.cancelled);
     questions.settleCancelled(known.deadline.id);
+    // Whoever deletes "quiz cancelled" may be taking it back.
+    if (said.message.deleted) {
+      askDates(known, said, QuestionKind.conflict, {known.deadline.due});
+    }
   }
 
   /// [known] is cancelled already, and [said] says so again.

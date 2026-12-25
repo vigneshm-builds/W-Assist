@@ -19,26 +19,42 @@ final _ordinalOnly = unicodeRegExp(
 /// "*7 Jan" or "7 Jan*", but not a list's "* 7 Jan".
 final _starred = unicodeRegExp(r'^\s*(?:\*[^\s*]|[^*]*[^\s*]\*\s*$)');
 
+final _pause = RegExp(r'[,;.!\n\-–—(]');
+
+/// "Date is 7 Jan"
+final _dateIs = RegExp(r'\bdate is\b');
+
+/// The number in "not 8, 7 Jan".
+final _notNumber = RegExp(
+  r'^(?:no,? )?not \d{1,2}(?:st|nd|rd|th)?[, ]+(?=(?:its |on )*\d{1,2}(?!\d))',
+);
+
 class CorrectionReader {
   final Lexicon _lexicon;
   final DateReader _dates;
 
-  /// A whole text with nothing but dates and the words beside them.
-  final RegExp _only;
+  /// A whole text with nothing but dates and the words beside them, and one
+  /// that only starts so.
+  final RegExp _only, _start;
+
+  /// Whether a text names a subject or a kind of work.
+  final bool Function(String text) namesWork;
 
   /// What says that a date before was wrong, and the words that say so without
   /// an apology.
-  final RegExp _sorry, _no, _itIs;
+  final RegExp _sorry, _no, _itIs, _wrong;
 
-  CorrectionReader(Lexicon lexicon, DateReader dates)
+  CorrectionReader(Lexicon lexicon, DateReader dates, {required this.namesWork})
     : _lexicon = lexicon,
       _dates = dates,
       _sorry = wholeWord(wordsOf(lexicon, _sorryWords)),
       _no = wholeWord(wordsOf(lexicon, ['noWord', 'nope'])),
       _itIs = wholeWord(lexicon.words('itIs')),
-      _only = _onlyDates(lexicon);
+      _wrong = wholeWord(lexicon.words('wrongWord')),
+      _only = _onlyDates(lexicon, end: ''),
+      _start = _onlyDates(lexicon, end: r'(?<rest>[^]+)');
 
-  static RegExp _onlyDates(Lexicon lexicon) {
+  static RegExp _onlyDates(Lexicon lexicon, {required String end}) {
     String beside(List<String> categories) =>
         '(?:[^\\p{L}\\p{M}\\p{N}]|$notAfterWord'
         '${anyOf(wordsOf(lexicon, [...categories, 'vocative', 'wholeClass']))}'
@@ -55,13 +71,18 @@ class CorrectionReader {
       'article',
       'dateNoun',
     ]);
-    final after = beside(const ['correctionWord', 'onlyWord', 'itself']);
+    final after = beside(const [
+      'correctionWord',
+      'onlyWord',
+      'itself',
+      'afterDay',
+    ]);
     final not =
         '${anyOf(lexicon.words('notWord'))}$notBeforeWord'
         '${beside(const ['dateLink', 'article'])}$_date';
     return unicodeRegExp(
       '^$before(?:(?<first>$not)$before)?$_date'
-      '$after(?:$notAfterWord(?<last>$not)$after)?\$',
+      '$after(?:$notAfterWord(?<last>$not)$after)?$end\$',
     );
   }
 
@@ -103,7 +124,8 @@ class CorrectionReader {
     if (text.length > _longest || text.contains('?')) return null;
     var normalised = _lexicon
         .normalise(straightApostrophes(text))
-        .replaceAll(spaces, ' ');
+        .replaceAll(spaces, ' ')
+        .replaceFirst(_notNumber, 'no ');
     // Two stars make a text bold.
     final isStarred =
         _starred.hasMatch(text) && '*'.allMatches(message).length == 1;
@@ -117,14 +139,33 @@ class CorrectionReader {
         DateTime(sentAt.year, sentAt.month, sentAt.day),
       );
     }
-    if (dates.isEmpty || dates.length > 2) return null;
+    if (dates.isEmpty) return null;
 
     var bare = normalised;
     for (final date in dates.reversed) {
       bare = bare.replaceRange(date.start, date.end, _date);
     }
-    final match = _only.firstMatch(bare);
+    final whole = dates.length > 2 ? null : _only.firstMatch(bare);
+    final match = whole ?? _start.firstMatch(bare);
     if (match == null) return null;
+    var isUnsure = false;
+    if (whole == null) {
+      final rest = match.namedGroup('rest')!;
+      final opening = bare.substring(0, bare.length - rest.length);
+      if (namesWork(rest)) return null;
+
+      final isApart = _pause.hasMatch(
+        opening.substring(opening.lastIndexOf(_date)),
+      );
+      final isWrong =
+          _wrong.hasMatch(opening) || match.namedGroup('last') != null;
+      final isPlain = _itIs.hasMatch(opening) || isWrong;
+      final isSorryHere = _sorry.hasMatch(opening);
+      // "Sorry thursday I am going home" and "Its monday so late da" correct
+      // nothing.
+      if (isSorryHere || isWrong ? !isApart && !isPlain : !isApart) return null;
+      isUnsure = !isSorryHere && !isWrong || !isApart || !isPlain;
+    }
     final isFirstWrong = match.namedGroup('first') != null;
     final isLastWrong = match.namedGroup('last') != null;
     if (isFirstWrong && isLastWrong) return null;
@@ -139,7 +180,9 @@ class CorrectionReader {
         final isToday =
             date.due.day == DateTime(sentAt.year, sentAt.month, sentAt.day) &&
             !_lexicon.has('today', normalised);
-        if (isToday || !_itIs.hasMatch(bare)) return null;
+        if (isToday || !_itIs.hasMatch(bare) && !_dateIs.hasMatch(bare)) {
+          return null;
+        }
       }
     }
     return Clause(
@@ -150,6 +193,7 @@ class CorrectionReader {
       extendByDays: null,
       text: text.trim(),
       isCorrection: true,
+      isUnsure: isUnsure,
     );
   }
 }

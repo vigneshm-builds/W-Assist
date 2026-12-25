@@ -94,6 +94,16 @@ enum TaskKind {
   other,
 }
 
+/// Work that is numbered less often than it runs over some days.
+const heldOnce = {
+  TaskKind.exam,
+  TaskKind.viva,
+  TaskKind.practical,
+  TaskKind.presentation,
+  TaskKind.seminar,
+  TaskKind.retest,
+};
+
 /// What a clause is about.
 class Topic {
   final String? subject;

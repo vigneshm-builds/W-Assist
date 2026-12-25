@@ -767,14 +767,23 @@ void main() {
 
   group('deleted messages', () {
     test('a deleted source still counts and is marked', () {
-      for (final messages in [
-        [say(a2.text, at(4), deleted: true), moved],
-        [a2, say(moved.text, at(5), by: 'Priya', deleted: true)],
-      ]) {
-        final d = run(messages).deadlines.single;
-        expect(d.due, jan(8));
-        expect(d.flags, {DeadlineFlag.sourceDeleted});
-      }
+      final d = run([say(a2.text, at(4), deleted: true), moved])
+          .deadlines
+          .single;
+      expect(d.due, jan(8));
+      expect(d.flags, {DeadlineFlag.sourceDeleted});
+    });
+
+    test('a deleted move to a later date only asks', () {
+      final result = run([
+        a2,
+        say(moved.text, at(5), by: 'Priya', deleted: true),
+      ]);
+      final d = result.deadlines.single;
+      expect(d.due, jan(6));
+      expect(d.flags, {DeadlineFlag.sourceDeleted});
+      expect(d.reminderDates, [jan(6), jan(8)]);
+      expect(kinds(result), [QuestionKind.conflict]);
     });
 
     test('a deleted repeat does not mark the deadline', () {

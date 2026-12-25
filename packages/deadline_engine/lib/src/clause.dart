@@ -37,6 +37,12 @@ class Clause {
   /// 7 Jan" does. [oldDate] is then the date it calls wrong.
   final bool isCorrection;
 
+  /// Whether a correction only asks, as "Its thursday sir said now" does.
+  final bool isUnsure;
+
+  /// What a change without a date says of the time, which only asks.
+  final TimeHint? hint;
+
   /// The clause as the sender wrote it.
   final String text;
 
@@ -50,6 +56,8 @@ class Clause {
     this.dayBorrowed = false,
     this.disownsDay = false,
     this.isCorrection = false,
+    this.isUnsure = false,
+    this.hint,
   });
 
   Clause copyWith({Topic? topic, bool? dayBorrowed, bool? isCorrection}) =>
@@ -63,6 +71,8 @@ class Clause {
         dayBorrowed: dayBorrowed ?? this.dayBorrowed,
         disownsDay: disownsDay,
         isCorrection: isCorrection ?? this.isCorrection,
+        isUnsure: isUnsure,
+        hint: hint,
       );
 
   /// The same without its date counting, for "Not sure though" after it, or for
@@ -96,4 +106,5 @@ bool saysTheSame(Clause a, Clause b) =>
     a.topic == b.topic &&
     a.date?.due == b.date?.due &&
     a.oldDate == b.oldDate &&
-    a.extendByDays == b.extendByDays;
+    a.extendByDays == b.extendByDays &&
+    a.hint == b.hint;

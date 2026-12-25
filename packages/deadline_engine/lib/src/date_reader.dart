@@ -98,6 +98,10 @@ class _Time {
 /// A part-of-day word beside a number, with the span of the two together.
 typedef _Part = ({int start, int end, String category});
 
+/// "2 days earlier" as the minutes that it is earlier, or the minute of the day
+/// that "is at 3" probably means.
+typedef TimeHint = ({int? minutesEarlier, int? minuteOfDay});
+
 /// The lexicon categories of part-of-day words.
 const _partsOfDay = ['morning', 'evening', 'night'];
 
@@ -171,6 +175,17 @@ String _linkedTime(Lexicon lexicon, String suffix) {
       '|${_word(lexicon, ['timeLink'])}';
 }
 
+/// "1 hour", "2 days": groups for the digits, the number word and the unit.
+String _amount(Lexicon lexicon) =>
+    r'(?:(\d{1,3})[ \t]*|'
+    '(${_any(lexicon, ['numberWord', 'oneWord'])})[ \\t]+)'
+    '(days?|weeks?|${_any(lexicon, ['hour', 'minute'])})';
+
+/// What stands between the days in "6 to 8 Jan" or "6, 7 and 8 Jan".
+String _listSeparator(Lexicon lexicon) =>
+    '(?:[ \\t]*[$_dashes&,][ \\t]*'
+    '|[ \\t]+${_any(lexicon, ['rangeWord', 'listAnd'])}[ \\t]+)';
+
 /// "2 days", "one week": groups for the digits, the number word and "week".
 String _dayCount(Lexicon lexicon) =>
     r'(?:(?<!\p{N})(\d{1,3})[ \t]*|(?<![\p{L}\p{N}])'
@@ -180,7 +195,8 @@ String _dayCount(Lexicon lexicon) =>
 class DateReader {
   final Lexicon _lexicon;
   final List<String> _weekdays, _months;
-  final RegExp _numeric, _dayMonth, _monthDay, _ordinal;
+  final RegExp _soonerBy, _bareClock;
+  final RegExp _numeric, _daysOfMonth, _dayMonth, _monthDay, _ordinal;
   final RegExp _cueBefore, _cueAfter, _notAfterOrdinal, _verbAfterMay;
   final RegExp _ordinalNounAfter, _dayCueBefore, _clauseEnd;
   final RegExp _weekday, _time, _endOfDay, _notDateBefore, _scoreAfter;
@@ -201,6 +217,7 @@ class DateReader {
       _deadlineLineBefore,
       _deadlineLink,
       _forAfter,
+      _batchBefore,
       _separatorBefore,
       _countBefore,
       _listAfter;
@@ -216,6 +233,14 @@ class DateReader {
       ),
       _dayMonth = _regExp(
         '$_freshStart(\\d{1,2})$_ordinalEnding?[ \\t]*'
+        '(?:[\\-./][ \\t]*|${_any(_lexicon, ['dayOfMonth'])}[ \\t]+)?'
+        '($month)(?!\\p{L})'
+        r'(?:[ \t]*[\-./,]?[ \t]*(\d{4})(?!\p{N}))?',
+      ),
+      _daysOfMonth = _regExp(
+        '$_freshStart(\\d{1,2}$_ordinalEnding?'
+        '(?:${_listSeparator(_lexicon)}\\d{1,2}$_ordinalEnding?)*)'
+        '(${_listSeparator(_lexicon)})(\\d{1,2})$_ordinalEnding?[ \\t]*'
         '(?:[\\-./][ \\t]*|${_any(_lexicon, ['dayOfMonth'])}[ \\t]+)?'
         '($month)(?!\\p{L})'
         r'(?:[ \t]*[\-./,]?[ \t]*(\d{4})(?!\p{N}))?',
@@ -270,6 +295,10 @@ class DateReader {
         '[ \\t]*(?:${_any(_lexicon, ['article'])}[ \\t]+)?\$',
       ),
       _forAfter = _leading(_lexicon, ['dayFor']),
+      _batchBefore = _regExp(
+        '(?<![\\p{L}\\p{N}])${_any(_lexicon, ['batchWord'])}[ \\t]*'
+        '(?:\\d{1,2}|\\p{L})[ \\t]*[:$_dashes][ \\t]*\$',
+      ),
       _separatorBefore = _regExp(
         '[,$_dashes][ \\t]*(?:${_any(_lexicon, ['article'])}[ \\t]+)?\$',
       ),
@@ -359,6 +388,15 @@ class DateReader {
         '^[ \\t]*(?:(?:[\\-–/]|${_any(_lexicon, ['rangeWord'])}(?!\\p{L}))'
         '[ \\t]*\\p{N}|${_any(_lexicon, ['countNoun'])}(?![\\p{L}\\p{N}]))',
       ),
+      _soonerBy = _regExp(
+        '(?<![\\p{L}\\p{N}])(?:(${_any(_lexicon, ['daysEarlier'])})'
+        '(?:[ \\t]+${_any(_lexicon, ['extendFiller'])})*'
+        '[ \\t]+${_amount(_lexicon)}|${_amount(_lexicon)}'
+        '[ \\t]+${_any(_lexicon, ['earlierAfter'])})(?![\\p{L}\\p{N}])',
+      ),
+      _bareClock = _regExp(
+        r'(?<![\p{L}\p{N}])at[ \t]+(\d{1,2})(?:[:.](\d{2}))?(?![\p{L}\p{N}])',
+      ),
       _extension = _regExp(
         '(?<![\\p{L}\\p{N}])${_any(_lexicon, ['extend'])}'
         '(?:[ \\t]+${_any(_lexicon, ['extendFiller'])})*'
@@ -425,6 +463,47 @@ class DateReader {
     return readings;
   }
 
+  /// The time that a text without a date only hints at, or null.
+  TimeHint? hint(String normalised) {
+    for (final m in _soonerBy.allMatches(normalised)) {
+      final isPreponed = m[1] != null;
+      if (!isPreponed && !_saysOf(normalised, m)) continue;
+      final digits = m[2] ?? m[5], word = m[3] ?? m[6];
+      final unit = m[4] ?? m[7]!;
+      final count = digits != null
+          ? int.parse(digits)
+          : _lexicon.words('oneWord').contains(word)
+          ? 1
+          : _lexicon.words('numberWord').indexOf(word!) + 1;
+      final minutes = unit.startsWith('d')
+          ? 24 * 60
+          : unit.startsWith('w')
+          ? 7 * 24 * 60
+          : _lexicon.words('hour').contains(unit)
+          ? 60
+          : 1;
+      return (minutesEarlier: count * minutes, minuteOfDay: null);
+    }
+    for (final m in _bareClock.allMatches(normalised)) {
+      final hour = int.parse(m[1]!), minute = int.parse(m[2] ?? '0');
+      if (hour < 1 || hour > 12 || minute > 59) continue;
+      if (!_saysOf(normalised, m)) continue;
+      final inDay = hour <= 7 ? hour + 12 : hour;
+      return (minutesEarlier: null, minuteOfDay: inDay * 60 + minute);
+    }
+    return null;
+  }
+
+  /// Whether [match] is all that is said of a kind of work: "Quiz is at 3".
+  bool _saysOf(String text, Match match) {
+    final word = _regExp(r'(\p{L}+)[ \t]*$')
+        .firstMatch(text.substring(0, match.start))?[1];
+    return word != null &&
+        (_lexicon.kindOf(word) != null ||
+            _lexicon.words('linkingWord').contains(word)) &&
+        _endsClause(text.substring(match.end));
+  }
+
   /// The number of days in "extended by 2 days" or "by one week", or null.
   /// Below zero in "preponed by 2 days".
   int? extendByDays(String normalised) {
@@ -472,6 +551,19 @@ class DateReader {
       }
       final month = int.parse(m[2] ?? m[5]!);
       add(m.start, m.end, _calendarDay(int.parse(m[1]!), month, year, sentAt));
+    }
+
+    for (final m in _daysOfMonth.allMatches(text)) {
+      final month = _months.indexOf(m[4]!) + 1;
+      final days = _firstDays(text, m);
+      for (final day in days) {
+        final start = m.start + day.start;
+        final date = _calendarDay(int.parse(day[0]!), month, m[5], sentAt);
+        add(start, start + day[0]!.length, date);
+      }
+      if (days.isEmpty) continue;
+      final last = m.start + m[1]!.length + m[2]!.length;
+      add(last, m.end, _calendarDay(int.parse(m[3]!), month, m[5], sentAt));
     }
 
     final monthDays = _monthDay.allMatches(text).toList();
@@ -712,6 +804,7 @@ class DateReader {
     if (_separatorBefore.hasMatch(before) && _countedAfter.hasMatch(after)) {
       return false;
     }
+    if (_isDayOfTask(text, ordinal, others)) return true;
     return named.any(
       (day) =>
           day.weekday != null &&
@@ -816,6 +909,63 @@ class DateReader {
   bool _endsClause(String after) => _clauseEnd.hasMatch(
     after.split('\n').first.replaceAll(_linkedTimes, ' '),
   );
+
+  /// The days before the last one in [list], such as the 6 in "6 to 8 Jan".
+  /// None when they number something, as in "quiz 2 - 8 Jan".
+  List<RegExpMatch> _firstDays(String text, Match list) {
+    final before = text.substring(0, list.start);
+    final days = RegExp(r'\d+').allMatches(list[1]!).toList();
+    final values = [
+      for (final d in days) int.parse(d[0]!),
+      int.parse(list[3]!),
+    ];
+    for (var i = 1; i < values.length; i++) {
+      if (values[i - 1] < 1 || values[i - 1] >= values[i]) return const [];
+    }
+    final link = list[2]!.trim();
+    if (link == ',' || _notDateBefore.hasMatch(before)) return const [];
+    if (list[1]!.contains(RegExp('[a-z]'))) return days;
+    final isDash = _regExp('^[$_dashes]\$').hasMatch(link);
+    final isTight = isDash && link == list[2];
+    final word = _regExp(r'(\p{L}+)[ \t.:]*$').firstMatch(before)?[1];
+    final kind = word == null ? null : _lexicon.kindOf(word);
+    // "Exam 6-8 Jan", but "assignment 2 till 8 Jan" and "exam 2 - 8 Jan".
+    if (kind != null) {
+      final mayNumber = isDash && !isTight || link == 'till';
+      return heldOnce.contains(kind) && (!mayNumber || values.first > 3)
+          ? days
+          : const [];
+    }
+    return !isDash || isTight || _dateCueBefore.hasMatch(before)
+        ? days
+        : const [];
+  }
+
+  /// Whether the day of the month at [ordinal] stands right after a kind of
+  /// work or a batch and ends what is said of it, as in "DBMS quiz 7th".
+  bool _isDayOfTask(String text, Match ordinal, List<_Date> others) {
+    final before = text.substring(0, ordinal.start);
+    final after = text.substring(ordinal.end);
+    if (!_endsClause(after) && !_forAfter.hasMatch(after)) return false;
+    if (_batchBefore.hasMatch(before)) return true;
+    final words = _regExp(r'(?:(\p{L}+)[ \t]+)?(\p{L}+)[ \t]*[:\-–—]?[ \t]*$')
+        .firstMatch(before);
+    if (words != null &&
+        (_lexicon.kindOf(words[2]!) != null ||
+            _lexicon.kindOf('${words[1]} ${words[2]}') != null)) {
+      return true;
+    }
+    // "Viva 6th for batch 1, 7th for batch 2"
+    return _forAfter.hasMatch(after) &&
+        _separatorBefore.hasMatch(before) &&
+        others.any(
+          (d) =>
+              d.written != null &&
+              d.end <= ordinal.start &&
+              d.written!.day < int.parse(ordinal[1]!) &&
+              _sentence.hasMatch(text.substring(d.end, ordinal.start)),
+        );
+  }
 
   /// Whether a kind of work, such as "assignment" or "slip test", comes next.
   bool _isKindNext(String after) {

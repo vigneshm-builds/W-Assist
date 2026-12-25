@@ -18,13 +18,28 @@ import 'model.dart';
 
 final _endsInColon = unicodeRegExp(r'[:\-–—][^\p{L}\p{N}]*$');
 
+/// The commas in "6, 7 and 8 Jan".
+final _dayListComma = RegExp(
+  r'(?<=\b\d{1,2}(?:st|nd|rd|th)?),[ \t]*'
+  r'(?=(?:\d{1,2}(?:st|nd|rd|th)?,[ \t]*)*\d{1,2}(?:st|nd|rd|th)?[ \t]*'
+  r'(?:and|&)[ \t]*\d{1,2}(?:st|nd|rd|th)?[ \t]*[a-z]{3})',
+  caseSensitive: false,
+);
+
 /// Reads the clauses of a message.
 class ClauseReader {
   final Lexicon _lexicon;
   final SubjectPatterns _subjects;
 
   late final _dates = DateReader(_lexicon);
-  late final _corrections = CorrectionReader(_lexicon, _dates);
+  late final _corrections = CorrectionReader(
+    _lexicon,
+    _dates,
+    namesWork: (text) {
+      final topic = _topics.topic(_readPiece(text, DateTime(2000)));
+      return hasSubject(topic) || topic.kind != null;
+    },
+  );
   late final _splitter = ClauseSplitter(_lexicon, _subjects);
   late final _topics = TopicReader(_lexicon, _subjects);
   late final _actions = ActionReader(_lexicon, _topics, _splitter);
@@ -98,7 +113,8 @@ class ClauseReader {
     final today = DateTime(sent.year, sent.month, sent.day);
     bool counts(Clause c) => switch (c.type) {
       MessageClass.change => !c.isCorrection,
-      MessageClass.newDeadline => isAll && !isEmptyTopic(c.topic),
+      MessageClass.newDeadline =>
+        isAll && (!isEmptyTopic(c.topic) || _lexicon.has('submit', text)),
       _ => false,
     };
     return [
@@ -118,7 +134,10 @@ class ClauseReader {
     final undated = <Topic>[];
     for (final sentence in _splitter.sentences(message)) {
       // The tag only asks for a nod; the clause still keeps it in its text.
-      final bare = sentence.replaceFirst(_closingTag, '').trim();
+      final bare = sentence
+          .replaceFirst(_closingTag, '')
+          .replaceAll(_dayListComma, ' and ')
+          .trim();
       if (bare.isEmpty) continue;
       Piece read(String text) => _readPiece(text, sentAt);
       final whole = read(bare);
@@ -552,6 +571,19 @@ class ClauseReader {
   }
 
   MessageClass _classify(Piece piece, Topic topic) {
+    final type = _classifyDated(piece, topic);
+    return type == MessageClass.unrelated && _hint(piece, topic) != null
+        ? MessageClass.change
+        : type;
+  }
+
+  /// What "DBMS quiz 2 days earlier" says of a task without giving a date.
+  TimeHint? _hint(Piece piece, Topic topic) =>
+      topic.kind == null || _chooser.first(piece) != null
+      ? null
+      : _dates.hint(piece.normalised);
+
+  MessageClass _classifyDated(Piece piece, Topic topic) {
     final text = piece.normalised;
     final action = _actions.read(piece);
     if (action.refuses) return MessageClass.confirmation;
@@ -628,13 +660,15 @@ class ClauseReader {
       _ => (date: disowned ?? _chooser.first(piece) ?? any, old: null),
     };
     final change = type == MessageClass.change;
+    final days = change ? _dates.extendByDays(piece.normalised) : null;
     return Clause(
       type: type,
       topic: topic,
       date: change ? _chooser.afterOld(piece, date, oldDate, sentAt) : date,
       oldDate: oldDate,
-      extendByDays: change ? _dates.extendByDays(piece.normalised) : null,
+      extendByDays: days,
       text: text,
+      hint: change && date == null && days == null ? _hint(piece, topic) : null,
       disownsDay: disowned != null,
     );
   }

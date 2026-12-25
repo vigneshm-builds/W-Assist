@@ -147,6 +147,7 @@ class GroupReplay {
 
   void _decide(Said said) {
     if (said.clause.isCorrection) return _correct(said);
+    if (said.clause.hint case final hint?) return _askEarlier(said, hint);
     if (_givesOnlyTime(said)) return;
     switch (said.clause.type) {
       case MessageClass.newDeadline:
@@ -193,6 +194,7 @@ class GroupReplay {
     var (:about, :isOwn) = correctedBy(said.message, current, questions);
     // It may be about the quiz that the sender has just cancelled.
     if (_closedSince(said.message, about, current)) isOwn = false;
+    if (said.clause.isUnsure) isOwn = false;
     if (wrong != null && about.length > 1) {
       final named = about.where((t) => agree(wrong, t.deadline.due)).toList();
       if (named.length == 1) about = named;
@@ -255,6 +257,33 @@ class GroupReplay {
       ]);
     }
     _book.askInstead(known, said, dates);
+  }
+
+  /// Handles "DBMS quiz 2 days earlier" and "DBMS quiz is at 3", which only ask.
+  void _askEarlier(Said said, TimeHint hint) {
+    final match = _match(said);
+    if (match is Ask) {
+      return _askWhich(said, [for (final c in match.candidates) _trackedOf(c)]);
+    }
+    if (match is! Winner) return;
+    final known = _trackedOf(match.candidate);
+    final DueDate(:day, :minuteOfDay) = known.deadline.due;
+    final DueDate date;
+    if (hint.minuteOfDay case final minute?) {
+      date = DueDate(day: day, minuteOfDay: minute);
+    } else {
+      final minutes = hint.minutesEarlier!;
+      if (minuteOfDay == null && minutes % (24 * 60) != 0) return;
+      final at = (minuteOfDay ?? 0) - minutes;
+      final days = (at / (24 * 60)).floor();
+      date = DueDate(
+        day: DateTime(day.year, day.month, day.day + days),
+        minuteOfDay: minuteOfDay == null ? null : at - days * 24 * 60,
+      );
+    }
+    final DateTime(:year, month: sentMonth, day: sentDay) = said.message.sentAt;
+    final isOver = date.day.isBefore(DateTime(year, sentMonth, sentDay));
+    _book.askInstead(known, said, {if (!isOver) date});
   }
 
   /// Whether the sender of [message] spoke of work that is not [current] any
@@ -327,6 +356,22 @@ class GroupReplay {
   bool _givesOnlyTime(Said said) {
     final Clause(:type, :topic, date: reading) = said.clause;
     final isNew = type == MessageClass.newDeadline;
+    if (reading != null &&
+        reading.dayAssumed &&
+        isNew &&
+        _namesNothing(said) &&
+        nextTime(said) != reading.due) {
+      // "Submit before 10 am", sent at noon, is about what the sender gave last.
+      final (:about, :isOwn) = correctedBy(
+        said.message,
+        _current(said, (_) => true),
+        questions,
+      );
+      if (isOwn && about.isNotEmpty) {
+        _askWhoseTime(said, QuestionKind.newOrChange, about);
+      }
+      return true;
+    }
     if (reading == null ||
         !reading.dayAssumed ||
         (isNew ? _namesNothing(said) : type != MessageClass.change)) {
