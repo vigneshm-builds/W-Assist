@@ -20,7 +20,8 @@ class TopicReader {
   final RegExp _changeStart, _kindNumber, _notNumber;
   final RegExp _paperAfter, _groupBefore, _groupAfter, _linking;
   final RegExp _nextInList, _monthAfter;
-  final Set<String> _fillers, _headerWords;
+  final RegExp _notTheEvent, _dayBeside, _dayBefore, _ownBefore;
+  final Set<String> _fillers, _headerWords, _loose, _doubtful;
 
   TopicReader(Lexicon lexicon, this._subjects)
     : _lexicon = lexicon,
@@ -46,6 +47,24 @@ class TopicReader {
         '^${anyOf([...lexicon.words('change'), ...lexicon.words('postponed'), ...lexicon.words('extend'), ...lexicon.words('cancel')])}$notBeforeWord',
       ),
       _kindNumber = kindNumber(lexicon),
+      _loose = lexicon.words('looseKind').toSet(),
+      _doubtful = lexicon.words('doubtfulKind').toSet(),
+      _notTheEvent = unicodeRegExp(
+        '^[ \\t]+${anyOf(wordsOf(lexicon, ['classWord', 'kindMaterial']))}'
+        '$notBeforeWord',
+      ),
+      _dayBeside = unicodeRegExp(
+        '^[^\\p{L}\\p{N}]*(?:${anyOf(wordsOf(lexicon, _besideDay))}'
+        '[^\\p{L}\\p{N}]+)*(?:${anyOf(wordsOf(lexicon, _changing))}'
+        '$notBeforeWord.*)?$notAfterWord${_day(lexicon)}$notBeforeWord',
+      ),
+      _ownBefore = unicodeRegExp(
+        '$notAfterWord${anyOf(lexicon.words('ownWord'))}[ \\t]+\$',
+      ),
+      _dayBefore = unicodeRegExp(
+        '$notAfterWord${_day(lexicon)}[^\\p{L}\\p{N}]+'
+        '(?:${anyOf(wordsOf(lexicon, _besideDay))}[^\\p{L}\\p{N}]+)*\$',
+      ),
       _notNumber = unicodeRegExp(
         '^(?:[/.:\\-]\\p{N}|[ \\t]*'
         '${anyOf([
@@ -65,6 +84,15 @@ class TopicReader {
       _linking = unicodeRegExp(
         '^${anyOf(lexicon.words('linkingWord'))}$notBeforeWord[ \\t]*',
       );
+
+  static const _besideDay = ['dateLink', 'linkingWord', 'beforeDay', 'article'];
+  static const _changing = ['change', 'postponed', 'cancel', 'extend'];
+
+  /// The name of a day, or a number that can only be one.
+  static String _day(Lexicon lexicon) =>
+      '(?:${anyOf(wordsOf(lexicon, const ['weekdays', 'today', 'tomorrow', 'dayAfter']))}'
+      '|\\d{1,2}(?:st|nd|rd|th|[/.\\-]\\d{1,2}'
+      '|[ \\t]*${anyOf(lexicon.words('months'))}))';
 
   /// The topic of a line that only names one, such as "DBMS:", or null.
   Topic? header(Piece piece) {
@@ -144,7 +172,9 @@ class TopicReader {
     final words = word.allMatches(text).take(2).map((m) => m[0]!).toList();
     if (words.isEmpty) return false;
     bool isKind(String w) =>
-        _lexicon.kindOf(w) != null || aNumber.matchAsPrefix(w) != null;
+        _lexicon.kindOf(w) != null &&
+            (!_doubtful.contains(w) || kindWords(text).isNotEmpty) ||
+        aNumber.matchAsPrefix(w) != null;
     // The second word allows for a subject not on the list, as in "DSA quiz".
     final mayBeSubject =
         !_lexicon.knows(words.first) ||
@@ -202,10 +232,30 @@ class TopicReader {
         }
       }
       final kind = _lexicon.kindOf(words[i][0]!);
-      if (kind != null) {
+      if (kind != null && _isWork(text, words[i])) {
         yield (kind: kind, start: words[i].start, end: words[i].end);
       }
     }
+  }
+
+  /// Whether the kind of work at [found] is meant as one: not in "practical
+  /// class" or "presentation topic", and a "cat" only beside a subject, a
+  /// number or a day.
+  bool _isWork(String text, RegExpMatch found) {
+    final name = found[0]!;
+    final after = text.substring(found.end);
+    if (_loose.contains(name)) return !_notTheEvent.hasMatch(after);
+    if (!_doubtful.contains(name)) return true;
+    final before = text.substring(0, found.start);
+    if (_kindNumber.hasMatch(after)) return true;
+    if (_ownBefore.hasMatch(before)) return false;
+    return _dayBeside.hasMatch(after) ||
+        _dayBefore.hasMatch(before) ||
+        !anyLetter.hasMatch('$before$after') ||
+        _subjects.any((s) {
+          final at = before.trimRight().length;
+          return s.$1.allMatches(before).any((m) => m.end == at);
+        });
   }
 
   Topic topic(Piece piece) {

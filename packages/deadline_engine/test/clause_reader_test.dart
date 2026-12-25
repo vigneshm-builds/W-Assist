@@ -2065,6 +2065,46 @@ void main() {
       text: ['newDeadline DBMS quiz - 8 -'],
   });
 
+  table('more kinds of work', {
+    for (final (name, kind) in [
+      ('viva', 'exam'),
+      ('practical', 'exam'),
+      ('practicals', 'exam'),
+      ('presentation', 'exam'),
+      ('CAT', 'exam'),
+      ('cat', 'exam'),
+      ('retest', 'quiz'),
+    ]) ...{
+      'DBMS $name on friday': ['newDeadline DBMS $kind - 8 -'],
+      'DBMS $name moved to friday': ['change DBMS $kind - 8 -'],
+    },
+    'DBMS CAT 1 on friday': ['newDeadline DBMS exam 1 8 -'],
+    'CAT 1 on friday': ['newDeadline - exam 1 8 -'],
+    'CAT on friday': ['newDeadline - exam - 8 -'],
+    'DBMS practical record due friday': ['newDeadline DBMS record - 8 -'],
+    'DBMS practical file submit by friday': ['newDeadline DBMS record - 8 -'],
+    'DBMS practical class on friday': [],
+    'DBMS quiz friday, presentation topic will be given': [
+      'newDeadline DBMS quiz - 8 -',
+    ],
+    'DBMS quiz friday, OS presentation ppt uploaded': [
+      'newDeadline DBMS quiz - 8 -',
+    ],
+    'DBMS presentation topic is given on friday': [],
+    'CAT1 on friday': ['newDeadline - exam 1 8 -'],
+    'CAT moved to friday': ['change - exam - 8 -'],
+    'No CAT on friday': ['cancellation - exam - - 8'],
+    'My cat is sick': [],
+    'See my cat friday': [],
+    'My cat died on friday': [],
+    'Feeding my cat, back on friday': [],
+    'DBMS quiz friday. My cat is sick': ['newDeadline DBMS quiz - 8 -'],
+    'DBMS viva tomorrow and OS record friday': [
+      'newDeadline DBMS exam - 5 -',
+      'newDeadline OS record - 8 -',
+    ],
+  });
+
   test('the subject stays beside an unknown word', () {
     for (final (text, subject) in [
       ('DBMS hackathon moved to friday', 'DBMS'),
