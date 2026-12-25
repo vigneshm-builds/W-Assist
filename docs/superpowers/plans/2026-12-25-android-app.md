@@ -12,6 +12,7 @@
 - No internet permission in the release build, no analytics, accounts, server or API key. No cloud backup.
 - Raw messages are stored and never edited. The student's edits are stored apart. The list is always `replay(messages, edits, subjects, lexicon)`, run off the UI thread.
 - Never log message text or deadline titles.
+- Screens are designed with the skills the user chose: `design-taste-frontend`, `impeccable` and `frontend-design`. Load them at the start of step 3, before any screen is written. Section 3 of the spec and Material 3 still hold.
 - `app/lib/data` holds the database, `app/lib/core` the update service, `app/lib/screens` the screens, `app/android` the Kotlin listener.
 
 ## Steps
