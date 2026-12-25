@@ -145,7 +145,11 @@ class GroupReplay {
       if (isAnswer) about = fits;
     }
     if (about.length != 1) {
-      if (about.isNotEmpty || isAnswer || _has('submit', said)) {
+      // What it corrects can be over or cancelled.
+      final isNews =
+          _has('submit', said) ||
+          _book.tracked.isNotEmpty && _putsRight(said) && !reading.dayAssumed;
+      if (about.isNotEmpty || isAnswer || isNews) {
         _book.askAbout(
           said,
           about.isEmpty ? QuestionKind.newOrChange : QuestionKind.whichDeadline,

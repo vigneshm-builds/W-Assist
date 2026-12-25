@@ -867,6 +867,27 @@ New date: 15 Jan
     list: ['DBMS quiz: 7', 'OS record: 11'],
   );
 
+  chat(
+    'a correction of a deadline that is over already asks',
+    '''
+04/01/27, 9:00 am - Arun: DBMS quiz on Monday 2 pm
+04/01/27, 8:00 pm - Arun: Sorry its 7 Jan
+''',
+    list: ['DBMS quiz: 4 at 14:00'],
+    questions: ['newOrChange: , 7'],
+  );
+
+  chat(
+    'a correction of a deadline that is cancelled asks',
+    '''
+04/01/27, 9:00 am - Arun: DBMS quiz on 8 Jan
+04/01/27, 10:00 am - Arun: DBMS quiz cancelled
+04/01/27, 8:00 pm - Arun: Sorry its 7 Jan
+''',
+    list: ['DBMS quiz: 8, cancelled'],
+    questions: ['newOrChange: , 7'],
+  );
+
   // "Tuesday" is the 5th.
   for (final (name, stored, said, day) in [
     (
