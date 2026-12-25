@@ -180,6 +180,9 @@ extension StudentAnswers on DeadlineBook {
         !said.message.sentAt.isAfter(a.until),
   );
 
+  /// Whether the student chose what [said] is about.
+  bool hasChoice(Said said) => edits.choiceFor(clauseIdOf(said)) != null;
+
   /// Whether the student said that [said] is not about [known], or not about
   /// any known deadline when that is null.
   bool isAnsweredOtherwise(Said said, TrackedDeadline? known) {
@@ -336,11 +339,13 @@ extension StudentAnswers on DeadlineBook {
   }
 
   TrackedDeadline _createFrom(Said said, Question asked) {
+    // The other dates that a time can mean are those of known work.
+    final isTime = said.clause.date?.dayAssumed ?? false;
     create(
       said,
       DateReading(
-        due: asked.proposed!,
-        alternative: asked.alternative,
+        due: isTime ? nextTime(said) : asked.proposed!,
+        alternative: isTime ? null : asked.alternative,
         start: 0,
         end: 0,
       ),
@@ -374,6 +379,7 @@ extension StudentAnswers on DeadlineBook {
     }
     final proposed = asked.proposed;
     if (said.clause.date == null) return move(known, said, _chosen);
+    if (said.clause.date!.dayAssumed) return setTime(known, said, _chosen);
     if (proposed == null) return;
     if (asked.alternative case final alternative?) {
       known.countChange(said.message);

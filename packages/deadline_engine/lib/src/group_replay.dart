@@ -3,7 +3,6 @@ library;
 
 import 'announcement.dart';
 import 'clause.dart';
-import 'clause_action.dart';
 import 'clause_links.dart';
 import 'correction.dart';
 import 'clause_words.dart';
@@ -105,6 +104,7 @@ class GroupReplay {
            topicOf: topicOf,
            saysEarlier: (text) =>
                lexicon.has('movedEarlier', lexicon.normalise(text)),
+           saysSubmit: (text) => lexicon.has('submit', lexicon.normalise(text)),
          ),
        );
 
@@ -189,7 +189,7 @@ class GroupReplay {
   /// own deadline to an earlier date; everything else asks.
   void _correct(Said said) {
     final Clause(date: reading!, oldDate: wrong) = said.clause;
-    final current = _current(said, (_) => true);
+    final current = _currentOrDismissed(said, (_) => true);
     var (:about, :isOwn) = correctedBy(said.message, current, questions);
     if (wrong != null && about.length > 1) {
       final named = about.where((t) => agree(wrong, t.deadline.due)).toList();
@@ -199,25 +199,31 @@ class GroupReplay {
     final asked = _askedLast;
     var isAnswer = false;
     if (asked != null && about.every((t) => asked.position > t.mentionedAt)) {
-      final fits = _current(
+      final fits = _currentOrDismissed(
         said,
         (d) => couldName(asked.clause.topic, d.topic),
       );
       isAnswer = !about.every(fits.contains) || about.isEmpty;
       if (isAnswer) about = fits;
     }
+    final listed = about.where((t) => !t.isDismissed).toList();
+    if (about.length > 1 && listed.length < about.length) {
+      // It may have been about the dismissed one, so it only asks.
+      isOwn = false;
+      about = listed;
+      if (about.isEmpty) return;
+    }
     if (about.length != 1) {
-      if (about.isNotEmpty || isAnswer || _has('submit', said)) {
-        _book.askAbout(
-          said,
-          about.isEmpty ? QuestionKind.newOrChange : QuestionKind.whichDeadline,
-          about,
-          reading,
-        );
-      }
-      return;
+      if (about.isEmpty && !isAnswer && !_has('submit', said)) return;
+      final kind = about.isEmpty
+          ? QuestionKind.newOrChange
+          : QuestionKind.whichDeadline;
+      return reading.dayAssumed
+          ? _askWhoseTime(said, kind, about)
+          : _book.askAbout(said, kind, about, reading);
     }
     final known = about.single;
+    if (_book.hasChoice(said)) return _askWhetherNew(said, known);
     final due = known.deadline.due;
     final dates = {
       for (final date in datesIn(reading))
@@ -236,25 +242,44 @@ class GroupReplay {
         dates.length == 1 &&
         dates.single.compareTo(due) < 0 &&
         (wrong == null || agree(wrong, due))) {
-      return _setOrAsk(known, said, dates.single, const [
+      return _book.setOrAsk(known, said, dates.single, const [
         'corrected by its sender',
       ]);
     }
-    _book.askDates(known, said, QuestionKind.whichDate, {due, ...dates});
+    _book.askInstead(known, said, dates);
   }
 
-  /// Sets [date], unless that would settle a question about an earlier day.
-  void _setOrAsk(
-    TrackedDeadline known,
+  /// Asks what the student has answered already, so that the answer decides and
+  /// not what [said] seems to be about now.
+  void _askWhetherNew(Said said, TrackedDeadline known) {
+    final reading = said.clause.date!;
+    return reading.dayAssumed
+        ? _askWhoseTime(said, QuestionKind.newOrChange, [known])
+        : _book.askAbout(said, QuestionKind.newOrChange, [known], reading);
+  }
+
+  /// Asks which of [about], if any, has the time that [said] gives.
+  void _askWhoseTime(
     Said said,
-    DueDate date,
-    List<String> reasons,
-  ) => _book.hasEarlierAsked(known, date)
-      ? _book.askDates(known, said, QuestionKind.whichDate, {
-          known.deadline.due,
-          date,
-        })
-      : _book.setDate(known, said, date, reasons);
+    QuestionKind kind,
+    List<TrackedDeadline> about,
+  ) {
+    final next = nextTime(said);
+    final dates = {
+      if (kind == QuestionKind.newOrChange) next,
+      for (final t in about)
+        if (!t.isDismissed)
+          DueDate(day: t.deadline.due.day, minuteOfDay: next.minuteOfDay),
+    }.toList()..sort();
+    if (dates.isEmpty) return;
+    _book.ask(
+      said,
+      kind,
+      [for (final t in about) t.deadline.id],
+      proposed: dates.first,
+      alternative: dates.last == dates.first ? null : dates.last,
+    );
+  }
 
   /// Handles "DBMS quiz is at 3 pm", which keeps the day of the deadline it is
   /// about. False when it gives a day, or when only today can be meant.
@@ -267,50 +292,31 @@ class GroupReplay {
       return false;
     }
     final today = reading.due;
-    final sent = said.message.sentAt;
-    final hasPassed = today.minuteOfDay! <= minuteSent(sent);
-    final fits = _current(
-      said,
-      (d) => couldName(topic, d.topic) || sameWork(topic, d.topic),
-    );
+    final hasPassed = nextTime(said) != today;
+    bool isAbout(Deadline d) =>
+        couldName(topic, d.topic) || sameWork(topic, d.topic);
+    var fits = _current(said, isAbout);
+    if (fits.isEmpty) fits = _current(said, isAbout, isDismissed: true);
     if (fits.every((t) => t.deadline.due.day == today.day)) return hasPassed;
-
-    DueDate onDayOf(TrackedDeadline t) =>
-        DueDate(day: t.deadline.due.day, minuteOfDay: today.minuteOfDay);
-    // The first day that has this time still ahead.
-    final next = hasPassed ? addDays(today, 1) : today;
-    final Deadline(topic: about, :due, :flags) = fits.first.deadline;
-    final date = onDayOf(fits.first);
+    if (isNew && !hasPassed && _edited.standsApart(said, reading, fits)) {
+      _book.create(said, reading);
+      return true;
+    }
+    final first = fits.first;
+    final Deadline(topic: about, :flags) = first.deadline;
     if (fits.length > 1 ||
         !namesSubject(topic) ||
         (topic.number != null && topic.number != about.number) ||
         flags.contains(DeadlineFlag.postponedNoDate)) {
-      final dates = {if (isNew) next, for (final t in fits) onDayOf(t)}.toList()
-        ..sort();
-      _book.ask(
+      _askWhoseTime(
         said,
         isNew ? QuestionKind.newOrChange : QuestionKind.whichDeadline,
-        [for (final t in fits) t.deadline.id],
-        proposed: dates.first,
-        alternative: dates.last == dates.first ? null : dates.last,
+        fits,
       );
-      return true;
-    }
-    // "Submit before 5 pm" may mean today, and must not move a time later.
-    final isSure =
-        !isNew ||
-        date == due ||
-        date.day == next.day ||
-        ActionReader.isEvent(about.kind) && !_has('submit', said);
-    final isEarlier = date.compareTo(due) < 0;
-    if (isSure || isEarlier) {
-      _setOrAsk(fits.single, said, date, const ['gives only a time']);
-    }
-    if (!isSure) {
-      _book.askDates(fits.single, said, QuestionKind.whichDate, {
-        next,
-        isEarlier ? date : due,
-      });
+    } else if (_book.hasChoice(said)) {
+      _askWhetherNew(said, first);
+    } else {
+      _book.setTime(first, said, const ['gives only a time']);
     }
     return true;
   }
@@ -994,6 +1000,13 @@ class GroupReplay {
           !isPastDue(t.deadline, said.message.sentAt))
         t,
   ];
+
+  /// Those that [test] accepts and the student may have dismissed. A message
+  /// about a dismissed deadline is not about other work.
+  List<TrackedDeadline> _currentOrDismissed(
+    Said said,
+    bool Function(Deadline) test,
+  ) => [..._current(said, test), ..._current(said, test, isDismissed: true)];
 
   /// What [said] is about. A dismissed deadline still counts as one, or a
   /// change to it would move other work.

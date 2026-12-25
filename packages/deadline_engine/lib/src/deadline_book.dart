@@ -3,6 +3,7 @@ library;
 
 import 'announcement.dart';
 import 'clause.dart';
+import 'clause_action.dart';
 import 'clause_links.dart';
 import 'date_reader.dart';
 import 'matcher.dart';
@@ -43,6 +44,9 @@ class DeadlineBook {
   /// Whether a text says that something moved to an earlier date.
   final bool Function(String text) saysEarlier;
 
+  /// Whether a text tells the class to submit something.
+  final bool Function(String text) saysSubmit;
+
   final links = ClauseLinks();
 
   /// The questions about which work was meant that the student answered.
@@ -54,7 +58,12 @@ class DeadlineBook {
   /// How many clauses and edits came so far.
   var events = 0;
 
-  DeadlineBook(this.edits, {required this.topicOf, required this.saysEarlier});
+  DeadlineBook(
+    this.edits, {
+    required this.topicOf,
+    required this.saysEarlier,
+    required this.saysSubmit,
+  });
 
   /// The deadlines so far, each with its [Deadline.reminderDates].
   List<Deadline> get deadlines {
@@ -274,6 +283,43 @@ class DeadlineBook {
       ) ??
       false;
 
+  /// Sets [date], unless that would settle a question about an earlier day.
+  void setOrAsk(
+    TrackedDeadline known,
+    Said said,
+    DueDate date,
+    List<String> reasons,
+  ) => hasEarlierAsked(known, date)
+      ? askInstead(known, said, {date})
+      : setDate(known, said, date, reasons);
+
+  /// Gives [known] the time in [said], which names no day.
+  void setTime(TrackedDeadline known, Said said, List<String> reasons) {
+    final Deadline(topic: about, :due, :flags) = known.deadline;
+    final next = nextTime(said);
+    final date = DueDate(day: due.day, minuteOfDay: next.minuteOfDay);
+    if (flags.contains(DeadlineFlag.postponedNoDate)) {
+      return askInstead(known, said, {next, date});
+    }
+    // "Submit before 5 pm" may mean today, and must not move a time later.
+    final isSure =
+        said.clause.type != MessageClass.newDeadline ||
+        date == due ||
+        date.day == next.day ||
+        ActionReader.isEvent(about.kind) && !saysSubmit(said.clause.text);
+    final isEarlier = date.compareTo(due) < 0;
+    if (isSure || isEarlier) setOrAsk(known, said, date, reasons);
+    if (isSure) return;
+    // One message raises one question.
+    final id = clauseIdOf(said);
+    final asked = questions.datesAskedBy(id, null);
+    if (asked != null && asked.question.id == questionId(id)) {
+      askDates(known, said, asked.question.kind, {...asked.dates, next});
+    } else {
+      askInstead(known, said, {next});
+    }
+  }
+
   /// Applies a change with a new date or a number of days, unless its date, or
   /// the one it counts from, is unsure.
   void move(TrackedDeadline known, Said said, List<String> reasons) {
@@ -322,10 +368,7 @@ class DeadlineBook {
       if (isOver || days < 0 && hasEarlierAsked(known, extended)) {
         known.countChange(said.message);
         addStep(known, said, ChangeKind.date, extended, applied: false);
-        return askDates(known, said, QuestionKind.whichDate, {
-          deadline.due,
-          if (!isOver) extended,
-        });
+        return askInstead(known, said, {if (!isOver) extended});
       }
       if (!isEcho) {
         return setDate(known, said, extended, reasons, counted: true);
@@ -463,6 +506,17 @@ class DeadlineBook {
     );
   }
 
+  /// Asks whether [known] has one of [dates] instead of its own date. One that
+  /// the student gave stays, and is not in question.
+  void askInstead(TrackedDeadline known, Said said, Set<DueDate> dates) {
+    final due = known.deadline.due;
+    final others = {...dates}..remove(due);
+    if (known.hasOwnDate && others.isNotEmpty) {
+      return askDates(known, said, QuestionKind.ownDateChanged, others);
+    }
+    askDates(known, said, QuestionKind.whichDate, {due, ...others});
+  }
+
   /// Asks which of [dates] is right for [known]. A deadline has one such
   /// question of each [kind], with every date still standing.
   void askDates(
@@ -547,6 +601,13 @@ class DeadlineBook {
       said.clause,
     );
   }
+}
+
+/// The first day on which the time in [said] is still ahead, with that time.
+DueDate nextTime(Said said) {
+  final today = said.clause.date!.due;
+  final isOver = today.minuteOfDay! <= minuteSent(said.message.sentAt);
+  return isOver ? addDays(today, 1) : today;
 }
 
 const announcedAgain = ['same subject, kind and number as announced'];
