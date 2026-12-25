@@ -179,14 +179,14 @@ class GroupReplay {
     _book.askDates(known, said, QuestionKind.whichDate, {due, ...dates});
   }
 
-  /// Whether a question still offers a day for [known] before that of [date].
+  /// Whether a question still offers a date for [known] before [date].
   bool _hasEarlierAsked(TrackedDeadline known, DueDate date) =>
       _book.questions.possibleDates[known.deadline.id]?.any(
-        (d) => d.day.isBefore(date.day),
+        (d) => d.compareTo(date) < 0,
       ) ??
       false;
 
-  /// Sets [date], unless that would settle a question about an earlier day.
+  /// Sets [date], unless that would settle a question about an earlier one.
   void _setOrAsk(
     TrackedDeadline known,
     Said said,

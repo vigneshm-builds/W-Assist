@@ -713,6 +713,20 @@ New date: 15 Jan
     questions: ['conflict: DBMS quiz, 12, 14', 'whichDate: DBMS quiz, 13, 14'],
   );
 
+  chat(
+    'a correction leaves an open question about an earlier hour',
+    '''
+04/01/27, 9:00 am - Arun: DBMS quiz on 12 Jan
+04/01/27, 10:00 am - Bala: Time changed to 3 pm
+04/01/27, 10:05 am - Arun: Sorry, 5 pm
+''',
+    list: ['DBMS quiz: 12, remind 12 at 15:00 and 12 at 17:00 and 12'],
+    questions: [
+      'whichDeadline: DBMS quiz, 12 at 15:00',
+      'whichDate: DBMS quiz, 12 at 17:00, 12',
+    ],
+  );
+
   // "Tuesday" is the 5th.
   for (final (name, stored, said, day) in [
     (
