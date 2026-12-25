@@ -1184,6 +1184,30 @@ void main() {
       expect(result.questions, isEmpty);
     });
 
+    test('waits only for a move of the work it refuses', () {
+      final work = say('OS assignment 2 due 7 Jan', at(4), id: 'work');
+      final result = together(
+        'OS assignment 2 is not moved to Friday. DBMS quiz due 8 Jan',
+        'DBMS quiz moved to 6 Jan',
+        before: [work],
+      );
+      expect(titled(result, 'DBMS quiz').reminderDates.first, jan(6));
+      expect(titled(result, 'DBMS quiz').due, jan(6));
+    });
+
+    test('waits for a move that names nothing too', () {
+      final result = together(
+        'Moved to 8 Jan',
+        '8 Jan is wrong for DBMS assignment 2, OS record due 5 Jan',
+        before: [say('DBMS assignment 2 due 6 Jan', at(5, 17, 50), id: 'a2')],
+      );
+      expect(titled(result, 'DBMS assignment 2').reminderDates, [
+        jan(6),
+        jan(8),
+      ]);
+      expect(result.questions, hasLength(1));
+    });
+
     test('a cancellation with it never hits work of that minute', () {
       final result = together(
         'DBMS quiz due 14 Jan',

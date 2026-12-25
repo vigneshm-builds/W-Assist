@@ -877,6 +877,13 @@ void main() {
       }
     });
 
+    test('nor without a name', () {
+      final result = run([quiz, say('Preponed to 14 Jan', at(5), by: 'Priya')]);
+      expect(listed(result), ['DBMS quiz: 8']);
+      expect(result.deadlines.single.reminderDates, [jan(8), jan(14)]);
+      expect(result.questions, hasLength(1));
+    });
+
     test('nor when the student says which one it is about', () {
       final result = run(
         [

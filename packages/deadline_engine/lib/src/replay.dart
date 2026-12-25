@@ -159,8 +159,8 @@ int _preferred(ChatMessage a, ChatMessage b) => _firstDifference([
 /// Exports give no seconds, so messages of one minute have no known order.
 /// What takes a date away goes first, so that it never hits a date given in the
 /// same minute. A change comes after the announcements, as it needs something to
-/// change, and a refusal last, as it needs something to deny, whatever else its
-/// message says.
+/// change, and a refusal last, as it needs something to deny. The other news in
+/// its message waits with it only if it may deny something of that minute.
 List<_Read> _inOrder(List<_Read> chat) {
   final ranked = [for (final read in chat) (read, _rank(read, chat))]
     ..sort(
@@ -185,8 +185,12 @@ int _rank(_Read read, List<_Read> chat) {
     for (final c in read.clauses)
       if (c.disownsDay || c.type == MessageClass.confirmation) c,
   ];
-  if (refusals.isEmpty) return announces ? 1 : 2;
-  if (!announces && !changes || refusals.any((c) => c.date != null)) return 4;
+  final isNews = announces || changes;
+  if (refusals.isNotEmpty && !isNews) return 4;
+  if (!refusals.any((c) => _mayDenyInMinute(c, read, chat))) {
+    return announces ? 1 : 2;
+  }
+  if (refusals.any((c) => c.date != null)) return 4;
 
   bool isAbout(MessageClass type) => refusals.every(
     (refusal) => read.clauses.any(
@@ -196,21 +200,41 @@ int _rank(_Read read, List<_Read> chat) {
   // "Not cancelled, just moved to 8 Jan" can itself be refused, and "OS record
   // due 11 Jan. No extension" changed, unless it only repeats an old date.
   if (isAbout(MessageClass.change)) return 2;
-  return isAbout(MessageClass.newDeadline) && _isFirst(read, chat) ? 1 : 3;
+  final isFirst = !read.clauses.any(
+    (c) =>
+        c.type == MessageClass.newDeadline &&
+        _wasAnnounced(c.topic, read.message.sentAt, chat),
+  );
+  return isAbout(MessageClass.newDeadline) && isFirst ? 1 : 3;
 }
 
-/// Whether no message before the minute of [read] announced the same work.
-bool _isFirst(_Read read, List<_Read> chat) {
-  Iterable<Topic> announced(_Read r) => r.clauses
-      .where((c) => c.type == MessageClass.newDeadline)
-      .map((c) => c.topic);
-  final own = announced(read).toList();
-  return !chat.any(
+/// Whether another message in the minute of [read] may have moved what
+/// [refusal] is about.
+bool _mayDenyInMinute(Clause refusal, _Read read, List<_Read> chat) {
+  final sentAt = read.message.sentAt;
+  return chat.any(
     (r) =>
-        r.message.sentAt.isBefore(read.message.sentAt) &&
-        announced(r).any((t) => own.any((o) => sameWork(o, t))),
+        r.message.sentAt == sentAt &&
+        r.message.id != read.message.id &&
+        r.clauses.any(
+          (c) =>
+              (couldName(c.topic, refusal.topic) ||
+                  couldName(refusal.topic, c.topic)) &&
+              (c.type == MessageClass.change ||
+                  c.type == MessageClass.newDeadline &&
+                      _wasAnnounced(c.topic, sentAt, chat)),
+        ),
   );
 }
+
+/// Whether a message before [time] announced the work [topic] is about.
+bool _wasAnnounced(Topic topic, DateTime time, List<_Read> chat) => chat.any(
+  (r) =>
+      r.message.sentAt.isBefore(time) &&
+      r.clauses.any(
+        (c) => c.type == MessageClass.newDeadline && sameWork(topic, c.topic),
+      ),
+);
 
 int _byDueDate(Deadline a, Deadline b) => _firstDifference([
   a.due.compareTo(b.due),
