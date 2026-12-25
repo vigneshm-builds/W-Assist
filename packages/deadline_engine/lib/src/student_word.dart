@@ -92,7 +92,8 @@ extension StudentWord on DeadlineBook {
         );
   }
 
-  /// Leaves [known] as it is and asks about [date].
+  /// Leaves [known] as it is and asks about [date], with its own date too
+  /// unless that is the student's.
   void keepDate(
     TrackedDeadline known,
     Said said,
@@ -104,16 +105,18 @@ extension StudentWord on DeadlineBook {
     final others = known.disagreeing(said.message, date);
     record(known, said, due, [
       ...reasons,
-      kind == QuestionKind.conflict
-          ? 'later than before your undo'
-          : 'your own date stays',
+      switch (kind) {
+        QuestionKind.conflict => 'later than before your undo',
+        QuestionKind.whichDate => 'not earlier than the date it has',
+        _ => 'your own date stays',
+      },
     ]);
     addStep(known, said, ChangeKind.date, date, applied: false);
     known
       ..countChange(said.message)
       ..addStated((message: said.message, before: known.deadline, date: date));
     askDates(known, said, kind, {
-      if (kind == QuestionKind.conflict) due,
+      if (kind != QuestionKind.ownDateChanged) due,
       date,
       for (final o in others)
         if (!agree(o.date, due)) o.date,

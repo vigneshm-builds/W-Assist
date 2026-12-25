@@ -166,7 +166,7 @@
     "rangeWord": ["to", "till"],
     "upTo": ["upto", "up to", "until"],
     "dayMoved": ["pushed"],
-    "movedEarlier": ["preponed"],
+    "movedEarlier": ["preponed", "prepone", "prepones"],
     "movedLater": ["postponed", "extended", "pushed", "thalli vechutanga"],
     "moveFiller": ["is", "was", "has", "been", "have", "now", "got", "be", "the", "will", "am", "pm"],
     "sameDateLink": ["on", "ku", "kku", "kulla", "the"],

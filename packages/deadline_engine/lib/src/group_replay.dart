@@ -81,7 +81,15 @@ class GroupReplay {
     Lexicon lexicon,
     StudentEdits edits, {
     required Topic Function(String title) topicOf,
-  }) : this._(lexicon, DeadlineBook(edits, topicOf: topicOf));
+  }) : this._(
+         lexicon,
+         DeadlineBook(
+           edits,
+           topicOf: topicOf,
+           saysEarlier: (text) =>
+               lexicon.has('movedEarlier', lexicon.normalise(text)),
+         ),
+       );
 
   GroupReplay._(this._lexicon, this._book)
     : _edited = EditedWork(_book, _lexicon);
@@ -414,7 +422,7 @@ class GroupReplay {
         !_namesNothing(said)) {
       return const [];
     }
-    final preponed = _has('movedEarlier', said);
+    final preponed = _book.saysEarlier(said.clause.text);
     return [
       for (final t in _current(said, (d) => reads(reading, d.due)))
         if (t.justMoved(said.message) && !(preponed && t.movedLater)) t,

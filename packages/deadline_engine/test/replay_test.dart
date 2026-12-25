@@ -854,4 +854,101 @@ void main() {
       expect([for (final q in result.questions) q.messageId], ['x', 'y']);
     });
   });
+
+  group('preponed to a later date', () {
+    final quiz = say('DBMS quiz on 8 Jan', at(4, 9), id: 'quiz');
+
+    void asks8or14(ReplayResult result, {String? reason}) {
+      expect(listed(result), ['DBMS quiz: 8'], reason: reason);
+      final d = result.deadlines.single;
+      expect(d.reminderDates, [jan(8), jan(14)], reason: reason);
+      final q = result.questions.single;
+      expect(q.kind, QuestionKind.whichDate, reason: reason);
+      expect((q.proposed, q.alternative), (jan(8), jan(14)), reason: reason);
+    }
+
+    test('never moves it later', () {
+      for (final text in [
+        'DBMS quiz preponed to 14 Jan',
+        'DBMS quiz prepone to 14 Jan',
+      ]) {
+        final result = run([quiz, say(text, at(5), by: 'Priya')]);
+        asks8or14(result, reason: text);
+      }
+    });
+
+    test('nor when the student says which one it is about', () {
+      final result = run(
+        [
+          quiz,
+          say('OS quiz on 9 Jan', at(4, 10), id: 'os'),
+          say('Quiz preponed to 14 Jan', at(5), by: 'Priya', id: 'preponed'),
+        ],
+        [
+          AnswerDeadline(
+            madeAt: at(5, 20),
+            questionId: 'preponed#0?',
+            deadlineId: 'quiz#0',
+            isNew: false,
+          ),
+        ],
+      );
+      final d = titled(result, 'DBMS quiz');
+      expect(d.due, jan(8));
+      expect(d.reminderDates, [jan(8), jan(14)]);
+      expect(kinds(result), [QuestionKind.whichDate]);
+    });
+
+    test('nor after a move that someone else just gave', () {
+      final result = run([
+        quiz,
+        say('DBMS quiz moved to 11 Jan', at(5, 9), by: 'Priya'),
+        say('DBMS quiz preponed to 14 Jan', at(5, 10), by: 'Bala'),
+      ]);
+      final d = result.deadlines.single;
+      expect(d.due.compareTo(jan(11)), lessThanOrEqualTo(0));
+      expect(d.reminderDates, containsAll([jan(11), jan(14)]));
+      expect(result.questions, hasLength(1));
+    });
+
+    test('nor back to a later date that was just moved', () {
+      final result = run([
+        say('DBMS quiz on 12 Jan', at(4, 9)),
+        say('DBMS quiz moved to 8 Jan', at(5, 9), by: 'Priya'),
+        say('DBMS quiz preponed to 11 Jan', at(5, 10), by: 'Bala'),
+      ]);
+      expect(listed(result), ['DBMS quiz: 8']);
+      expect(result.deadlines.single.reminderDates, [jan(8), jan(11)]);
+    });
+
+    test('is settled by a plain date', () {
+      final result = run([
+        quiz,
+        say('DBMS quiz preponed to 14 Jan', at(5), by: 'Priya'),
+        say('DBMS quiz moved to 14 Jan', at(6), by: 'Priya'),
+      ]);
+      expect(listed(result), ['DBMS quiz: 14']);
+      expect(result.questions, isEmpty);
+    });
+
+    test('an earlier date applies, also when it is called postponed', () {
+      for (final text in [
+        'DBMS quiz preponed to 7 Jan',
+        'DBMS quiz postponed to 7 Jan',
+      ]) {
+        final result = run([quiz, say(text, at(5), by: 'Priya')]);
+        expect(listed(result), ['DBMS quiz: 7'], reason: text);
+        expect(result.questions, isEmpty, reason: text);
+      }
+    });
+
+    test('leaves the own date', () {
+      final result = run(
+        [quiz, say('DBMS quiz preponed to 14 Jan', at(5), by: 'Priya')],
+        [SetDate(madeAt: at(4, 12), deadlineId: 'quiz#0', due: jan(7))],
+      );
+      expect(listed(result), ['DBMS quiz: 7']);
+      expect(kinds(result), [QuestionKind.ownDateChanged]);
+    });
+  });
 }

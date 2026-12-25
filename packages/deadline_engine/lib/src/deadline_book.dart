@@ -40,6 +40,9 @@ class DeadlineBook {
   /// Reads what a title given by the student is about.
   final Topic Function(String title) topicOf;
 
+  /// Whether a text says that something moved to an earlier date.
+  final bool Function(String text) saysEarlier;
+
   final links = ClauseLinks();
 
   /// The questions about which work was meant that the student answered.
@@ -51,7 +54,7 @@ class DeadlineBook {
   /// How many clauses and edits came so far.
   var events = 0;
 
-  DeadlineBook(this.edits, {required this.topicOf});
+  DeadlineBook(this.edits, {required this.topicOf, required this.saysEarlier});
 
   /// The deadlines so far, each with its [Deadline.reminderDates].
   List<Deadline> get deadlines {
@@ -205,7 +208,16 @@ class DeadlineBook {
     known.datedBy = message.id;
     if (keepsStudentsDate(known, said, to, reasons, counted: counted)) return;
     final others = known.disagreeing(message, to);
-    if (others.isNotEmpty) return _conflict(known, said, to, others, reasons);
+    // "Preponed to 14 Jan" is wrong about a deadline on 8 Jan.
+    final isWrongWay = to.compareTo(before.due) > 0 && saysEarlier(clause.text);
+    if (others.isNotEmpty &&
+        !(isWrongWay &&
+            known.beforeRecent(message).due.compareTo(before.due) > 0)) {
+      return _conflict(known, said, to, others, reasons);
+    }
+    if (isWrongWay) {
+      return keepDate(known, said, to, reasons, QuestionKind.whichDate);
+    }
     if (to.compareTo(before.due) > 0 && isLaterByUndo(known, said, to)) {
       return keepDate(known, said, to, reasons, QuestionKind.conflict);
     }
