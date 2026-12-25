@@ -2027,6 +2027,43 @@ void main() {
     ],
   });
 
+  table('a date that is not confirmed', {
+    for (final text in [
+      'Not confirmed yet, DBMS quiz on friday',
+      'Not yet confirmed, DBMS quiz on friday',
+      'Not officially confirmed, DBMS quiz on friday',
+      'Not confirmed DBMS quiz on friday',
+      'Unconfirmed, DBMS quiz on friday',
+      'Not 100% sure, DBMS quiz on friday',
+      'Not sure, DBMS quiz on friday',
+      'DBMS quiz on friday, not yet confirmed',
+      'DBMS quiz on friday, not officially confirmed',
+      'DBMS quiz on friday unconfirmed',
+      'DBMS quiz on friday is not confirmed',
+      'DBMS quiz is not confirmed on friday',
+      'DBMS quiz on friday, not 100% sure',
+      'DBMS quiz on friday. It is not confirmed',
+      'Not yet confirmed by sir, DBMS quiz on friday',
+      'Dont know exactly, DBMS quiz on friday',
+      'Date not confirmed, DBMS quiz on friday',
+    ])
+      text: ['hearsay DBMS quiz - 8 -'],
+    for (final change in ['cancelled', 'postponed'])
+      'DBMS quiz $change, not confirmed': ['hearsay DBMS quiz - - -'],
+    'OS quiz not confirmed, DBMS quiz on friday': [
+      'hearsay OS quiz - - -',
+      'newDeadline DBMS quiz - 8 -',
+    ],
+    for (final text in [
+      'DBMS quiz is confirmed on friday',
+      'DBMS quiz on friday confirmed',
+      'DBMS quiz on friday venue not confirmed',
+      'Portions not confirmed, DBMS quiz on friday',
+      'Portions not yet confirmed but DBMS quiz on friday',
+    ])
+      text: ['newDeadline DBMS quiz - 8 -'],
+  });
+
   group('deleted messages', () {
     test('a placeholder gives nothing', () {
       expect(read('This message was deleted', deleted: true), isEmpty);

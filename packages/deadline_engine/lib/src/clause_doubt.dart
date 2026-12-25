@@ -167,6 +167,17 @@ class DoubtReader {
       ),
       _hedgeWords = lexicon.words('hedgeWord').toSet();
 
+  /// What may join a hedge to its task: "is not confirmed on friday".
+  late final _hedgeLinks = singleWords(_lexicon, const [
+    'linkingWord',
+    'dateLink',
+    'deadlineLink',
+    'article',
+    'teacher',
+  ]);
+  late final _changed = wholeWord(
+    wordsOf(_lexicon, ['change', 'postponed', 'cancel', 'extend']),
+  );
   late final _orderInside = wholeWord(_lexicon.words('orderWord'));
   late final _askingToSubmit = {..._asking, ..._submitWords, 'to'};
 
@@ -194,16 +205,35 @@ class DoubtReader {
     if (_isCondition(text) || isWish(text) || disowns(piece)) {
       return (kind: DoubtKind.hearsay, reach: DoubtReach.itself);
     }
-    return _lexicon.has('hearsay', text) || _closesInHedge(piece)
-        ? (kind: DoubtKind.hearsay, reach: DoubtReach.sentence)
-        : null;
+    if (!_lexicon.has('hearsay', text) && !_isHedged(piece)) return null;
+    // "OS quiz not confirmed, DBMS quiz friday": only the first is in doubt.
+    final onlyItself =
+        piece.dates.isEmpty &&
+        !_lexicon.has('hearsay', text) &&
+        !isEmptyTopic(_topics.topic(piece));
+    return (
+      kind: DoubtKind.hearsay,
+      reach: onlyItself ? DoubtReach.itself : DoubtReach.sentence,
+    );
   }
 
-  /// "Quiz moved to friday, not confirmed": the words after the last date only
-  /// take it back.
-  bool _closesInHedge(Piece piece) =>
-      piece.dates.isNotEmpty &&
-      _isHedge(piece.normalised.substring(piece.dates.last.end));
+  /// "Not confirmed, quiz on friday", "quiz moved to friday, not confirmed":
+  /// what stands before, between or after the task, its day and its change only
+  /// takes them back. In "quiz on friday, venue not confirmed" it says more.
+  bool _isHedged(Piece piece) {
+    var rest = piece.normalised;
+    final names = [
+      for (final d in piece.dates) (d.start, d.end),
+      for (final k in _topics.kindWords(rest)) (k.start, k.end),
+      for (final m in _changed.allMatches(rest)) (m.start, m.end),
+      for (final name in _topics.subjectsIn(piece))
+        for (final m in name.allMatches(rest)) (m.start, m.end),
+    ];
+    for (final (start, end) in names) {
+      rest = rest.replaceRange(start, end, '|' * (end - start));
+    }
+    return rest.split('|').any((t) => _isHedge(t, _hedgeLinks));
+  }
 
   bool _asks(Piece piece) =>
       _endsAsking.hasMatch(piece.normalised) ||
@@ -309,7 +339,9 @@ class DoubtReader {
   /// Whether [piece] only casts doubt on what stands before it, as "I think"
   /// and "but not sure" do.
   bool isHedge(Piece piece) =>
-      piece.dates.isEmpty && _isHedge(piece.normalised);
+      piece.dates.isEmpty &&
+      _isHedge(piece.normalised, _hedgeLinks) &&
+      !_asks(piece);
 
   /// Whether a doubt in [piece] is about something else than what follows it,
   /// as in "did you all submit the record, tomorrow is the last date": it says
@@ -323,11 +355,11 @@ class DoubtReader {
         _mayWe.hasMatch(_opened(piece.normalised)) ? _askingToSubmit : _asking,
       );
 
-  bool _isHedge(String text) =>
+  bool _isHedge(String text, [Set<String> others = const {}]) =>
       _hedge.hasMatch(text) &&
       word
           .allMatches(text.replaceAll(_hedge, ' '))
-          .every((m) => _hedgeWords.contains(m[0]));
+          .every((m) => _hedgeWords.contains(m[0]) || others.contains(m[0]));
 
   /// "If any change", "unless it is postponed".
   bool supposes(Piece piece) =>
