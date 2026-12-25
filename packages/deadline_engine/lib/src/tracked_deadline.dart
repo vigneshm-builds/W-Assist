@@ -264,7 +264,7 @@ class TrackedDeadline {
   ///
   /// Also null when its sender made the move or gave the new date too, unless
   /// the message [retracts] that. One that gives the date itself does not. One
-  /// that names the date it denies can deny the last move at [anyTime].
+  /// that names the date or the work can deny the last move at [anyTime].
   DueDate? dateBeforeMove(
     ChatMessage message, {
     required bool retracts,

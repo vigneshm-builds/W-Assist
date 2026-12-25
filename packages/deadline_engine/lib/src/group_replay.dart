@@ -563,7 +563,7 @@ class GroupReplay {
             ? t.dateBeforeMove(
                 said.message,
                 retracts: retracts,
-                anyTime: refusesDate,
+                anyTime: refusesDate || !_namesNothing(said),
               )
             : _justMovedFrom(reading, t, said),
     };
