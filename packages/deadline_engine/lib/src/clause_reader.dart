@@ -368,7 +368,7 @@ class ClauseReader {
         continue;
       }
       final donor = _sharer.donor(parts, types, i);
-      if (!_sharer.namesTask(part, alone: donor == null)) continue;
+      if (!_sharer.namesTask(parts, types, i, donor)) continue;
       if (donor != null) {
         final (type, said) = _sharer.taken(parts, types, i, donor, sentAt);
         emit(type, i, said, parts[donor]);

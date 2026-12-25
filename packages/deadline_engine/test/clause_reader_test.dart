@@ -2497,6 +2497,38 @@ void main() {
     ],
   });
 
+  table('a list after opening words', {
+    for (final opening in [
+      'Reminder:',
+      'We have',
+      'Sir said',
+      'Note:',
+      'Update:',
+      'Dear students',
+    ])
+      '$opening DBMS quiz and OS record tomorrow': [
+        'newDeadline DBMS quiz - 5 -',
+        'newDeadline OS record - 5 -',
+      ],
+    'Prepare for DBMS quiz and OS quiz tomorrow': [
+      'newDeadline DBMS quiz - 5 -',
+      'newDeadline OS quiz - 5 -',
+    ],
+    'Prepare OS record, DBMS quiz cancelled': ['cancellation DBMS quiz - - -'],
+    'DBMS quiz friday. Notice postponed': [
+      'newDeadline DBMS quiz - 8 -',
+      'postponedNoDate Notice - - - -',
+    ],
+  });
+
+  borrowed('a reminder before the day of another task', {
+    'Reminder: OS assignment 2, DBMS quiz friday': [
+      'OS assignment borrowed',
+      'DBMS quiz',
+    ],
+    'We have DBMS quiz and OS record tomorrow': ['DBMS quiz', 'OS record'],
+  });
+
   borrowed('a new date said of the task beside this one', {
     'Bring OS record, DBMS quiz moved to friday': ['OS record borrowed'],
     'Submit OS record, DBMS record moved to friday': ['OS record borrowed'],

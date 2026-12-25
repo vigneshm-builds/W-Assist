@@ -81,6 +81,8 @@ class Sharer {
     'orderWord',
   ]);
 
+  late final _opening = {..._harmless, ..._lexicon.words('openingWord')};
+
   /// "Bring", "dont forget": the class is told to do the task.
   late final _toldToDo = unicodeRegExp(
     '$notAfterWord(?:${anyOf(wordsOf(_lexicon, ['toldToDo', 'toldVerb']))}'
@@ -182,10 +184,19 @@ class Sharer {
         !_notToday.hasMatch(text);
   }
 
-  /// Whether [part] names a task without its day. On a line [alone] under a
-  /// day it may say anything that does not settle the task; beside a dated
-  /// task it must be for the day too, or add nothing.
-  bool namesTask(Piece part, {required bool alone}) {
+  /// Whether part [i] names a task without its day. On a line under a day,
+  /// with no [donor], it may say anything that does not settle the task; beside
+  /// a dated task it must be for the day too, or add nothing. Before the day it
+  /// may open the message: "reminder: DBMS quiz and OS record tomorrow".
+  bool namesTask(
+    List<Piece> parts,
+    List<MessageClass> types,
+    int i,
+    int? donor,
+  ) {
+    final part = parts[i], alone = donor == null;
+    final opens =
+        donor != null && donor > i && types[donor] == MessageClass.newDeadline;
     final topic = _topics.topic(part);
     if (part.dates.isNotEmpty ||
         isEmptyTopic(topic) ||
@@ -201,7 +212,9 @@ class Sharer {
         topic.kind != null &&
             !_actions.mentionsChange(part.normalised) &&
             _doubts.read(part) == null &&
-            (alone || forTheDay || _topics.namesOnly(part, _harmless));
+            (alone ||
+                forTheDay ||
+                _topics.namesOnly(part, opens ? _opening : _harmless));
   }
 
   /// "Record done", "record is tough", "uploaded", "not needed", "no quiz",
@@ -227,12 +240,10 @@ class Sharer {
   /// that ends in the day, for a plain name under "Friday:" and for "same day".
   bool borrowsDay(List<Piece> parts, int i, Piece from) {
     final part = parts[i];
+    if (_reminds.hasMatch(part.normalised)) return true;
     final at = parts.indexOf(from);
     if (at > i) {
-      if (_reminds.hasMatch(part.normalised) ||
-          _actions.mentionsChange(from.normalised)) {
-        return true;
-      }
+      if (_actions.mentionsChange(from.normalised)) return true;
       // "Submit OS record, DBMS quiz friday": nobody submits a quiz.
       final kind = _topics.topic(from).kind;
       return _isForTheDay(part) &&
