@@ -54,6 +54,20 @@ void main() {
     }
   });
 
+  test('a subject of two small letters stays in the title', () {
+    expect(list(['os test is scheduled tomorrow']), ['os quiz, 5, open']);
+    expect(list(['Os quiz on 13 Jan']), ['Os quiz, 13, open']);
+    final result = read(['os quiz on 13 Jan', 'cn quiz cancelled']);
+    expect(result.deadlines.single.status, DeadlineStatus.open);
+    for (final word in ['da', 'so', 'hi', 'ya', 'it', 'my', 'no', 'pls']) {
+      expect(
+        list(['$word quiz on 13 Jan']),
+        everyElement('quiz, 13, open'),
+        reason: word,
+      );
+    }
+  });
+
   test('an everyday word is not taken for a subject', () {
     for (final text in [
       'Submit the assignment by 13 Jan',

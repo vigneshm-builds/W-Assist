@@ -10,7 +10,7 @@ import 'model.dart';
 
 /// A word with what is joined to it, such as "sir's".
 final _wordInLine = unicodeRegExp(r"[\p{L}\p{M}\p{N}]+(?:['’][\p{L}]+)?");
-final _onlyLetters = unicodeRegExp(r'^\p{L}{3,}$');
+final _onlyLetters = unicodeRegExp(r'^\p{L}{2,}$');
 const _ofWhat = {'for', 'of', 'in'};
 final _digits = unicodeRegExp(r'^\d+$');
 final _capitalised = unicodeRegExp(r'^\p{Lu}');
