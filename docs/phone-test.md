@@ -5,7 +5,7 @@ OnePlus CPH2613, Android 16, battery setting left at "limited", app `spikes/phon
 | Condition | Read | Reminder |
 |---|---|---|
 | App in recents, screen on, charging | yes, updated in under 1 s | moved to the new date, one per deadline, 56 s late |
-| Phone restarted | listener came back by itself within about a minute; a new message after a restart still to be tested | arrived, 2 min 14 s late |
+| Phone restarted | listener came back by itself within about a minute; a new message was read without opening the app | arrived, 2 min 14 s late |
 | Screen off overnight | | |
 | Battery saver | | |
 | Muted group | | |
