@@ -1030,6 +1030,43 @@ void main() {
       }
     });
 
+    group('keeps the question which work moved', () {
+      ReplayResult after(int day, String text) => run([
+        say('DBMS assignment 2 due 6 Jan', at(4, 9), id: 'a2'),
+        say('OS record due $day Jan', at(4, 9), id: 'os'),
+        say('DBMS assignment 2 moved to 8 Jan', at(4, 10), by: 'Priya'),
+        say('Yes moved to 8 Jan', at(4, 11), by: 'Bala'),
+        say(text, at(4, 20), by: 'Chitra'),
+      ]);
+
+      test('with its date', () {
+        final result = after(11, 'OS record extended by 2 days');
+        final record = titled(result, 'OS record');
+        expect(record.due, jan(13));
+        expect(record.reminderDates, [jan(8), jan(13)]);
+        final question = result.questions.single;
+        expect(question.kind, QuestionKind.whichDeadline);
+        expect(question.deadlineIds, unorderedEquals(['a2#0', 'os#0']));
+        expect(question.proposed, jan(8));
+      });
+
+      test('unless the counted date is the one it asks about', () {
+        final result = run([
+          say('DBMS quiz on 6 Jan', at(4, 9)),
+          say('OS quiz on 7 Jan', at(4, 9)),
+          say('Quiz moved to 8 Jan', at(4, 10), by: 'Priya'),
+          say('DBMS quiz extended by 2 days', at(4, 11), by: 'Bala'),
+        ]);
+        expect(titled(result, 'DBMS quiz').due, jan(8));
+        expect(result.questions, isEmpty);
+      });
+
+      test('but not after a plain date', () {
+        final result = after(11, 'OS record moved to 13 Jan');
+        expect(titled(result, 'OS record').reminderDates, [jan(13)]);
+      });
+    });
+
     test('someone else can disagree with it', () {
       final result = run([
         ...quiz,

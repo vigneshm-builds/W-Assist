@@ -252,7 +252,7 @@ class DeadlineBook {
     if (!unsure) {
       after = _without(after, DeadlineFlag.checkDate);
       questions
-        ..settle(before.id, to)
+        ..settle(before.id, to, counted: counted)
         ..settleNew(
           before.topic,
           to,

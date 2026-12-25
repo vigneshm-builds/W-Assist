@@ -76,9 +76,14 @@ class OpenQuestions {
 
   /// [deadlineId] moved to [date]. A question that offers this date is
   /// answered. Any other stays open for the other deadlines it names, and for
-  /// what may be new work.
-  void settle(String deadlineId, DueDate date) =>
-      _settle(deadlineId, (q) => q.offers(date));
+  /// what may be new work. A date that was only [counted] says nothing about a
+  /// question that offers others.
+  void settle(String deadlineId, DueDate date, {bool counted = false}) =>
+      _settle(
+        deadlineId,
+        (q) => q.offers(date),
+        isKept: (q) => counted && q.dates.isNotEmpty,
+      );
 
   /// The student gave [deadlineId] the date [date]. That answers which of its
   /// dates is right. Anything else stays open unless it asked for this date and
@@ -157,7 +162,11 @@ class OpenQuestions {
   void settleCancelled(String deadlineId) =>
       _settle(deadlineId, (q) => q.clause.type == MessageClass.cancellation);
 
-  void _settle(String deadlineId, bool Function(_Open) isAnswered) {
+  void _settle(
+    String deadlineId,
+    bool Function(_Open) isAnswered, {
+    bool Function(_Open)? isKept,
+  }) {
     for (var i = _open.length - 1; i >= 0; i--) {
       final open = _open[i];
       if (!open.names(deadlineId)) continue;
@@ -167,7 +176,8 @@ class OpenQuestions {
       ];
       if (isAnswered(open)) {
         _open.removeAt(i);
-      } else if (open.question.kind == QuestionKind.newOrChange) {
+      } else if (open.question.kind == QuestionKind.newOrChange ||
+          (isKept?.call(open) ?? false)) {
         continue;
       } else if (others.isEmpty) {
         _open.removeAt(i);
