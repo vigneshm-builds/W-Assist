@@ -213,6 +213,34 @@ class Sharer {
         });
   }
 
+  /// Whether part [i] has the day of [from], another part or the line above,
+  /// though nothing shows that it was said of this task too. It was in a list
+  /// that ends in the day, for a plain name under "Friday:" and for "same day".
+  bool borrowsDay(List<Piece> parts, int i, Piece from) {
+    final part = parts[i];
+    final at = parts.indexOf(from);
+    if (at > i) {
+      // "Dont forget OS record, DBMS quiz friday": nobody submits a quiz.
+      final kind = _topics.topic(from).kind;
+      return _isForTheDay(part) &&
+          kind != null &&
+          kind != _topics.topic(part).kind &&
+          ActionReader.isEvent(kind);
+    }
+    final plain =
+        _topics.isBare(part) || _chooser.hasOnlyTime(part) && !isSettled(part);
+    return !(plain && (at < 0 || _isHeading(from)) ||
+        _lexicon.has('sameDay', part.normalised));
+  }
+
+  /// "Friday: DBMS quiz".
+  bool _isHeading(Piece part) =>
+      _opensWithDate(part) &&
+      part.normalised
+          .substring(part.dates.first.end)
+          .trimLeft()
+          .startsWith(':');
+
   /// The last deadline before part [i] that names a day.
   Piece? dayBefore(List<Piece> parts, List<MessageClass> types, int i) {
     for (var j = i - 1; j >= 0; j--) {

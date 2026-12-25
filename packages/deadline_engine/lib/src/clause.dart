@@ -24,6 +24,11 @@ class Clause {
   final DueDate? oldDate;
   final int? extendByDays;
 
+  /// Whether a new deadline has its day from another part of the message that
+  /// may not have meant this task too, as "OS record" has in "DBMS quiz friday,
+  /// dont forget OS record". Such a day must not replace a stored one unasked.
+  final bool dayBorrowed;
+
   /// The clause as the sender wrote it.
   final String text;
 
@@ -34,9 +39,21 @@ class Clause {
     required this.oldDate,
     required this.extendByDays,
     required this.text,
+    this.dayBorrowed = false,
   });
+
+  Clause copyWith({Topic? topic, bool? dayBorrowed}) => Clause(
+    type: type,
+    topic: topic ?? this.topic,
+    date: date,
+    oldDate: oldDate,
+    extendByDays: extendByDays,
+    text: text,
+    dayBorrowed: dayBorrowed ?? this.dayBorrowed,
+  );
 
   @override
   String toString() =>
-      'Clause(${type.name}, $topic, $date, $oldDate, $extendByDays)';
+      'Clause(${type.name}, $topic, $date, $oldDate, $extendByDays'
+      '${dayBorrowed ? ', borrowed' : ''})';
 }

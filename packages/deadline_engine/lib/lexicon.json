@@ -208,6 +208,7 @@
     "toldToDo": ["submit", "submission", "bring", "complete", "completion", "finish", "upload", "get", "keep", "remember", "hand over",
       "must", "compulsory", "mandatory", "needed", "required", "sign", "signing", "signature", "same day", "same date",
       "kudukanum", "pannanum", "mudikanum", "mudinga", "kondu"],
+    "sameDay": ["same day", "same date"],
     "forgetWord": ["forget", "miss"],
     "handInPlace": ["in classroom", "in google classroom", "in gcr"],
     "notToday": ["later", "soon", "asap", "next", "doubts", "details", "can be", "will get", "check", "there in classroom", "varala"],

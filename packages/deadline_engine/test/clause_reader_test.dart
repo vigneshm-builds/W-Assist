@@ -2230,6 +2230,86 @@ void main() {
       ],
   });
 
+  // The new deadlines of a message, those with a borrowed day marked.
+  void borrowed(String name, Map<String, List<String>> rows) => group(name, () {
+    for (final MapEntry(key: text, value: expected) in rows.entries) {
+      test(text.replaceAll('\n', ' / '), () {
+        expect([
+          for (final c in read(text))
+            if (c.type == MessageClass.newDeadline)
+              '${c.topic.subject} ${c.topic.kind!.name}'
+                  '${c.dayBorrowed ? ' borrowed' : ''}',
+          // Only a new deadline can have one.
+          for (final c in read(text))
+            if (c.type != MessageClass.newDeadline && c.dayBorrowed) c.type,
+        ], expected);
+      });
+    }
+  });
+
+  borrowed('a day said of the task beside this one', {
+    for (final second in [
+      'dont forget OS assignment 2',
+      'submit OS assignment 2',
+      'complete OS assignment 2 also',
+      'complete OS assignment 2 before that',
+      'OS assignment 2 upload link in group',
+      'OS assignment 2 submission was yesterday',
+      'OS assignment 2 in classroom',
+      'OS assignment 2 to Kumar sir',
+      'OS assignment 2',
+    ])
+      'DBMS quiz friday, $second': ['DBMS quiz', 'OS assignment borrowed'],
+    'Dont forget OS assignment 2, DBMS quiz friday': [
+      'OS assignment borrowed',
+      'DBMS quiz',
+    ],
+    'Submit DBMS assignment by friday and OS record in classroom': [
+      'DBMS assignment',
+      'OS record borrowed',
+    ],
+    for (final text in [
+      'DBMS quiz tomorrow 10am and OS quiz 2pm',
+      'DBMS quiz tomorrow at 10am, OS quiz at 2pm',
+    ])
+      text: ['DBMS quiz', 'OS quiz borrowed'],
+    for (final line in ['uploaded in classroom', 'posted', 'given already'])
+      'Friday:\nDBMS quiz\nOS assignment 2 $line': [
+        'DBMS quiz',
+        'OS assignment borrowed',
+      ],
+    'Friday:\nDBMS quiz\nDont forget OS record': [
+      'DBMS quiz',
+      'OS record borrowed',
+    ],
+    'DBMS assignment\nOS record due friday': [
+      'DBMS assignment borrowed',
+      'OS record',
+    ],
+  });
+
+  borrowed('a day clearly shared', {
+    for (final text in [
+      'DBMS assignment 2 and OS assignment 2 due friday',
+      'Submit DBMS assignment 2 and OS assignment 2 by friday',
+      'Friday:\nDBMS assignment\nOS assignment 2',
+      'Friday: DBMS assignment, OS assignment 2',
+      'DBMS assignment due friday, OS assignment also same day',
+      'DBMS assignment due friday, OS assignment due friday',
+    ])
+      text: ['DBMS assignment', 'OS assignment'],
+    'Submit DBMS assignment and OS record by friday': [
+      'DBMS assignment',
+      'OS record',
+    ],
+    for (final text in [
+      'Friday:\nDBMS quiz 10am\nOS quiz 11am',
+      'Friday: DBMS quiz 10am, OS quiz 2pm',
+      'DBMS quiz and OS quiz friday',
+    ])
+      text: ['DBMS quiz', 'OS quiz'],
+  });
+
   group('deleted messages', () {
     test('a placeholder gives nothing', () {
       expect(read('This message was deleted', deleted: true), isEmpty);

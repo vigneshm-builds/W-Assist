@@ -207,7 +207,11 @@ class ClauseReader {
           previous,
           headings.day,
           asksAll: _asksAll(whole, parts),
-          emit: (type, i, source) {
+          emit: (type, i, source, [lender]) {
+            final borrowed =
+                type == MessageClass.newDeadline &&
+                lender != null &&
+                _sharer.borrowsDay(parts, i, lender);
             for (final clause in _numbered(
               type,
               topics[i],
@@ -216,7 +220,8 @@ class ClauseReader {
               parts.length == 1 ? sentence : parts[i].text,
               message.sentAt,
             )) {
-              if (!found.any((c) => _saysTheSame(c, clause))) found.add(clause);
+              if (found.any((c) => _saysTheSame(c, clause))) continue;
+              found.add(clause.copyWith(dayBorrowed: borrowed));
             }
           },
         );
@@ -227,7 +232,7 @@ class ClauseReader {
       if (due != null && due.type == MessageClass.newDeadline) {
         for (final topic in undated) {
           if (found.any((c) => _isSameTask(c.topic, topic))) continue;
-          clauses.add(_withTopic(due, topic));
+          clauses.add(due.copyWith(topic: topic, dayBorrowed: true));
         }
       }
       undated.clear();
@@ -280,14 +285,15 @@ class ClauseReader {
   }
 
   /// Decides what each part does and hands every one that says something to
-  /// [emit], with the part that holds its date. Returns the last topic.
+  /// [emit], with the part that holds its date and, when that is another one,
+  /// the piece that lends its day. Returns the last topic.
   Topic _classifyAll(
     List<Part> cut,
     List<Topic> topics,
     Topic previous,
     Piece? day, {
     required bool asksAll,
-    required void Function(MessageClass type, int part, Piece source) emit,
+    required void Function(MessageClass, int part, Piece source, [Piece?]) emit,
   }) {
     final parts = [for (final part in cut) part.piece];
     var last = previous;
@@ -343,6 +349,7 @@ class ClauseReader {
           types[i],
           i,
           from == null ? part : _chooser.withTimeOf(part, from),
+          from,
         );
         continue;
       }
@@ -361,9 +368,10 @@ class ClauseReader {
       final donor = _sharer.donor(parts, types, i);
       if (!_sharer.namesTask(part, alone: donor == null)) continue;
       if (donor != null) {
-        emit(types[donor], i, _chooser.withTimeOf(part, parts[donor]));
+        final from = parts[donor];
+        emit(types[donor], i, _chooser.withTimeOf(part, from), from);
       } else if (day != null && topics[i].kind != null) {
-        emit(MessageClass.newDeadline, i, _chooser.withTimeOf(part, day));
+        emit(MessageClass.newDeadline, i, _chooser.withTimeOf(part, day), day);
       }
     }
     return last;
@@ -460,15 +468,6 @@ class ClauseReader {
       sameSubject(a, b) &&
       a.kind == b.kind &&
       (a.number == b.number || a.number == null || b.number == null);
-
-  Clause _withTopic(Clause c, Topic topic) => Clause(
-    type: c.type,
-    topic: topic,
-    date: c.date,
-    oldDate: c.oldDate,
-    extendByDays: c.extendByDays,
-    text: c.text,
-  );
 
   bool _saysTheSame(Clause a, Clause b) =>
       a.type == b.type &&
