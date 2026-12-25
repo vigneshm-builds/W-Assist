@@ -2828,6 +2828,14 @@ void main() {
       'DBMS assignment 2 due 8 Jan. The date in classroom is wrong': [
         'newDeadline 8',
       ],
+      'DBMS quiz friday. Wrong date for OS record in classroom': [
+        'newDeadline 8',
+      ],
+      'DBMS quiz extended to friday. That is fake news, no extension': [
+        'hearsay 8 disowned',
+        'confirmation -',
+      ],
+      'Fake news da, no extension': ['confirmation -'],
       'DBMS assignment 2 due 8 Jan. Question 3 is wrong': ['newDeadline 8'],
       'Wrong. DBMS assignment 2 due 8 Jan': ['newDeadline 8'],
       'OS record due 7 Jan. DBMS assignment 2 extended to 8 Jan. That is fake':

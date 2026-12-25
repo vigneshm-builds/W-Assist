@@ -131,7 +131,8 @@ class ClauseReader {
         for (var i = latest; i < clauses.length; i++) {
           clauses[i] = clauses[i].asHearsay(disowns: takesBack);
         }
-        continue;
+        // "Fake news, no extension" says more.
+        if (!takesBack) continue;
       }
       // "DBMS quiz friday. Sorry, thursday."
       final correction = clauses.isEmpty

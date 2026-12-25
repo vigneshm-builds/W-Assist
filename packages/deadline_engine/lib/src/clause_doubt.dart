@@ -40,6 +40,7 @@ class DoubtReader {
       _truth,
       _fakeNews,
       _wrong,
+      _onlyWrong,
       _mayWe;
   final Set<String> _hedgeWords, _asking, _submitWords;
 
@@ -119,6 +120,13 @@ class DoubtReader {
         '${anyOf(wordsOf(lexicon, ['fakeWord', 'wrongWord']))}(?=[ \\t]+'
         '${anyOf(lexicon.words('newsWord'))}$notBeforeWord|(?:[^\\p{L}\\p{N}]|'
         '${anyOf(lexicon.words('vocative'))}$notBeforeWord)*\$)',
+      ),
+      _onlyWrong = unicodeRegExp(
+        '^${_pointing(lexicon)}'
+        '${anyOf(wordsOf(lexicon, ['fakeWord', 'wrongWord']))}$notBeforeWord'
+        '(?:[ \\t]+${anyOf(lexicon.words('newsWord'))}$notBeforeWord)?'
+        '(?:[ \\t]+${anyOf(lexicon.words('vocative'))}$notBeforeWord)*'
+        '[ \\t]*(?:[^\\p{L}\\p{N}]*\$|[,;:.!-])',
       ),
       _truth = wholeWord(lexicon.words('truthWord')),
       _submitWords = singleWords(lexicon, const ['submit', 'bringWord']),
@@ -367,7 +375,9 @@ class DoubtReader {
 
   /// "That is fake", "its wrong": what the sentence before says does not hold.
   bool takesBack(Piece piece) =>
-      piece.dates.isEmpty && _wrong.hasMatch(piece.normalised) && !_asks(piece);
+      piece.dates.isEmpty &&
+      _onlyWrong.hasMatch(piece.normalised) &&
+      !_asks(piece);
 
   /// "Hope the quiz is postponed", "sir is thinking of postponing it": the
   /// change is wished for or tried. "Hope you all know" tells the class.
