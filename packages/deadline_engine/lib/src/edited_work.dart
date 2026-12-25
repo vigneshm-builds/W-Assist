@@ -13,6 +13,11 @@ import 'model.dart';
 import 'student_answers.dart';
 import 'tracked_deadline.dart';
 
+/// Weekly work is a week apart, a day less when one of them is moved. A date
+/// closer than this to one that has passed is taken for a new date of the same
+/// work when the student ticks it.
+const _daysToNextOne = 6;
+
 /// Tells whether an edited deadline and an announcement are surely the same.
 ///
 /// When a message was imported is not known. So what a message did to one of
@@ -71,13 +76,14 @@ class EditedWork {
     if (_book.edits.isAnsweredNew(id)) return true;
     bool isSame(Announcement edited, StudentEdit mark) {
       if (!said.message.sentAt.isAfter(mark.madeAt)) {
-        return _wasSeenAs(known, said, edited, seenAt: mark.madeAt);
+        return _wasSeenAs(known, said, edited, mark);
       }
       // It was not listed yet. It is announced again, unless it is the next one
       // after a date that has passed, which the edit would hide.
       final canHide = mark is Tick || mark is Dismiss;
       final since = _saidBetween(known, edited, said, seenAt: mark.madeAt);
-      return !canHide || !_hasPassed(known, said, edited, since);
+      return !canHide ||
+          !_hasPassed(known, said, edited, since, isTick: mark is Tick);
     }
 
     return known.announcements.every(
@@ -92,16 +98,16 @@ class EditedWork {
     );
   }
 
-  /// Whether the student, who edited the deadline in [edited], must have seen
-  /// [said] as the same one, whatever else was missing.
+  /// Whether the student, who made the edit [mark] on the deadline in [edited],
+  /// must have seen [said] as the same one, whatever else was missing.
   bool _wasSeenAs(
     TrackedDeadline known,
     Said said,
-    Announcement edited, {
-    required DateTime seenAt,
-  }) {
-    final Clause(:topic, :date) = said.clause;
-    final since = _saidBetween(known, edited, said, seenAt: seenAt);
+    Announcement edited,
+    StudentEdit mark,
+  ) {
+    final topic = said.clause.topic;
+    final since = _saidBetween(known, edited, said, seenAt: mark.madeAt);
     if (known.isUntouchedSince(edited) &&
         since.every(
           (s) => s.clause.date != null && reads(s.clause.date!, edited.due),
@@ -113,15 +119,9 @@ class EditedWork {
             (t) => identical(t, known) || !couldName(topic, t.deadline.topic),
           );
     }
-    if (date == null ||
-        !_isCalled(said, edited.topic, edited.title) ||
-        _hasPassed(known, said, edited, since)) {
-      return false;
-    }
-    final alternative = edited.alternative;
-    return topic.number != null ||
-        reads(date, edited.due) ||
-        alternative != null && reads(date, alternative);
+    // By the same name it is listed apart only once a date has passed.
+    return _isCalled(said, edited.topic, edited.title) &&
+        !_hasPassed(known, said, edited, since, isTick: mark is Tick);
   }
 
   /// Whether the edited [said] is just a later announcement of [known] and of
@@ -180,16 +180,27 @@ class EditedWork {
   ).any((s) => s.clause.type == MessageClass.cancellation);
 
   /// Whether one of the dates that [known] can have had is over when [said]
-  /// announces it again. Then the same name can be next week's.
+  /// announces it again. Then the same name can be next week's; for a tick
+  /// ([isTick]) only when the new date is far enough from the old one.
   bool _hasPassed(
     TrackedDeadline known,
     Said said,
     Announcement since,
-    Iterable<Said> between,
-  ) => [
-    ...known.datesSince(since),
-    for (final s in between) ?s.clause.date?.due,
-  ].any((due) => _isAfterDay(said.message.sentAt, due));
+    Iterable<Said> between, {
+    bool isTick = false,
+  }) {
+    final date = said.clause.date;
+    bool canBeNext(DueDate old) =>
+        date == null ||
+        datesIn(date).any((due) => _daysBetween(old, due) >= _daysToNextOne);
+    return [
+      ...known.datesSince(since),
+      for (final s in between) ?s.clause.date?.due,
+    ].any(
+      (due) =>
+          _isAfterDay(said.message.sentAt, due) && (!isTick || canBeNext(due)),
+    );
+  }
 
   /// What was said from [since] to [said] that can be about [known], without
   /// what the student had undone when looking at [seenAt].
@@ -240,6 +251,12 @@ bool _mayBeSame(Topic one, Topic other) {
 Set<(Topic, String)> _namesOf(TrackedDeadline known) => {
   for (final a in known.announcements) (a.topic, a.title),
 };
+
+int _daysBetween(DueDate from, DueDate to) => DateTime.utc(
+  to.day.year,
+  to.day.month,
+  to.day.day,
+).difference(DateTime.utc(from.day.year, from.day.month, from.day.day)).inDays;
 
 /// Whether [time] is after the whole day of [due].
 bool _isAfterDay(DateTime time, DueDate due) {

@@ -1399,6 +1399,82 @@ void main() {
     });
   });
 
+  group('an edit of work with a changed date', () {
+    for (final work in ['DBMS record', 'DBMS assignment 2']) {
+      for (final (change, day) in [
+        ('$work moved to 14 Jan', 14),
+        ('$work extended by 2 days', 14),
+        ('$work moved to 10 Jan', 10),
+        ('$work due 10 Jan', 10),
+      ]) {
+        test('leaves no copy: $change', () {
+          final chat = [
+            say('$work due 12 Jan', at(4), id: 'work'),
+            say(change, at(5)),
+            say('$work due $day Jan, dont forget', at(6), by: 'Priya'),
+          ];
+          expect(run(chat).deadlines.single.due, jan(day));
+          final when = at(6, 20);
+          List<Deadline> after(StudentEdit edit) => run(chat, [edit]).deadlines;
+          expect(after(tick('work#0', when: when)).single.ticked, isTrue);
+          expect(after(dismiss('work#0', when: when)), isEmpty);
+          final dated = after(setDate('work#0', jan(13), when: when));
+          expect(dated.single.due, jan(13));
+        });
+      }
+    }
+
+    /// The old date is over when the new one is announced again.
+    List<Deadline> passed(StudentEdit edit, {required int newDay}) => run(
+      [
+        say('DBMS quiz on 5 Jan', at(3), id: 'quiz'),
+        say('DBMS quiz moved to $newDay Jan', at(4), by: 'Bala'),
+        say('DBMS quiz on $newDay Jan', at(6), by: 'Priya', id: 'again'),
+      ],
+      [edit],
+    ).deadlines;
+
+    test('ticks it also when the old date has passed', () {
+      for (final when in [at(5, 20), at(6, 20)]) {
+        final edit = tick('quiz#0', when: when);
+        expect(passed(edit, newDay: 10).single.ticked, isTrue);
+      }
+    });
+
+    test('does not tick what can be the quiz of the next week', () {
+      for (final when in [at(5, 20), at(6, 20)]) {
+        final edit = tick('quiz#0', when: when);
+        final left = passed(edit, newDay: 11).where((d) => !d.ticked);
+        expect(left.single.id, 'again#0');
+      }
+    });
+
+    test('dismisses nothing announced after the old date has passed', () {
+      for (final when in [at(5, 20), at(6, 20)]) {
+        final edit = dismiss('quiz#0', when: when);
+        expect(passed(edit, newDay: 10).single.id, 'again#0');
+      }
+    });
+
+    test('keeps weekly quizzes apart', () {
+      final chat = [
+        say('DBMS quiz on 5 Jan', at(3), id: 'one'),
+        say('DBMS quiz on 12 Jan', at(7), id: 'two'),
+        say('DBMS quiz on 19 Jan', at(14), id: 'three'),
+      ];
+      for (final id in ['one#0', 'two#0', 'three#0']) {
+        for (final edit in [
+          tick(id, when: at(14, 20)),
+          dismiss(id, when: at(14, 20)),
+        ]) {
+          final left = run(chat, [edit]).deadlines.where((d) => !d.ticked);
+          expect(left, hasLength(2), reason: '$edit');
+          expect(left.map((d) => d.id), isNot(contains(id)));
+        }
+      }
+    });
+  });
+
   group('an older message that makes an edited one a question', () {
     final next = say('DBMS quiz due next Friday', at(5), id: 'w');
 

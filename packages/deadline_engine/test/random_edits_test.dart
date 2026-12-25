@@ -55,6 +55,27 @@ void main() {
     }
   });
 
+  test('an edit of the only entry leaves no copy of it', () {
+    for (var seed = 0; seed < 600; seed++) {
+      final chat = _similar(Random(seed));
+      final before = run(chat);
+      final only = before.deadlines.singleOrNull;
+      if (only == null || only.status != DeadlineStatus.open) continue;
+      final now = chat.last.sentAt.add(const Duration(minutes: 1));
+      for (final edit in [
+        Tick(deadlineId: only.id, madeAt: now, ticked: true),
+        Dismiss(deadlineId: only.id, madeAt: now),
+      ]) {
+        if (_canBeAnother(chat, only, isTick: edit is Tick)) continue;
+        expect(
+          run(chat, [edit]).deadlines.where((d) => !d.ticked),
+          isEmpty,
+          reason: [...chat, edit].join('\n'),
+        );
+      }
+    }
+  });
+
   test('many edits give the same result in any order', () {
     for (var seed = 100; seed < 112; seed++) {
       final random = Random(seed);
@@ -176,9 +197,51 @@ List<StudentEdit> _edits(ReplayResult shown, DateTime seen, Random random) {
   ];
 }
 
+/// Whether an announcement in [chat], where [only] is listed, can be of other
+/// work: by another name, or after a cancellation or a date that has passed.
+bool _canBeAnother(
+  List<ChatMessage> chat,
+  Deadline only, {
+  required bool isTick,
+}) {
+  final change = RegExp(' (due|moved|extended|cancelled)');
+  if ({for (final m in chat) m.text.split(change).first}.length > 1) {
+    return true;
+  }
+  final announced = chat.where((m) => m.text.contains(' due ')).skip(1);
+  return announced.any((m) {
+    final earlier = chat.takeWhile((e) => e != m);
+    final dates = [
+      for (final e in earlier) ?_firstDay(e.text),
+      for (final h in only.history)
+        if (h.at.isBefore(m.sentAt)) ?h.to?.day,
+    ];
+    final day = m.text.contains('next Friday')
+        ? DateTime(2027, 1, 15)
+        : _firstDay(m.text)!;
+    return earlier.any((e) => e.text.endsWith('cancelled')) ||
+        dates.any(
+          (date) =>
+              _isOver(date, m.sentAt) &&
+              (!isTick || day.difference(date).inDays >= 6),
+        );
+  });
+}
+
+DateTime? _firstDay(String text) {
+  if (text.contains('next Friday')) return DateTime(2027, 1, 8);
+  final day = RegExp(r'(\d+) Jan').firstMatch(text)?.group(1);
+  return day == null ? null : DateTime(2027, 1, int.parse(day));
+}
+
+bool _isOver(DateTime day, DateTime time) =>
+    !time.isBefore(DateTime(day.year, day.month, day.day + 1));
+
 /// What was listed [before] and not edited must still be listed in [result]
 /// and not ticked, or be asked about. It may only be cancelled or have a later
 /// date by a message that is newer than its own, or as the import [alone] does.
+/// A tick may reach it if it is due less than 6 days after a date of the same
+/// work that has passed.
 void _expectOthersKept(
   StudentEdit edit,
   ReplayResult before,
@@ -220,7 +283,7 @@ void _expectOthersKept(
         edit.madeAt.day,
       );
       return d.reminderDates.contains(kept.due) ||
-          d.history.any(isNewer) ||
+          !edited.contains(d.id) && d.history.any(isNewer) ||
           isIt &&
               d.reminderDates.any(
                 (r) => !r.day.isBefore(today) && !r.day.isAfter(kept.due.day),
@@ -258,7 +321,33 @@ void _expectOthersKept(
                 r.due == d.due,
           ),
         );
-    expect(isLeft(result) || isAsAlone, isTrue, reason: 'lost $kept\n$story');
+    final latest =
+        before.questions
+            .where((q) => q.id == '${kept.id}?')
+            .firstOrNull
+            ?.alternative ??
+        kept.due;
+    // The dates that kept the two apart when the student looked.
+    final passed = [
+      for (final d in before.deadlines)
+        if (edited.contains(d.id) && d.title == kept.title)
+          for (final h in d.history)
+            if (h.to case final to? when _isOver(to.day, kept.history.first.at))
+              to.day,
+    ];
+    bool isTickedToo(Deadline d) =>
+        d.ticked &&
+        d.title == kept.title &&
+        d.messageIds.any(kept.messageIds.contains) &&
+        passed.isNotEmpty &&
+        passed.every((p) => latest.day.difference(p).inDays < 6);
+
+    final isTicked = edit is Tick && result.deadlines.any(isTickedToo);
+    expect(
+      isLeft(result) || isAsAlone || isTicked,
+      isTrue,
+      reason: 'lost $kept\n$story',
+    );
   }
 }
 
