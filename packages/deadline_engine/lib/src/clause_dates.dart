@@ -23,7 +23,9 @@ class DateChooser {
       _earlier,
       _change,
       _cause,
-      _causeFirst;
+      _causeFirst,
+      _causeEnds,
+      _offDay;
   final Set<String> _links;
   final TargetMarks _marks;
 
@@ -50,6 +52,16 @@ class DateChooser {
       ),
       _cause = wholeWord(wordsOf(lexicon, ['reasonWord', 'causeWord'])),
       _causeFirst = opensWith(lexicon, 'reasonWord'),
+      _causeEnds = _before(
+        lexicon,
+        ['reasonWord', 'causeWord'],
+        ['article', 'dateLink'],
+      ),
+      _offDay = unicodeRegExp(
+        "^(?:['’]?s)?[ \\t]+"
+        '(?:${anyOf(wordsOf(lexicon, ['linkingWord', 'article', 'oneWord']))}'
+        '[ \\t]+)*${anyOf(lexicon.words('offDay'))}$notBeforeWord',
+      ),
       _links = singleWords(lexicon, const ['dateLink', 'article', 'beforeDay']),
       _marks = TargetMarks(lexicon),
       _weekday = unicodeRegExp(anyOf(lexicon.words('weekdays')));
@@ -82,13 +94,15 @@ class DateChooser {
   /// Whether [date] stands after a word such as "due to" and at least one word
   /// more, with no comma between them and no mark that it is the new day, and
   /// that reason comes after a change or opens a sentence about one. "Postponed
-  /// due to friday" keeps its day.
+  /// due to friday" keeps its day, "due to friday holiday" has none.
   bool _isReasonBeside(Piece piece, DateReading date) {
     final before = piece.normalised.substring(0, date.start);
     final change = _change.firstMatch(before);
-    if (_marks.on(piece, date)) return false;
+    final after = piece.normalised.substring(date.end);
+    // Before the marks, as "due to" ends in one.
+    final off = _causeEnds.hasMatch(before) && _offDay.hasMatch(after);
+    if (!off && _marks.on(piece, date)) return false;
     if (change == null) {
-      final after = piece.normalised.substring(date.end);
       if (!_causeFirst.hasMatch(before) ||
           _topics.kindWords(before).isNotEmpty ||
           _topics.kindWords(after).isEmpty ||
@@ -96,6 +110,7 @@ class DateChooser {
         return false;
       }
     }
+    if (off) return true;
     final from = max(
       change?.end ?? 0,
       before.lastIndexOf(_comma, date.start) + 1,

@@ -2343,6 +2343,35 @@ void main() {
       ],
   });
 
+  table('the day of a holiday is no new date', {
+    for (final cause in [
+      'due to friday holiday',
+      'due to tomorrow holiday',
+      "due to tomorrow's holiday",
+      'due to friday leave',
+      'due to friday bandh',
+      'because of friday strike',
+      'because friday is holiday',
+      'since friday is a holiday',
+    ])
+      'DBMS quiz postponed $cause': ['postponedNoDate DBMS quiz - - -'],
+    for (final comma in ['', ','])
+      'Due to friday holiday$comma DBMS quiz is postponed': [
+        'postponedNoDate DBMS quiz - - -',
+      ],
+    'DBMS quiz cancelled due to friday holiday': [
+      'cancellation DBMS quiz - - -',
+    ],
+    'DBMS quiz postponed due to friday holiday to saturday': [
+      'change DBMS quiz - 9 -',
+    ],
+    'DBMS quiz postponed to friday holiday': ['change DBMS quiz - 8 -'],
+    'DBMS quiz postponed to thursday due to friday holiday': [
+      'change DBMS quiz - 7 -',
+    ],
+    'DBMS quiz friday. Bandh postponed': ['newDeadline DBMS quiz - 8 -'],
+  });
+
   group('deleted messages', () {
     test('a placeholder gives nothing', () {
       expect(read('This message was deleted', deleted: true), isEmpty);
