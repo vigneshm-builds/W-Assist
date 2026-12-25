@@ -5,6 +5,7 @@ import '../core/mail.dart';
 import '../core/wording.dart';
 import '../ui/category_look.dart';
 import '../ui/closing_row.dart';
+import '../ui/mail_text.dart';
 import '../ui/panel.dart';
 import '../ui/scope.dart';
 
@@ -118,6 +119,7 @@ class FindingRow extends StatelessWidget {
     final theme = Theme.of(context);
     final f = finding;
     final messenger = ScaffoldMessenger.of(context);
+    final summary = radar.summaryOfFinding(f);
     void takeBack() => radar.takeBack(f.groupId);
     return ClosingRow(
       id: f.id,
@@ -157,6 +159,14 @@ class FindingRow extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 3),
+                      if (summary.isNotEmpty)
+                        Text(
+                          summary,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      if (summary.isNotEmpty) const SizedBox(height: 3),
                       Text(
                         '${f.sender}, ${momentInWords(f.at, radar.now)}\n'
                         '${radar.sourceName(f.groupId)}',
@@ -192,19 +202,11 @@ class FoundText extends StatelessWidget {
   Widget build(BuildContext context) {
     final radar = RadarScope.of(context);
     final text = Theme.of(context).textTheme;
-    final said = radar.message(groupId, messageId)?.text ?? '';
-    if (!isMailGroup(groupId)) return Text(said, style: text.bodyLarge);
-    final (:subject, :preview) = mailParts(said);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(subject, style: text.titleMedium),
-        if (preview.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          Text(preview, style: text.bodyLarge),
-        ],
-      ],
-    );
+    final said = radar.message(groupId, messageId);
+    if (said == null) return const SizedBox.shrink();
+    return isMailGroup(groupId)
+        ? MailText(said)
+        : Text(said.text, style: text.bodyLarge);
   }
 }
 

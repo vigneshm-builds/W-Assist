@@ -6,6 +6,7 @@ import '../core/radar.dart';
 import '../core/wording.dart';
 import '../ui/category_look.dart';
 import '../ui/date_leaf.dart';
+import '../ui/mail_text.dart';
 import '../ui/panel.dart';
 import '../ui/scope.dart';
 import 'deadline_row.dart';
@@ -252,10 +253,13 @@ class _Said extends StatelessWidget {
           Text(effect, style: text.titleSmall),
           if (message case final said? when !isOwn) ...[
             const SizedBox(height: 2),
-            Text(
-              said.deleted ? 'Deleted in WhatsApp' : '“${said.text.trim()}”',
-              style: text.bodyLarge,
-            ),
+            if (isMailGroup(said.groupId))
+              MailText(said)
+            else
+              Text(
+                said.deleted ? 'Deleted in WhatsApp' : '“${said.text.trim()}”',
+                style: text.bodyLarge,
+              ),
           ],
           const SizedBox(height: 2),
           Text(

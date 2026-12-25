@@ -139,6 +139,7 @@ class Notices {
     required List<Deadline> deadlines,
     required bool isSeen,
     List<Finding> found = const [],
+    String Function(Finding)? summaryOf,
   }) async {
     final name = 'asked-${group.id}';
     final before = {...(await store.setting(name) as List? ?? const [])};
@@ -154,7 +155,11 @@ class Notices {
             id: noticeId(NoticeKind.change, f.id),
             kind: NoticeKind.change,
             title: 'Important: ${titleInWords(f.title)}',
-            body: 'From ${f.sender}, in ${group.name}.',
+            body: [
+              if (summaryOf?.call(f) case final said? when said.isNotEmpty)
+                said,
+              'From ${f.sender}, in ${group.name}.',
+            ].join('\n'),
             payload: {'finding': f.id, 'group': group.id},
           ),
     ];

@@ -10,6 +10,7 @@ import 'lexicon.dart';
 import 'mail_sorter.dart';
 import 'model.dart';
 import 'replay.dart';
+import 'summary.dart';
 
 final _lineOrSentence = RegExp(r'\n+|(?<=[.!?])\s+(?=[^\d\s])');
 final _abbreviation = RegExp(
@@ -152,6 +153,12 @@ class MailSorter {
 
   MailSorter(Lexicon lexicon)
     : _reader = _GeneralReader(lexicon, [], {}, Learned.nothing);
+
+  /// What [mail] wants, in a line or two.
+  MailSummary summary(ChatMessage mail) => summarise(
+    mail.text,
+    daysIn: (s) => [for (final d in _reader._days(s, mail.sentAt)) d.due],
+  );
 
   MailSort sort(
     ChatMessage mail, {

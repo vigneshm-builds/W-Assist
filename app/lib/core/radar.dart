@@ -364,6 +364,18 @@ class Radar extends ChangeNotifier {
 
   ChatMessage? message(String groupId, String id) => _messages[groupId]?[id];
 
+  final _summaries = <(String, String), MailSummary>{};
+
+  /// What a mail wants, in a line or two. Worked out once.
+  MailSummary summaryOf(ChatMessage mail) =>
+      _summaries[(mail.groupId, mail.id)] ??= service.sorter.summary(mail);
+
+  /// Empty for what was said in a chat: its title says it.
+  String summaryOfFinding(Finding f) {
+    final said = message(f.groupId, f.messageId);
+    return said == null || !isMailGroup(f.groupId) ? '' : summaryOf(said).text;
+  }
+
   /// The questions that still matter, about the nearest dates first.
   List<Asked> get questions {
     final asked = [
@@ -522,6 +534,7 @@ class Radar extends ChangeNotifier {
     await store.deleteAll();
     await notices?.forget();
     _updates.clear();
+    _summaries.clear();
     _messages.clear();
     _editCounts.clear();
     _failed.clear();
@@ -712,6 +725,7 @@ class Radar extends ChangeNotifier {
       deadlines: update.result.deadlines,
       isSeen: isSeen,
       found: update.found,
+      summaryOf: summaryOfFinding,
     );
     return update;
   }

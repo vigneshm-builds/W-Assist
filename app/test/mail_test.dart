@@ -93,6 +93,7 @@ void main() {
         'New: Exam fee',
         'Important: Results published',
       ]);
+      expect(rig.alerts.notices.last.body, contains('See the portal.'));
       expect(radar.mailAccounts.map((a) => a.name), [
         'me@college.edu',
         'me@gmail.com',
@@ -227,7 +228,10 @@ void main() {
           group: _college,
         )
         ..hear(
-          'Your order has been shipped\nIt is on the way.',
+          'Your order has been shipped\nHello Asha, we hope this mail finds '
+          'you well. Your parcel arrives on 9 Jan, keep Rs 840 ready. You '
+          'can follow it at any time on our page. Thank you for shopping '
+          'with us.',
           at(5, 9),
           by: 'Book Store',
           group: _own,
@@ -252,7 +256,14 @@ void main() {
       await tester.pump(const Duration(seconds: 10));
       await tester.pumpAndSettle();
       await tapText(tester, '1 mail to check');
+      expect(
+        find.text('Your parcel arrives on 9 Jan, keep Rs 840 ready.'),
+        findsOneWidget,
+      );
+      expect(find.text('Rs 840'), findsOneWidget);
       await shoot(tester, '$name-43-unsure');
+      await tapText(tester, 'Show all of it');
+      expect(find.textContaining('Thank you for shopping'), findsOneWidget);
       await tapText(tester, 'Never from this sender');
       expect(radar.unsure, isEmpty);
       expect(find.text('No mails to check'), findsOneWidget);

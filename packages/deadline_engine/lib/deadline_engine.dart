@@ -12,3 +12,4 @@ export 'src/mail_sorter.dart';
 export 'src/merge.dart';
 export 'src/model.dart';
 export 'src/replay.dart';
+export 'src/summary.dart' show MailSummary;
