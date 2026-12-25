@@ -377,7 +377,7 @@ class ClauseReader {
       switch (reach) {
         DoubtReach.request =>
           _acts(part) && _actions.pendingVerb(part.normalised) == null,
-        DoubtReach.question => !asksChange && _doubts.isOrder(part),
+        DoubtReach.question => !asksChange && _doubts.tellsLastDay(part),
         DoubtReach.itself || DoubtReach.sentence => false,
       };
 
@@ -482,13 +482,14 @@ class ClauseReader {
     final action = _actions.read(piece);
     final topic = _topics.topic(piece);
     final doubt = _doubts.read(piece);
+    final changes = action.refuses || action.cancels || action.moves;
     var rest = piece.text;
     for (final (pattern, _) in _subjects) {
       rest = rest.replaceAll(pattern, '');
     }
     return (
       topic: topic,
-      changes: action.refuses || action.cancels || action.moves,
+      changes: changes,
       negates: action.negates,
       refuses: action.refuses,
       asks: doubt?.kind == DoubtKind.question && piece.dates.isEmpty,
@@ -497,16 +498,13 @@ class ClauseReader {
       disowns: _doubts.disowns(piece),
       wishes: _doubts.isWish(text),
       orders: _doubts.isOrder(piece),
+      tellsLastDay: _doubts.tellsLastDay(piece),
       supposes: _doubts.supposes(piece),
       aside: doubt != null && _doubts.isAside(piece),
       states: doubt == null && _states(piece),
       pending: _actions.pendingVerb(text) != null,
       deniesDay:
-          piece.dates.isNotEmpty &&
-          _chooser.first(piece) == null &&
-          !action.refuses &&
-          !action.cancels &&
-          !action.moves,
+          piece.dates.isNotEmpty && _chooser.first(piece) == null && !changes,
       hasDate: piece.dates.isNotEmpty,
       onlyDate: _isOnlyDate(piece),
       complete:

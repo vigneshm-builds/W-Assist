@@ -139,6 +139,9 @@ typedef PartTraits = ({
   /// Tells everyone to submit by a date.
   bool orders,
 
+  /// Tells everyone the last day, perhaps without an order.
+  bool tellsLastDay,
+
   /// Opens with "if" and speaks of a change.
   bool supposes,
 

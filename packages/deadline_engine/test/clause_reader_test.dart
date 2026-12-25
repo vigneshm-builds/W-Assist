@@ -1542,7 +1542,6 @@ void main() {
     'Is it true, DBMS quiz on friday',
     'Is there DBMS quiz tomorrow and OS record submission',
     'Do we have DBMS quiz, OS quiz on friday',
-    'What about OS record, tomorrow is last date',
     'Can we submit DBMS assignment, OS record by friday',
     'Do we have to submit DBMS assignment, OS record tomorrow',
     'Any news, DBMS quiz tomorrow',
@@ -1933,6 +1932,28 @@ void main() {
     ])
       'DBMS quiz friday, $remark': ['newDeadline DBMS quiz - 8 -'],
   });
+
+  table('the last date after a question about the task', {
+    for (final (text, day) in [
+      ('What about OS record, tomorrow is last date', 5),
+      ('How about OS record, tomorrow last date', 5),
+      ('What about OS record, need to submit by tomorrow', 5),
+    ])
+      text: ['question OS record - - -', 'newDeadline OS record - $day -'],
+    'What about DBMS assignment, friday is the deadline': [
+      'question DBMS assignment - - -',
+      'newDeadline DBMS assignment - 8 -',
+    ],
+    'No extension, friday is the deadline': ['confirmation - - - 8 -'],
+  });
+
+  only('still a question', doubts, [
+    'When is DBMS assignment last date, friday',
+    'Is DBMS assignment there, friday last date ah',
+    'What about OS record, is tomorrow the last date',
+    'When is OS record due, tomorrow or friday last date',
+    'What about OS record, tomorrow is last date?',
+  ]);
 
   group('deleted messages', () {
     test('a placeholder gives nothing', () {

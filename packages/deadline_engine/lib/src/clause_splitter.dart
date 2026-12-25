@@ -192,7 +192,8 @@ class ClauseSplitter {
         next.remarks && lead.complete ||
         next.supposes && lead.complete && !lead.pending ||
         next.numberAndDate && lead.topic.number != null ||
-        next.orders && (lead.doubted || lead.refuses);
+        next.orders && lead.refuses ||
+        next.tellsLastDay && lead.doubted;
     // "Did you all submit, tomorrow is the last date".
     if (apart && lead.aside && next.states) return true;
     if (!_standsAlone(next) && !separate) return false;
