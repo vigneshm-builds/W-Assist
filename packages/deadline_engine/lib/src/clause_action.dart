@@ -434,7 +434,7 @@ class ActionReader {
 
   /// A quiz or a viva takes place or does not; a record is something a student
   /// can lack, so "I don't have the record" calls nothing off.
-  static bool isEvent(TaskKind kind) => switch (kind) {
+  static bool isEvent(TaskKind? kind) => switch (kind) {
     TaskKind.quiz ||
     TaskKind.exam ||
     TaskKind.viva ||

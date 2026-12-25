@@ -231,6 +231,181 @@ New date: 15 Jan
     questions: ['conflict: DBMS practical'],
   );
 
+  // "Tuesday" is the 5th.
+  for (final (name, stored, said, day) in [
+    (
+      'changed',
+      'DBMS quiz Thursday 2 pm',
+      'DBMS quiz time changed to 3 pm',
+      '7 at 15:00',
+    ),
+    (
+      'changed to an earlier one',
+      'DBMS quiz Thursday 2 pm',
+      'DBMS quiz time changed to 1 pm',
+      '7 at 13:00',
+    ),
+    (
+      'given later',
+      'DBMS quiz Thursday',
+      'DBMS quiz is at 3 pm in LH2',
+      '7 at 15:00',
+    ),
+    (
+      'given again',
+      'DBMS quiz Thursday 3 pm',
+      'DBMS quiz is at 3 pm in LH2',
+      '7 at 15:00',
+    ),
+    (
+      'later than known',
+      'DBMS quiz Thursday 2 pm',
+      'DBMS quiz is at 3 pm in LH2',
+      '7 at 15:00',
+    ),
+    (
+      'in the morning',
+      'DBMS quiz Thursday 10 am',
+      'DBMS quiz at 11 am',
+      '7 at 11:00',
+    ),
+    (
+      'from one to another',
+      'DBMS quiz Thursday 2 pm',
+      'DBMS quiz changed from 2 pm to 3 pm',
+      '7 at 15:00',
+    ),
+    (
+      'of work to hand in',
+      'DBMS quiz due Thursday',
+      'DBMS quiz deadline changed to 5 pm',
+      '7 at 17:00',
+    ),
+  ]) {
+    chat(
+      'a time without a day keeps the day: $name',
+      '''
+04/01/27, 9:00 am - Arun: $stored
+05/01/27, 9:00 am - Priya: $said
+05/01/27, 9:01 am - Bala: ok
+''',
+      list: ['DBMS quiz: $day'],
+    );
+  }
+
+  for (final (name, stored, said, due) in [
+    (
+      'changed',
+      'DBMS quiz Thursday 2 pm',
+      'DBMS quiz time changed to 3 pm',
+      '7 at 15:00',
+    ),
+    (
+      'changed to an earlier one',
+      'DBMS quiz Thursday 2 pm',
+      'DBMS quiz preponed to 11 am',
+      '7 at 11:00',
+    ),
+    (
+      'given later',
+      'DBMS quiz Thursday',
+      'DBMS quiz is at 3 pm in LH2',
+      '7 at 15:00',
+    ),
+    (
+      'said with other news',
+      'DBMS quiz Thursday 2 pm',
+      'Dont forget the fee. DBMS quiz time changed to 11 am',
+      '7 at 11:00',
+    ),
+    ('for tomorrow', 'DBMS quiz tomorrow', 'DBMS quiz at 11 am', '5 at 11:00'),
+  ]) {
+    chat(
+      'a time that is over today keeps the day: $name',
+      '''
+04/01/27, 9:00 am - Arun: $stored
+04/01/27, 9:00 pm - Priya: $said
+''',
+      list: ['DBMS quiz: $due'],
+    );
+  }
+
+  chat(
+    'a time that is over today to hand something in may mean tomorrow',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+05/01/27, 9:00 pm - Priya: Submit DBMS assignment 2 before 5 pm
+''',
+    list: ['DBMS assignment 2: 8 at 17:00, remind 6 at 17:00 and 8 at 17:00'],
+    questions: ['whichDate: DBMS assignment 2, 6 at 17:00, 8 at 17:00'],
+  );
+
+  chat('a time that is over today says nothing when nothing is known', '''
+05/01/27, 9:00 pm - Priya: DBMS quiz at 3 pm
+''', list: []);
+
+  chat(
+    'a viva that only gives its hour',
+    '''
+04/01/27, 9:00 am - Arun: OS viva on Thursday
+05/01/27, 9:00 am - Priya: OS viva at 11 am
+''',
+    list: ['OS viva: 7 at 11:00'],
+  );
+
+  chat(
+    'a time without a day to hand something in may mean today',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+05/01/27, 9:00 am - Priya: Submit DBMS assignment 2 before 5 pm
+''',
+    list: ['DBMS assignment 2: 8 at 17:00, remind 5 at 17:00 and 8 at 17:00'],
+    questions: ['whichDate: DBMS assignment 2, 5 at 17:00, 8 at 17:00'],
+  );
+
+  chat(
+    'a time without a day never moves the time of work to hand in later',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan 2 pm
+05/01/27, 9:00 am - Priya: Submit DBMS assignment 2 before 5 pm
+''',
+    list: ['DBMS assignment 2: 8 at 14:00, remind 5 at 17:00 and 8 at 14:00'],
+    questions: ['whichDate: DBMS assignment 2, 5 at 17:00, 8 at 14:00'],
+  );
+
+  chat(
+    'a time without a day asks when several deadlines fit',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 1 due 7 Jan, DBMS assignment 2 due 8 Jan
+05/01/27, 9:00 am - Priya: DBMS assignment time changed to 5 pm
+''',
+    list: [
+      'DBMS assignment 1: 7, remind 7 at 17:00 and 7 and 8 at 17:00',
+      'DBMS assignment 2: 8, remind 7 at 17:00 and 8 at 17:00 and 8',
+    ],
+    questions: [
+      'whichDeadline: DBMS assignment 1 or DBMS assignment 2, 7 at 17:00, 8 at 17:00',
+    ],
+  );
+
+  chat(
+    'a time without a day and without a subject asks',
+    '''
+04/01/27, 9:00 am - Arun: DBMS quiz Thursday 2 pm
+05/01/27, 9:00 am - Priya: Time changed to 3 pm
+''',
+    list: ['DBMS quiz: 7 at 14:00, remind 7 at 14:00 and 7 at 15:00'],
+    questions: ['whichDeadline: DBMS quiz, 7 at 15:00'],
+  );
+
+  chat(
+    'a time without a day means today when nothing is known',
+    '''
+05/01/27, 9:00 am - Priya: DBMS quiz at 3 pm
+''',
+    list: ['DBMS quiz: 5 at 15:00'],
+  );
+
   group('imported again', () {
     for (final (name, export) in [('week', _week), ('dispute', _dispute)]) {
       final all = _parse(export);

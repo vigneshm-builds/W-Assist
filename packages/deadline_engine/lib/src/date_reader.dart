@@ -8,6 +8,9 @@ library;
 import 'lexicon.dart';
 import 'model.dart';
 
+/// The minute of the day of [sentAt].
+int minuteSent(DateTime sentAt) => sentAt.hour * 60 + sentAt.minute;
+
 /// One date found in a message.
 class DateReading {
   final DueDate due;
@@ -19,11 +22,16 @@ class DateReading {
   /// Where the date and its time sit in the text that was read.
   final int start, end;
 
+  /// Whether the text gives only a time, so that the day is just the day it was
+  /// sent. A deadline that is known already keeps its own day.
+  final bool dayAssumed;
+
   const DateReading({
     required this.due,
     required this.alternative,
     required this.start,
     required this.end,
+    this.dayAssumed = false,
   });
 
   @override
@@ -1008,17 +1016,16 @@ class DateReader {
     final today = DateTime(sentAt.year, sentAt.month, sentAt.day);
     return [
       for (final time in times)
-        if (time.minute == null || time.minute! > _minuteSent(sentAt))
+        if (time.minute == null || time.minute! > minuteSent(sentAt))
           DateReading(
             due: DueDate(day: today, minuteOfDay: time.minute),
             alternative: null,
             start: time.start,
             end: time.end,
+            dayAssumed: time.minute != null,
           ),
     ];
   }
-
-  int _minuteSent(DateTime sentAt) => sentAt.hour * 60 + sentAt.minute;
 
   /// A written date wins over a relative day, and either over a weekday. When
   /// they disagree the earliest is due and the latest the alternative.
@@ -1060,7 +1067,7 @@ class DateReader {
       return (ahead(delta), thisWeek ? ahead(delta + 7) : null);
     }
     if (delta != 0) return (ahead(delta), null);
-    final passed = minute != null && minute <= _minuteSent(sentAt);
+    final passed = minute != null && minute <= minuteSent(sentAt);
     return passed ? (ahead(7), null) : (ahead(0), ahead(7));
   }
 }

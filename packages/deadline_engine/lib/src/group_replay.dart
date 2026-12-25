@@ -3,6 +3,7 @@ library;
 
 import 'announcement.dart';
 import 'clause.dart';
+import 'clause_action.dart';
 import 'clause_words.dart';
 import 'date_reader.dart';
 import 'deadline_book.dart';
@@ -72,6 +73,7 @@ class GroupReplay {
         index: index,
         position: _position,
       );
+      if (_givesOnlyTime(said)) continue;
       switch (clause.type) {
         case MessageClass.newDeadline:
           _announce(said);
@@ -87,6 +89,65 @@ class GroupReplay {
           break;
       }
     }
+  }
+
+  /// Handles "DBMS quiz is at 3 pm", which keeps the day of the deadline it is
+  /// about. False when it gives a day, or when only today can be meant.
+  bool _givesOnlyTime(Said said) {
+    final Clause(:type, :topic, date: reading) = said.clause;
+    final isNew = type == MessageClass.newDeadline;
+    if (reading == null ||
+        !reading.dayAssumed ||
+        (isNew ? _namesNothing(said) : type != MessageClass.change)) {
+      return false;
+    }
+    final today = reading.due;
+    final sent = said.message.sentAt;
+    final hasPassed = today.minuteOfDay! <= minuteSent(sent);
+    final fits = _current(
+      said,
+      (d) => couldName(topic, d.topic) || sameWork(topic, d.topic),
+    );
+    if (fits.every((t) => t.deadline.due.day == today.day)) return hasPassed;
+
+    DueDate onDayOf(TrackedDeadline t) =>
+        DueDate(day: t.deadline.due.day, minuteOfDay: today.minuteOfDay);
+    // The first day that has this time still ahead.
+    final next = hasPassed ? addDays(today, 1) : today;
+    final Deadline(topic: about, :due, :flags) = fits.first.deadline;
+    final date = onDayOf(fits.first);
+    if (fits.length > 1 ||
+        !namesSubject(topic) ||
+        (topic.number != null && topic.number != about.number) ||
+        flags.contains(DeadlineFlag.postponedNoDate)) {
+      final dates = {if (isNew) next, for (final t in fits) onDayOf(t)}.toList()
+        ..sort();
+      _book.ask(
+        said,
+        isNew ? QuestionKind.newOrChange : QuestionKind.whichDeadline,
+        [for (final t in fits) t.deadline.id],
+        proposed: dates.first,
+        alternative: dates.last == dates.first ? null : dates.last,
+      );
+      return true;
+    }
+    // "Submit before 5 pm" may mean today, and must not move a time later.
+    final isSure =
+        !isNew ||
+        date == due ||
+        date.day == next.day ||
+        ActionReader.isEvent(about.kind);
+    final isEarlier = date.compareTo(due) < 0;
+    if (isSure || isEarlier) {
+      _book.setDate(fits.single, said, date, const ['gives only a time']);
+    }
+    if (!isSure) {
+      _book.askDates(fits.single, said, QuestionKind.whichDate, {
+        next,
+        isEarlier ? date : due,
+      });
+    }
+    return true;
   }
 
   void _announce(Said said) {

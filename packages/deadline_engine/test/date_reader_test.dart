@@ -221,6 +221,14 @@ void main() {
       expectDate('eod', jan(4));
     });
 
+    test('a time alone has an assumed day', () {
+      final sent = DateTime(2027, 1, 4, 9);
+      expect(reader.read('at 3 pm', sent).single.dayAssumed, isTrue);
+      expect(reader.read('today 3 pm', sent).single.dayAssumed, isFalse);
+      expect(reader.read('friday 3 pm', sent).single.dayAssumed, isFalse);
+      expect(reader.read('by eod', sent).single.dayAssumed, isFalse);
+    });
+
     test('today with a passed time is still today', () {
       expectDate('today 5 pm', jan(4, 1020));
       expectDate('innaiku 5 manikku', jan(4, 1020));

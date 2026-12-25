@@ -58,6 +58,22 @@ class Clause {
     disownsDay: disownsDay,
   );
 
+  /// The same without its date counting, for "Not sure though" after it.
+  Clause asHearsay() => switch (type) {
+    MessageClass.newDeadline ||
+    MessageClass.change ||
+    MessageClass.cancellation ||
+    MessageClass.postponedNoDate => Clause(
+      type: MessageClass.hearsay,
+      topic: topic,
+      date: date,
+      oldDate: null,
+      extendByDays: null,
+      text: text,
+    ),
+    _ => this,
+  };
+
   @override
   String toString() =>
       'Clause(${type.name}, $topic, $date, $oldDate, $extendByDays'

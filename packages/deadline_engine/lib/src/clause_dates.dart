@@ -4,6 +4,7 @@ library;
 
 import 'dart:math';
 
+import 'clause.dart';
 import 'clause_action.dart';
 import 'clause_topic.dart';
 import 'clause_words.dart';
@@ -283,6 +284,20 @@ class DateChooser {
       .where((t) => _newCue.hasMatch(text.substring(0, t.start)))
       .firstOrNull;
 
+  /// The task that [off] calls off or postpones, moved to the day in [piece].
+  Clause moved(Clause off, Piece piece, String text, DateTime sentAt) {
+    final old = off.oldDate;
+    final date = afterOld(piece, first(piece), old, sentAt);
+    return Clause(
+      type: MessageClass.change,
+      topic: off.topic,
+      date: date,
+      oldDate: old?.day == date?.due.day ? null : old,
+      extendByDays: null,
+      text: text,
+    );
+  }
+
   static DateReading _at(DateReading date, int minute) {
     DueDate at(DueDate due) => DueDate(day: due.day, minuteOfDay: minute);
     final other = date.alternative;
@@ -291,6 +306,7 @@ class DateChooser {
       alternative: other == null ? null : at(other),
       start: date.start,
       end: date.end,
+      dayAssumed: date.dayAssumed,
     );
   }
 
