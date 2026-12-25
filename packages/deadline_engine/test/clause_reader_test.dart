@@ -2559,6 +2559,20 @@ void main() {
     ],
   });
 
+  only('a hope or a tag after a question gives no day', doubts, [
+    'What about OS assignment 2, friday is last date only na',
+    'What about OS assignment 2, friday is last date na',
+    'What about OS assignment 2, hope friday is last date',
+  ]);
+
+  table('no extension after a question', {
+    for (final comma in ['', ','])
+      'What about OS assignment 2, no extension$comma friday is last date': [
+        'question OS assignment 2 - -',
+        'confirmation OS assignment 2 8 -',
+      ],
+  });
+
   borrowed('a new date said of the task beside this one', {
     'Bring OS record, DBMS quiz moved to friday': ['OS record borrowed'],
     'Submit OS record, DBMS record moved to friday': ['OS record borrowed'],
