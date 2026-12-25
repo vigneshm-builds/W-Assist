@@ -1,0 +1,564 @@
+/// Finds what matters beside class work: fees, forms, interviews, events,
+/// bills, days off and news, in chats and in mails.
+library;
+
+import 'announcement.dart';
+import 'date_reader.dart';
+import 'general_words.dart';
+import 'lexicon.dart';
+import 'mail_sorter.dart';
+import 'model.dart';
+import 'replay.dart';
+
+final _lineOrSentence = RegExp(r'\n+|(?<=[.!?])\s+(?=[^\d\s])');
+final _abbreviation = RegExp(
+  r'(?:\b(?:rs|no|mr|mrs|ms|dr|prof|st|vs|a\.m|p\.m)|\b\p{L})\.$',
+  unicode: true,
+  caseSensitive: false,
+);
+final _word = RegExp(r"[\p{L}\p{N}&'’.+-]+", unicode: true);
+final _reply = RegExp(
+  r'^(?:\s*(?:re|fw|fwd|reminder|gentle reminder|final reminder|urgent|'
+  r'important|updated?|updated invitation|invitation|notice)\s*[:\-]\s*'
+  r'|\s*\[[^\]]*\]\s*)+',
+  caseSensitive: false,
+);
+final _by = words(
+  r'by|before|till|until|due|due on|due date|last date|closes?|'
+  r'closing|ends?|expires?|deadline',
+);
+const _dayName =
+    r'(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?';
+const _monthName =
+    r'(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|'
+    r'aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+
+/// The words of a date and of the time beside it, with what links them.
+final _dateText = words(
+  r'(?:(?:on|by|before|from|at|till|until|this|next|coming)\s+)*'
+  '(?:today|tomorrow|tmrw?|tonight|$_dayName|'
+  '\\d{1,2}(?:st|nd|rd|th)?\\s+$_monthName(?:\\s+\\d{4})?|'
+  '$_monthName\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?|'
+  r'\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?|'
+  r'\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm|a\.m\.?|p\.m\.?))',
+);
+
+/// A clock time that stands apart from its day.
+final _clock = RegExp(
+  r'(?<![\d:.])(1[0-2]|0?[1-9])(?:[:.]([0-5]\d))? ?(am|pm)\b',
+);
+
+class _Item {
+  final ChatMessage message;
+  final GeneralKind? kind;
+  final String title;
+  final DueDate? due;
+  final bool isUnclear, isMoved, isCancelled;
+
+  /// Whether the class reader asks about this message. It then counts only
+  /// for something that is known already, and the question goes.
+  bool isAsked = false;
+
+  _Item(
+    this.message, {
+    required this.kind,
+    required this.title,
+    required this.due,
+    this.isUnclear = false,
+    this.isMoved = false,
+    this.isCancelled = false,
+  });
+}
+
+class _Known {
+  final GeneralKind? kind;
+  Deadline deadline;
+
+  _Known(this.kind, this.deadline);
+}
+
+/// Everything in [messages]: class work as [replay] finds it, and beside it
+/// what is of general use. Mails are read only for the latter.
+ReplayResult replayAll({
+  required List<ChatMessage> messages,
+  required List<StudentEdit> edits,
+  required List<Subject> subjects,
+  required Lexicon lexicon,
+  Map<String, SenderRule> senders = const {},
+}) {
+  final (mails, chats) = (<ChatMessage>[], <ChatMessage>[]);
+  for (final m in messages) {
+    (isMailGroup(m.groupId) ? mails : chats).add(m);
+  }
+  final work = replay(
+    messages: chats,
+    edits: edits,
+    subjects: subjects,
+    lexicon: lexicon,
+  );
+  final reader = _GeneralReader(lexicon, edits, senders);
+  mails.forEach(reader.addMail);
+  final titled = reader.addChats(chats, work);
+  return reader.result(titled, work.questions);
+}
+
+class _GeneralReader {
+  final Lexicon lexicon;
+  final DateReader dates;
+  final Map<String, SenderRule> senders;
+  final Map<String, List<StudentEdit>> _edits = {};
+  final _undone = <(String, String)>{};
+  final _seen = <(String, String)>{};
+  final _known = <String, List<_Known>>{};
+  final _notices = <Finding>[], _unsure = <Finding>[];
+  final _items = <_Item>[];
+  final _answered = <String>{};
+
+  _GeneralReader(this.lexicon, List<StudentEdit> edits, this.senders)
+    : dates = DateReader(lexicon) {
+    for (final edit in edits) {
+      final id = switch (edit) {
+        Tick(:final deadlineId) ||
+        SetDate(:final deadlineId) ||
+        Dismiss(:final deadlineId) => deadlineId,
+        AnswerDeadline(:final questionId) => questionId,
+        _ => null,
+      };
+      if (id != null) (_edits[id] ??= []).add(edit);
+      if (edit is UndoChange) _undone.add((edit.deadlineId, edit.messageId));
+    }
+    for (final list in _edits.values) {
+      list.sort((a, b) => a.madeAt.compareTo(b.madeAt));
+    }
+  }
+
+  String _idOf(ChatMessage m, [int n = 0]) =>
+      n == 0 ? 'general:${m.id}' : 'general:${m.id}:$n';
+
+  List<String> _sentences(String text) {
+    final all = <String>[];
+    for (final part in text.split(_lineOrSentence)) {
+      if (part.trim().isEmpty) continue;
+      if (all.isNotEmpty && _abbreviation.hasMatch(all.last)) {
+        all.last = '${all.last} ${part.trim()}';
+      } else {
+        all.add(part.trim());
+      }
+    }
+    return all;
+  }
+
+  /// The days named in [text] that were not over when it was sent.
+  List<({DueDate due, bool isLast})> _days(String text, DateTime sentAt) {
+    final plain = lexicon
+        .normalise(text)
+        .replaceAll(RegExp(r'\btonight\b'), 'today');
+    final clocks = {
+      for (final c in _clock.allMatches(plain))
+        int.parse(c[1]!) % 12 * 60 +
+            int.parse(c[2] ?? '0') +
+            (c[3] == 'pm' ? 720 : 0),
+    };
+    final clock = clocks.length == 1 ? clocks.single : null;
+    return [
+      for (final d in dates.read(plain, sentAt))
+        if (!d.due.day.isBefore(
+          DateTime(sentAt.year, sentAt.month, sentAt.day),
+        ))
+          (
+            due: DueDate(
+              day: d.due.day,
+              minuteOfDay: d.due.minuteOfDay ?? clock,
+            ),
+            isLast: _by.hasMatch(
+              plain.substring(d.start < 24 ? 0 : d.start - 24, d.start),
+            ),
+          ),
+    ];
+  }
+
+  GeneralKind? _kindIn(String text) => kindWords.entries
+      .where((e) => e.value.hasMatch(text))
+      .map((e) => e.key)
+      .firstOrNull;
+
+  // Mails.
+
+  void addMail(ChatMessage mail) {
+    if (mail.deleted || !_seen.add((mail.groupId, mail.id))) return;
+    final (:subject, :preview) = mailParts(mail.text);
+    final sentences = _sentences('$subject\n$preview');
+    final days = [
+      for (final s in sentences)
+        for (final d in _days(s, mail.sentAt))
+          (
+            due: d.due,
+            isLast: d.isLast,
+            counts: _kindIn(s) != null || actionWords.hasMatch(s),
+          ),
+    ];
+    final id = _idOf(mail);
+    final rule = senders[mail.sender];
+    final isPicked = (_edits[id] ?? const []).any(
+      (e) => e is AnswerDeadline && e.isNew,
+    );
+    final sort = isPicked
+        ? MailSort.important
+        : sortMail(mail.text, hasDate: days.isNotEmpty, rule: rule);
+    if (sort == MailSort.promotion) return;
+    final title = _mailTitle(subject, sentences);
+    if (sort == MailSort.unsure) {
+      if (!_isDismissed(id)) _unsure.add(_finding(mail, id, title));
+      return;
+    }
+    // The day to act by comes before others, such as when an exam begins.
+    var likely = days.where((d) => d.counts && d.isLast).toList();
+    if (likely.isEmpty) likely = days.where((d) => d.counts).toList();
+    if (likely.isEmpty) likely = days;
+    likely.sort((a, b) => a.due.compareTo(b.due));
+    _items.add(
+      _Item(
+        mail,
+        kind: _kindIn(mail.text),
+        title: title,
+        due: likely.firstOrNull?.due,
+        isUnclear: {for (final d in likely) d.due.day}.length > 1,
+        isMoved: movedWords.hasMatch(mail.text),
+        isCancelled: cancelWords.hasMatch(mail.text),
+      ),
+    );
+  }
+
+  String _mailTitle(String subject, List<String> sentences) {
+    var title = subject.replaceFirst(_reply, '').trim();
+    if (title.isEmpty) title = subject.trim();
+    if (title.isEmpty) title = sentences.firstOrNull ?? 'Mail without subject';
+    return _short(title);
+  }
+
+  // Chats.
+
+  /// Reads what [work] did not, and gives its deadlines better names, such as
+  /// "Exam fee" for "fee".
+  List<Deadline> addChats(List<ChatMessage> chats, ReplayResult work) {
+    final taken = <(String, String), List<Deadline>>{};
+    for (final d in work.deadlines) {
+      for (final id in d.messageIds) {
+        (taken[(d.groupId, id)] ??= []).add(d);
+      }
+    }
+    final asked = {for (final q in work.questions) q.messageId};
+    final names = <Deadline, String>{};
+    for (final m in chats) {
+      if (m.deleted || !_seen.add((m.groupId, m.id))) continue;
+      final held = taken[(m.groupId, m.id)] ?? const [];
+      for (final item in _read(m)) {
+        final same = held.where((d) => d.due.day == item.due?.day);
+        if (same.isEmpty) {
+          _items.add(item..isAsked = asked.contains(m.id));
+          continue;
+        }
+        for (final d in same) {
+          final Topic(:subject, :unknownSubject, :kind) = d.topic;
+          final isNamed =
+              unknownSubject == null ||
+              item.title.toLowerCase().contains(unknownSubject.toLowerCase());
+          if (subject == null &&
+              isNamed &&
+              const {
+                null,
+                TaskKind.fee,
+                TaskKind.form,
+                TaskKind.other,
+              }.contains(kind)) {
+            names[d] ??= item.title;
+          }
+        }
+      }
+    }
+    return [
+      for (final d in work.deadlines)
+        names.containsKey(d) ? d.copyWith(title: names[d]) : d,
+    ];
+  }
+
+  Iterable<_Item> _read(ChatMessage m) sync* {
+    for (final sentence in _sentences(m.text)) {
+      final plain = lexicon.normalise(sentence);
+      if (sentence.length > 300 ||
+          sentence.contains('?') ||
+          asking.hasMatch(sentence) ||
+          notNews.hasMatch(plain) ||
+          advertWords.hasMatch(sentence) ||
+          lexicon.has('question', plain) ||
+          lexicon.has('hearsay', plain)) {
+        continue;
+      }
+      final day = _days(sentence, m.sentAt).firstOrNull?.due;
+      if (dayOff.hasMatch(sentence) && day != null ||
+          chatNews.hasMatch(sentence)) {
+        yield _Item(m, kind: null, title: _withoutDate(sentence), due: day);
+        continue;
+      }
+      final kind = _kindIn(sentence);
+      if (kind == null || kind == GeneralKind.study) continue;
+      final isMoved = movedWords.hasMatch(sentence);
+      final isCancelled = cancelWords.hasMatch(sentence);
+      if (day == null && !isMoved && !isCancelled) continue;
+      final isTold = actionWords.hasMatch(sentence);
+      if (kind == GeneralKind.travel && !isTold) continue;
+      yield _Item(
+        m,
+        kind: kind,
+        title: _name(sentence, kind),
+        due: day,
+        isMoved: isMoved,
+        isCancelled: isCancelled,
+      );
+    }
+  }
+
+  /// "TCS interview" or "Workshop on robotics".
+  String _name(String sentence, GeneralKind kind) {
+    final text = sentence.replaceAll(_dateText, ' | ');
+    final found = kindWords[kind]!.firstMatch(text);
+    if (found == null) return _withoutDate(sentence);
+    bool fits(String w) =>
+        !notName.hasMatch(w) && !RegExp(r'^[\d.]+$').hasMatch(w);
+    final before = <String>[];
+    var gapEnd = found.start;
+    for (final w
+        in _word.allMatches(text.substring(0, found.start)).toList().reversed) {
+      final gap = text.substring(w.end, gapEnd);
+      if (gap.trim().isNotEmpty || !fits(w[0]!) || before.length == 3) break;
+      before.insert(0, w[0]!);
+      gapEnd = w.start;
+    }
+    final about = RegExp(
+      r'^\s+(?:on|for|with|about|at)\s+((?:[\p{L}&-]+\s*){1,4})',
+      unicode: true,
+    ).firstMatch(text.substring(found.end));
+    final after = <String>[];
+    for (final w in _word.allMatches(about?[1] ?? '')) {
+      if (!fits(w[0]!) || actionWords.hasMatch(w[0]!)) break;
+      after.add(w[0]!);
+    }
+    final link = about == null || after.isEmpty
+        ? ''
+        : ' ${_word.firstMatch(about[0]!)![0]} ${after.join(' ')}';
+    return _short([...before, found[0]!.trim()].join(' ') + link);
+  }
+
+  String _withoutDate(String sentence) {
+    final cut = sentence
+        .replaceAll(_dateText, ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .replaceAll(RegExp(r'^[\s,.:;!-]+|[\s,.:;!-]+$'), '')
+        .replaceFirst(
+          RegExp(r'^(?:is|are|will be)\s+(?:an?\s+)?', caseSensitive: false),
+          '',
+        );
+    return _short(cut.isEmpty ? sentence.trim() : cut);
+  }
+
+  // Both.
+
+  String _short(String title) {
+    final line = title.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (line.length <= 80) return line;
+    final cut = line.lastIndexOf(' ', 78);
+    return '${line.substring(0, cut < 40 ? 78 : cut)}…';
+  }
+
+  Finding _finding(ChatMessage m, String id, String title) => Finding(
+    id: id,
+    groupId: m.groupId,
+    messageId: m.id,
+    title: title,
+    sender: m.sender,
+    at: m.sentAt,
+    ticked:
+        (_edits[id] ?? const []).whereType<Tick>().lastOrNull?.ticked ?? false,
+  );
+
+  bool _isDismissed(String id) =>
+      (_edits[id] ?? const []).any((e) => e is Dismiss);
+
+  Set<String> _names(String title) => {
+    for (final w in _word.allMatches(
+      title.toLowerCase().replaceAll(_reply, ''),
+    ))
+      if (!notName.hasMatch(w[0]!) &&
+          !movedWords.hasMatch(w[0]!) &&
+          !cancelWords.hasMatch(w[0]!) &&
+          !RegExp(r'^[\d.]+$').hasMatch(w[0]!))
+        w[0]!.replaceAll(RegExp(r'[.]+$|s$'), ''),
+  };
+
+  /// The open item that [item] tells more about.
+  _Known? _match(_Item item) {
+    final said = _names(item.title);
+    final isMail = isMailGroup(item.message.groupId);
+    final open = [
+      for (final k in _known[item.message.groupId] ?? const <_Known>[])
+        if (k.kind == item.kind &&
+            k.deadline.status != DeadlineStatus.dismissed &&
+            (!isMail || k.deadline.history.first.sender == item.message.sender))
+          k,
+    ];
+    final same = [
+      for (final k in open)
+        if (_isSame(said, _names(k.deadline.title), isMail)) k,
+    ];
+    if (same.isNotEmpty) return same.last;
+    // "Your interview is rescheduled" beside the only one there is.
+    final isChange = item.isMoved || item.isCancelled;
+    if (!isChange || item.kind == null || open.length != 1) return null;
+    return isMail || said.length <= 1 ? open.single : null;
+  }
+
+  bool _isSame(Set<String> a, Set<String> b, bool isMail) {
+    if (a.isEmpty || b.isEmpty) return false;
+    if (isMail) return a.length == b.length && a.containsAll(b);
+    return a.containsAll(b) || b.containsAll(a);
+  }
+
+  void _apply(_Item item, int n) {
+    final m = item.message;
+    final known = _match(item);
+    final id = _idOf(m, n);
+    if (item.isAsked) {
+      if (known == null) return;
+      _answered.add(m.id);
+    }
+    if (known == null) {
+      final due = item.due;
+      if (due == null) {
+        if (!_isDismissed(id)) _notices.add(_finding(m, id, item.title));
+        return;
+      }
+      (_known[m.groupId] ??= []).add(
+        _Known(
+          item.kind,
+          Deadline(
+            id: id,
+            groupId: m.groupId,
+            topic: const Topic(
+              subject: null,
+              kind: TaskKind.other,
+              number: null,
+              unknownSubject: null,
+            ),
+            title: item.title,
+            due: due,
+            status: item.isCancelled
+                ? DeadlineStatus.cancelled
+                : DeadlineStatus.open,
+            ticked: false,
+            flags: {if (item.isUnclear) DeadlineFlag.checkDate},
+            reminderDates: [due],
+            history: [
+              HistoryEntry(
+                messageId: m.id,
+                sender: m.sender,
+                at: m.sentAt,
+                from: null,
+                to: due,
+                reasons: const [],
+              ),
+            ],
+            messageIds: {m.id},
+            revision: 0,
+          ),
+        ),
+      );
+      return;
+    }
+    final d = known.deadline;
+    if (_undone.contains((d.id, m.id))) return;
+    final to = item.isCancelled
+        ? null
+        : item.due == null
+        ? d.due
+        : keepingTime(item.due!, d.due);
+    final isChange = to != d.due || d.status == DeadlineStatus.cancelled;
+    known.deadline = d.copyWith(
+      due: to ?? d.due,
+      status: to == null ? DeadlineStatus.cancelled : DeadlineStatus.open,
+      flags: {
+        if (item.isMoved && item.due == null) DeadlineFlag.postponedNoDate,
+        if (item.isUnclear) DeadlineFlag.checkDate,
+      },
+      reminderDates: [to ?? d.due],
+      history: [
+        ...d.history,
+        HistoryEntry(
+          messageId: m.id,
+          sender: m.sender,
+          at: m.sentAt,
+          from: d.due,
+          to: to,
+          reasons: [isMailGroup(m.groupId) ? 'same sender' : 'same name'],
+        ),
+      ],
+      messageIds: {...d.messageIds, m.id},
+      revision: isChange ? d.revision + 1 : d.revision,
+    );
+  }
+
+  Deadline _edited(Deadline d) {
+    var out = d;
+    for (final edit in _edits[d.id] ?? const <StudentEdit>[]) {
+      out = switch (edit) {
+        Tick(:final ticked) => out.copyWith(ticked: ticked),
+        Dismiss() => out.copyWith(status: DeadlineStatus.dismissed),
+        // A message that came later knows better.
+        SetDate(:final due, :final madeAt)
+            when !d.history.any(
+              (h) => h.from != null && h.from != h.to && h.at.isAfter(madeAt),
+            ) =>
+          out.copyWith(
+            due: due,
+            status: DeadlineStatus.open,
+            flags: const {},
+            reminderDates: [due],
+          ),
+        _ => out,
+      };
+    }
+    return identical(out, d) ? d : out.copyWith(revision: d.revision + 1);
+  }
+
+  ReplayResult result(List<Deadline> work, List<Question> questions) {
+    final order = _items.indexed.toList()
+      ..sort((a, b) {
+        final byTime = a.$2.message.sentAt.compareTo(b.$2.message.sentAt);
+        return byTime != 0 ? byTime : a.$1.compareTo(b.$1);
+      });
+    final counts = <(String, String), int>{};
+    for (final (_, item) in order) {
+      final key = (item.message.groupId, item.message.id);
+      final n = counts[key] ?? 0;
+      counts[key] = n + 1;
+      _apply(item, n);
+    }
+    int byTime(Finding a, Finding b) => a.at.compareTo(b.at);
+    return ReplayResult(
+      deadlines:
+          [
+            ...work,
+            for (final list in _known.values)
+              for (final k in list) _edited(k.deadline),
+          ]..sort((a, b) {
+            final byDue = a.due.compareTo(b.due);
+            return byDue != 0 ? byDue : a.id.compareTo(b.id);
+          }),
+      questions: [
+        for (final q in questions)
+          if (!_answered.contains(q.messageId)) q,
+      ],
+      notices: _notices..sort(byTime),
+      unsure: _unsure..sort(byTime),
+    );
+  }
+}

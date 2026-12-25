@@ -480,22 +480,76 @@ class AddByHand extends StudentEdit {
   List<Object?> get _content => [id, groupId, title, due];
 }
 
+/// Something worth knowing, or worth a look, that has no date.
+class Finding {
+  final String id;
+  final String groupId;
+  final String messageId;
+  final String title;
+  final String sender;
+  final DateTime at;
+  final bool ticked;
+
+  const Finding({
+    required this.id,
+    required this.groupId,
+    required this.messageId,
+    required this.title,
+    required this.sender,
+    required this.at,
+    this.ticked = false,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      other is Finding &&
+      other.id == id &&
+      other.groupId == groupId &&
+      other.title == title &&
+      other.sender == sender &&
+      other.at == at &&
+      other.ticked == ticked;
+
+  @override
+  int get hashCode => Object.hash(id, groupId, title, at, ticked);
+
+  @override
+  String toString() => 'Finding($id, $title)';
+}
+
 /// Everything the engine knows after reading the messages.
 class ReplayResult {
   final List<Deadline> deadlines;
   final List<Question> questions;
 
-  const ReplayResult({required this.deadlines, required this.questions});
+  /// What matters but has no date, oldest first.
+  final List<Finding> notices;
+
+  /// Mails that may matter or not, oldest first.
+  final List<Finding> unsure;
+
+  const ReplayResult({
+    required this.deadlines,
+    required this.questions,
+    this.notices = const [],
+    this.unsure = const [],
+  });
 
   @override
   bool operator ==(Object other) =>
       other is ReplayResult &&
       _sameList(other.deadlines, deadlines) &&
-      _sameList(other.questions, questions);
+      _sameList(other.questions, questions) &&
+      _sameList(other.notices, notices) &&
+      _sameList(other.unsure, unsure);
 
   @override
-  int get hashCode =>
-      Object.hash(Object.hashAll(deadlines), Object.hashAll(questions));
+  int get hashCode => Object.hash(
+    Object.hashAll(deadlines),
+    Object.hashAll(questions),
+    Object.hashAll(notices),
+    Object.hashAll(unsure),
+  );
 
   @override
   String toString() => 'ReplayResult($deadlines, $questions)';

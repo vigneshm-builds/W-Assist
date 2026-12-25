@@ -1,0 +1,295 @@
+import 'dart:io';
+
+import 'package:deadline_engine/deadline_engine.dart';
+import 'package:test/test.dart';
+
+void main() {
+  final lexicon = Lexicon.fromJson(File('lib/lexicon.json').readAsStringSync());
+
+  ReplayResult read(
+    List<String> texts, {
+    List<StudentEdit> edits = const [],
+    String group = 'g',
+    List<String>? from,
+    Map<String, SenderRule> senders = const {},
+  }) => replayAll(
+    messages: [
+      for (final (i, text) in texts.indexed)
+        ChatMessage(
+          id: 'm$i',
+          groupId: group,
+          sender: from?[i] ?? 'College',
+          text: text,
+          sentAt: DateTime(2027, 1, 4, 9 + i),
+          source: MessageSource.notification,
+          edited: false,
+          deleted: false,
+        ),
+    ],
+    edits: edits,
+    subjects: const [],
+    lexicon: lexicon,
+    senders: senders,
+  );
+
+  String line(Deadline d) => [
+    d.title,
+    d.due.day.day,
+    if (d.due.minuteOfDay case final m?) m ~/ 60,
+    if (d.status != DeadlineStatus.open) d.status.name,
+  ].join(' | ');
+
+  /// The dated ones, then "!" and those without a date, then "?" and unsure.
+  List<String> list(ReplayResult r) => [
+    ...r.deadlines.map(line),
+    for (final n in r.notices) '! ${n.title}',
+    for (final n in r.unsure) '? ${n.title}',
+  ];
+
+  test('general things in a chat', () {
+    for (final (text, expected) in [
+      ('The exam fee must be paid before 30 Jan 5 pm', ['exam fee | 30 | 17']),
+      ('Exam registration closes on 12 Jan', ['Exam registration | 12']),
+      ('Your interview is scheduled on 5 Jan at 10 am', ['interview | 5 | 10']),
+      ('TCS interview on 15 Jan 9 am', ['TCS interview | 15 | 9']),
+      (
+        'Electricity bill of Rs 840 is due on 13 Jan',
+        ['Electricity bill | 13'],
+      ),
+      ('Hostel fee last date 14 Jan', ['Hostel fee | 14']),
+      ('Workshop on robotics on 6 Jan 2 pm', ['Workshop on robotics | 6 | 14']),
+      ('College is closed on 15 Jan', ['College is closed | 15']),
+      ('Tomorrow class will be in room 204', ['class will be in room 204 | 5']),
+      ('Class shifted to room 204', ['! Class shifted to room 204']),
+      ('Results are out', ['! Results are out']),
+      (
+        'Passport appointment on 8 Jan 11 am',
+        ['Passport appointment | 8 | 11'],
+      ),
+      ('The bus leaves on 9 Jan 6 am', ['bus | 9 | 6']),
+      ('Tomorrow meeting at 4 pm with HOD', ['meeting | 5 | 16']),
+      ('Tomorrow is a holiday', ['holiday | 5']),
+      ('Hackathon registration ends tonight', ['Hackathon registration | 4']),
+      ('NPTEL registration last date 12 Jan', ['NPTEL registration | 12']),
+      ('Placement drive on 20 Jan', ['Placement drive | 20']),
+    ]) {
+      expect(list(read([text])), expected, reason: text);
+    }
+  });
+
+  test('talk in a chat is left out', () {
+    for (final text in [
+      'When is the interview?',
+      'I have an interview tomorrow',
+      'my bus leaves at 5 pm',
+      'I think there is a workshop on 6 Jan',
+      'Sale ends 31 Jan! 50% off',
+      'See you on Friday',
+      'the meeting was good yesterday',
+      'lets have a meeting tomorrow',
+      'if the trip is on 9 Jan I will come',
+      'good morning everyone',
+      'Is tomorrow a holiday',
+      'interview went well',
+    ]) {
+      expect(list(read([text])), isEmpty, reason: text);
+    }
+  });
+
+  test('class work stays as it was', () {
+    expect(list(read(['DBMS assignment due 13 Jan', 'os test tomorrow'])), [
+      'os quiz | 5',
+      'DBMS assignment | 13',
+    ]);
+    // A fee for an exam does not move the exam.
+    expect(list(read(['exam on 20 Jan', 'exam fee due 12 Jan'])), [
+      'exam fee | 12',
+      'exam | 20',
+    ]);
+  });
+
+  test('a later message changes a general item, and undo takes it back', () {
+    const texts = [
+      'Workshop on robotics on 6 Jan 2 pm',
+      'TCS interview on 15 Jan 9 am',
+      'Workshop is postponed to 8 Jan',
+      'TCS interview cancelled',
+    ];
+    final r = read(texts);
+    expect(r.questions, isEmpty);
+    expect(list(r), [
+      'Workshop on robotics | 8 | 14',
+      'TCS interview | 15 | 9 | cancelled',
+    ]);
+    final workshop = r.deadlines.first;
+    expect(workshop.history, hasLength(2));
+    final at = DateTime(2027, 1, 4, 20);
+    expect(
+      list(
+        read(
+          texts,
+          edits: [
+            UndoChange(madeAt: at, deadlineId: workshop.id, messageId: 'm2'),
+            Dismiss(madeAt: at, deadlineId: r.deadlines.last.id),
+          ],
+        ),
+      ),
+      ['Workshop on robotics | 6 | 14', 'TCS interview | 15 | 9 | dismissed'],
+    );
+  });
+
+  final mail = mailGroupId('com.google.android.gm', 'a');
+
+  test('mails are listed by their subject, on the day to act by', () {
+    for (final (text, expected) in [
+      (
+        'Exam fee payment\nThe exam begins on 25 Jan. Pay the fee before '
+            '12 Jan 5 pm.',
+        'Exam fee payment | 12 | 17',
+      ),
+      (
+        'Re: Your interview with Infosys\nIt is scheduled on 8 Jan at 10 am.',
+        'Your interview with Infosys | 8 | 10',
+      ),
+      (
+        'New assignment: DBMS record\nDue 13 Jan, 11:59 pm',
+        'New assignment: DBMS record | 13 | 23',
+      ),
+      (
+        'Hall ticket available\nDownload it from the portal.',
+        '! Hall ticket available',
+      ),
+    ]) {
+      expect(list(read([text], group: mail)), [expected], reason: text);
+    }
+  });
+
+  test('only the same sender changes a mail', () {
+    const texts = [
+      'Interview schedule\nYour interview is on 8 Jan at 10 am.',
+      'Interview postponed\nYour interview is rescheduled to 11 Jan.',
+    ];
+    expect(list(read(texts, group: mail, from: ['Infosys', 'Infosys'])), [
+      'Interview schedule | 11 | 10',
+    ]);
+    expect(list(read(texts, group: mail, from: ['Infosys', 'TCS'])), [
+      'Interview schedule | 8 | 10',
+      'Interview postponed | 11',
+    ]);
+  });
+
+  test('what the student decides about a mail and its sender', () {
+    const texts = ['Hello from the club\nWe did many things this month.'];
+    final r = read(texts, group: mail);
+    expect(list(r), ['? Hello from the club']);
+    final id = r.unsure.single.id, at = DateTime(2027, 1, 4, 20);
+    List<String> after(StudentEdit edit) =>
+        list(read(texts, group: mail, edits: [edit]));
+    expect(
+      after(
+        AnswerDeadline(
+          madeAt: at,
+          questionId: id,
+          deadlineId: null,
+          isNew: true,
+        ),
+      ),
+      ['! Hello from the club'],
+    );
+    expect(after(Dismiss(madeAt: at, deadlineId: id)), isEmpty);
+    for (final (rule, expected) in [
+      (SenderRule.always, ['! Hello from the club']),
+      (SenderRule.never, <String>[]),
+    ]) {
+      expect(
+        list(read(texts, group: mail, senders: {'College': rule})),
+        expected,
+      );
+    }
+  });
+
+  test('sorting of mails', () {
+    final wrong = <String>[];
+    void check(MailSort expected, List<String> mails) {
+      for (final text in mails) {
+        final r = read([text], group: mail);
+        final got = r.unsure.isNotEmpty
+            ? MailSort.unsure
+            : r.deadlines.isEmpty && r.notices.isEmpty
+            ? MailSort.promotion
+            : MailSort.important;
+        if (got != expected) wrong.add('${got.name}: $text');
+      }
+    }
+
+    check(MailSort.important, [
+      'Semester fee reminder\nThe last date to pay is 12 Jan.',
+      'Hall tickets issued\nCollect your hall ticket from the office.',
+      'Your exam timetable\nThe end semester timetable is attached.',
+      'Results published\nThe results of the November exams are out.',
+      'Placement: Zoho drive\nRegister on the portal by 9 Jan 6 pm.',
+      'You have been shortlisted\nCongratulations! The next round is on 8 Jan.',
+      'Interview invitation\nWe would like to invite you for an interview.',
+      'Offer letter\nPlease find your offer letter attached.',
+      'Your application status\nWe regret to inform you.',
+      'Electricity bill generated\nAmount Rs 1,240 due on 15 Jan.',
+      'Credit card statement\nYour payment is due on 18 Jan.',
+      'Payment failed\nYour EMI could not be processed.',
+      'Your account will be suspended\nComplete your KYC before 20 Jan.',
+      'Flight details\nYour flight departs at 6 am on 14 Jan.',
+      'Your train ticket\nTrain 12621 departs on 16 Jan at 10 pm.',
+      'Appointment confirmed\nDr Rao, 7 Jan at 11 am.',
+      'Meeting tomorrow at 10 am\nPlease join with the link.',
+      'Scholarship application\nSubmit the documents before 30 Jan.',
+      'Class cancelled\nThe class at 2 pm is cancelled.',
+      'College closed\nThe college will remain closed on 15 Jan.',
+      'Library book overdue\nPlease return the book.',
+      'Project review\nThe second review is scheduled on 11 Jan.',
+      'Assignment 2 posted\nDue 13 Jan',
+      'Internship offer\nConfirm by 10 Jan.',
+      'Rent reminder\nRent for January is due.',
+      'Workshop registration\nThe registration closes on 9 Jan.',
+      'Passport appointment\nReport at 9 am on 12 Jan.',
+      'Action required\nVerify your documents on the portal.',
+      'Insurance premium\nYour premium is due on 20 Jan. Unsubscribe',
+      'Netflix\nYour payment was declined.',
+      'Booking confirmation\nPNR 4512345678, 12 Jan 21:10',
+      'Exam centre changed\nYour exam is now at block B on 19 Jan.',
+    ]);
+    check(MailSort.promotion, [
+      'Flat 50% off on shoes\nShop now',
+      'The big sale is live\nUp to 70% off',
+      'Your weekly digest\nTop stories for you',
+      'New arrivals\nExplore our winter collection',
+      'Get cashback on your next order',
+      'Upgrade to Premium\nGo premium for less',
+      'Jobs for you\n30 new jobs match your profile',
+      'Arun liked your post',
+      'You have 3 new followers',
+      'Items left in your cart\nStill thinking about it?',
+      'Black Friday deals',
+      'Pre-approved personal loan for you',
+      'Refer a friend\nEarn Rs 500',
+      'Win exciting prizes',
+      'Our newsletter\nWhat is new this month',
+      'People you may know',
+      'Free delivery on all orders today',
+      'Recommended for you: 5 new shows',
+      'Use code SAVE20\nOffer ends tonight',
+      'Gift cards for everyone',
+    ]);
+    check(MailSort.unsure, [
+      'Last date to register\nGet 50% off, register before 12 Jan',
+      'Webinar on AI on 9 Jan\nEarly bird discounts inside',
+      'Your order has been shipped\nIt is on the way.',
+      'Hello\nHow are you?',
+      'Notes from today',
+      'Rs 500 debited from your account',
+      'Course enrolment closes on 9 Jan\nEnroll now and save big',
+      'Thank you for visiting us',
+      'Documents\nPlease see the attachment.',
+      'Welcome to the portal',
+    ]);
+    expect(wrong, isEmpty, reason: wrong.join('\n'));
+  });
+}

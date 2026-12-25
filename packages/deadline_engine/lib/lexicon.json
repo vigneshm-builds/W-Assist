@@ -143,7 +143,16 @@
     "form": "form",
     "forms": "form",
     "registration": "form",
-    "registrations": "form"
+    "registrations": "form",
+    "exam fee": "fee",
+    "exam fees": "fee",
+    "examination fee": "fee",
+    "examination fees": "fee",
+    "exam registration": "form",
+    "exam registrations": "form",
+    "exam form": "form",
+    "exam forms": "form",
+    "exam application": "form"
   },
   "categories": {
     "today": ["today", "innaiku"],
