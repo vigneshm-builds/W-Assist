@@ -632,9 +632,12 @@ List<DueDate> _datesIn(DateReading reading) => [
 ];
 
 /// Whether "lab" can be short for [deadline].
-bool _isLabWork(Deadline deadline) =>
-    deadline.topic.kind == TaskKind.exam ||
-    deadline.topic.kind == TaskKind.record;
+bool _isLabWork(Deadline deadline) => const {
+  TaskKind.exam,
+  TaskKind.record,
+  TaskKind.practical,
+  TaskKind.viva,
+}.contains(deadline.topic.kind);
 
 /// Whether [due] is one of the dates [reading] may mean.
 bool _names(DateReading reading, DueDate due) =>

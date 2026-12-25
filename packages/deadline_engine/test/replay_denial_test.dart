@@ -679,7 +679,12 @@ void main() {
     });
   });
 
-  for (final work in ['DBMS lab exam', 'DBMS lab record']) {
+  for (final work in [
+    'DBMS lab exam',
+    'DBMS lab record',
+    'DBMS practical',
+    'DBMS viva',
+  ]) {
     group('after "$work cancelled"', () {
       List<QuestionKind> after(String text, {int day = 5}) => kinds(
         run([
