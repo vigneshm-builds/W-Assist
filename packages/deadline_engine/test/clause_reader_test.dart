@@ -2369,7 +2369,15 @@ void main() {
     'DBMS quiz postponed to thursday due to friday holiday': [
       'change DBMS quiz - 7 -',
     ],
-    'DBMS quiz friday. Bandh postponed': ['newDeadline DBMS quiz - 8 -'],
+    // The word is still not the task before it.
+    'DBMS quiz friday. Bandh postponed': [
+      'newDeadline DBMS quiz - 8 -',
+      'postponedNoDate Bandh - - - -',
+    ],
+    'DBMS quiz tomorrow. Due to strike postponed to friday': [
+      'newDeadline DBMS quiz - 5 -',
+      'change DBMS quiz - 8 -',
+    ],
   });
 
   table('the new day after the reason', {
