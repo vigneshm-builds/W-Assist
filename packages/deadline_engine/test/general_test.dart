@@ -178,6 +178,96 @@ void main() {
     ]);
   });
 
+  test('everyday college and home messages', () {
+    for (final (text, expected) in [
+      ('Bus pass renewal last date 8 Jan', 'Bus pass renewal | 8'),
+      (
+        'TCS drive on 12 Jan, register before 8 Jan 5 pm in the portal',
+        'TCS drive | 8 | 17',
+      ),
+      (
+        'Sports day on 28 Jan, give your names before 20 Jan',
+        'Sports day | 20',
+      ),
+      ('NSS camp from 20 Jan to 26 Jan', 'NSS camp | 20'),
+      (
+        'Tomorrow is a working day, follow Monday timetable',
+        'working day, follow Monday timetable | 5',
+      ),
+      ('ID card photo session on Wednesday at 11 am', 'ID card photo | 6 | 11'),
+      ('Class shifted to LH 204 today', 'Class shifted to LH 204 | 4'),
+      ('Maths class tomorrow at 8 am sharp', 'Maths class | 5 | 8'),
+      ('Library books must be returned by 20 Jan', 'Library books | 20'),
+      ('Semester starts from 18 Jan', 'Semester starts | 18'),
+      ('Dress code formals tomorrow', 'Dress code formals | 5'),
+      ('Wifi will be down on Sunday', 'Wifi will be down | 10'),
+      ('Power cut tomorrow from 9 am to 5 pm', 'Power cut | 5'),
+      ('Vaccination drive on 11 Jan', 'Vaccination drive | 11'),
+      ('Alumni meet on 24 Jan', 'Alumni meet | 24'),
+      (
+        'IV to Chennai on 22 Jan, reach college by 5 am',
+        'IV to Chennai | 22 | 5',
+      ),
+      ('Nalaiku college leave', 'Nalaiku college leave | 5'),
+      ('Bring your certificates tomorrow', 'certificates | 5'),
+      ('Classes start at 06:30 tomorrow', 'Classes start at 06:30 | 5 | 6'),
+      ('Meet the HOD before Thursday', 'Meet the HOD | 7'),
+      ('Todays 2nd hour is cancelled', '! Todays 2nd hour is cancelled'),
+    ]) {
+      expect(list(read([text])), [expected], reason: text);
+    }
+    for (final text in [
+      'Ravi birthday on 9 Jan',
+      'I will come on Friday',
+      'My flight is on 12 Jan',
+      'Treat on Friday',
+      'Lunch at 1 pm tomorrow',
+      'Meet me tomorrow',
+      'Upload it in google drive by tomorrow',
+      'Interview went well today',
+      'She has an interview on Friday',
+      'Train is late today',
+    ]) {
+      expect(list(read([text])), isEmpty, reason: text);
+    }
+  });
+
+  test('an event is reminded for besides the day to register', () {
+    final d = read(['TCS drive on 12 Jan, register before 8 Jan 5 pm'])
+        .deadlines
+        .single;
+    expect(d.reminderDates.map((r) => r.day.day), [8, 12]);
+    expect(d.flags, isEmpty);
+  });
+
+  test('everyday mails', () {
+    for (final (text, expected) in [
+      (
+        'Flight confirmation\nChennai to Delhi 12 Jan 06:10',
+        'Flight confirmation | 12 | 6',
+      ),
+      (
+        'Internship offer from Zoho\nJoin on 1 Feb. Reply by 10 Jan',
+        'Internship offer from Zoho | 10',
+      ),
+      ('Library: book due\nReturn by 8 Jan', 'Library: book due | 8'),
+      (
+        'Policy renewal reminder\nExpires on 25 Jan',
+        'Policy renewal reminder | 25',
+      ),
+      ('Attendance below 75%\nMeet your mentor', '! Attendance below 75%'),
+    ]) {
+      expect(list(read([text], group: mail)), [expected], reason: text);
+    }
+  });
+
+  test('what a text is about', () {
+    expect(generalKindOf('Hostel fee'), GeneralKind.payment);
+    expect(generalKindOf('No classes tomorrow'), GeneralKind.dayOff);
+    expect(generalKindOf('Workshop on robotics'), GeneralKind.event);
+    expect(generalKindOf('Good morning'), isNull);
+  });
+
   test('a warning about cancelling does not cancel', () {
     for (final text in [
       'Pay the exam fee by 8 Jan, otherwise your registration will be '

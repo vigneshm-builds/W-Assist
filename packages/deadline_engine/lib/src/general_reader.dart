@@ -54,6 +54,29 @@ final _to = RegExp(
   r'(?:the\s+)?(?:[a-z]+day,?\s+)?$',
 );
 
+/// "from 20 Jan to 26 Jan" is one thing that begins on the first day.
+final _range = RegExp(
+  r'\bfrom\b.*(?:\bto\b|\btill\b|\buntil\b|-)',
+  caseSensitive: false,
+);
+
+final _early = RegExp(r'(?<![\d:.])(0[1-9]):([0-5]\d)(?!\d| ?(?:am|pm)\b)');
+
+/// Money asked for without a word such as "fee".
+final _payFor = RegExp(
+  r'^\W*(?:please |kindly |everyone )?pay (?:rs\.? ?|inr ?|₹ ?)?\d+',
+  caseSensitive: false,
+);
+
+final _asOtherDay = RegExp(r'time ?table|day order', caseSensitive: false);
+
+/// Links that lead nowhere once the date is gone.
+final _loose = RegExp(
+  r'(?:[\s,;:-]+(?:to|from|at|on|by|for|before|and|in|till|until|is|are|due|'
+  r'last date|last day|on or before|or|sharp|da|di|pa|machi|guys))+$',
+  caseSensitive: false,
+);
+
 /// A clock time that stands apart from its day.
 final _clock = RegExp(
   r'(?<![\d:.])(1[0-2]|0?[1-9])(?:[:.]([0-5]\d))? ?(am|pm)\b',
@@ -67,6 +90,9 @@ class _Item {
 
   /// Every day it could be about, in order. All of them are reminded for.
   final List<DueDate> days;
+
+  /// Told as it is, not named after a kind of thing.
+  final bool isNews;
   final bool isUnclear, isMoved, isCancelled;
 
   /// Whether the class reader asks about this message. It then counts only
@@ -79,6 +105,7 @@ class _Item {
     required this.title,
     required this.due,
     this.days = const [],
+    this.isNews = false,
     this.isUnclear = false,
     this.isMoved = false,
     this.isCancelled = false,
@@ -190,6 +217,11 @@ class _GeneralReader {
             (c[3] == 'pm' ? 720 : 0),
     };
     final clock = clocks.length == 1 ? clocks.single : null;
+    // "06:10" is written like that in the morning only.
+    final early = _early.allMatches(plain).toList();
+    final morning = early.length == 1
+        ? int.parse(early[0][1]!) * 60 + int.parse(early[0][2]!)
+        : null;
     return [
       for (final d in dates.read(plain, sentAt))
         if (!d.due.day.isBefore(
@@ -198,7 +230,12 @@ class _GeneralReader {
           (
             due: DueDate(
               day: d.due.day,
-              minuteOfDay: d.due.minuteOfDay ?? clock,
+              minuteOfDay:
+                  morning != null &&
+                      (d.due.minuteOfDay == null ||
+                          d.due.minuteOfDay! % 720 == morning % 720)
+                  ? morning
+                  : d.due.minuteOfDay ?? clock,
             ),
             isLast: _by.hasMatch(_before(plain, d.start)),
             isNew: _to.hasMatch(_before(plain, d.start)),
@@ -243,6 +280,7 @@ class _GeneralReader {
             counts:
                 _kindIn(s) != null ||
                 actionWords.hasMatch(s) ||
+                askWords.hasMatch(s) ||
                 _itIs.hasMatch(s),
           ),
     ];
@@ -323,12 +361,13 @@ class _GeneralReader {
               item.title.toLowerCase().contains(unknownSubject.toLowerCase());
           if (subject == null &&
               isNamed &&
-              const {
-                null,
-                TaskKind.fee,
-                TaskKind.form,
-                TaskKind.other,
-              }.contains(kind)) {
+              (item.isNews ||
+                  const {
+                    null,
+                    TaskKind.fee,
+                    TaskKind.form,
+                    TaskKind.other,
+                  }.contains(kind))) {
             names[d] ??= item.title;
           }
         }
@@ -353,14 +392,42 @@ class _GeneralReader {
         continue;
       }
       final days = _days(sentence, m.sentAt);
-      final day = _newDay(sentence, days) ?? days.firstOrNull?.due;
-      if (dayOff.hasMatch(sentence) && day != null ||
+      final moved = _newDay(sentence, days);
+      // The day to act by counts, and the day of the event is reminded for.
+      final last = days.where((d) => d.isLast).firstOrNull;
+      final day = moved ?? (last ?? days.firstOrNull)?.due;
+      final isRange = last == null && _range.hasMatch(sentence);
+      final all = moved != null || isRange
+          ? [?day]
+          : ([for (final d in days) d.due]..sort((a, b) => a.compareTo(b)));
+      final kind = _kindIn(sentence);
+      _Item news() => _Item(
+        m,
+        kind: null,
+        title: _withoutDate(sentence),
+        due: day,
+        days: dayOff.hasMatch(plain) ? all : [?day],
+        isNews: true,
+      );
+      if (dayOff.hasMatch(plain) && day != null ||
           chatNews.hasMatch(sentence)) {
-        yield _Item(m, kind: null, title: _withoutDate(sentence), due: day);
+        yield news();
         continue;
       }
-      final kind = _kindIn(sentence);
-      if (kind == null || kind == GeneralKind.study) continue;
+      if (day != null && _payFor.hasMatch(sentence)) {
+        yield _Item(
+          m,
+          kind: GeneralKind.payment,
+          title: _withoutDate(sentence),
+          due: day,
+          days: all,
+        );
+        continue;
+      }
+      if (kind == null || kind == GeneralKind.study) {
+        if (day != null && datedNews.hasMatch(sentence)) yield news();
+        continue;
+      }
       final isMoved = movedWords.hasMatch(sentence);
       final isCancelled = _cancels(sentence, m.text);
       if (day == null && !isMoved && !isCancelled) continue;
@@ -371,6 +438,8 @@ class _GeneralReader {
         kind: kind,
         title: _name(sentence, kind),
         due: day,
+        days: all,
+        isUnclear: last == null && {for (final d in all) d.day}.length > 1,
         isMoved: isMoved,
         isCancelled: isCancelled,
       );
@@ -394,7 +463,7 @@ class _GeneralReader {
       gapEnd = w.start;
     }
     final about = RegExp(
-      r'^\s+(?:on|for|with|about|at)\s+((?:[\p{L}&-]+\s*){1,4})',
+      r'^\s+(?:on|for|with|about|at|by|to)\s+((?:[\p{L}&-]+\s*){1,4})',
       unicode: true,
     ).firstMatch(text.substring(found.end));
     final after = <String>[];
@@ -405,14 +474,22 @@ class _GeneralReader {
     final link = about == null || after.isEmpty
         ? ''
         : ' ${_word.firstMatch(about[0]!)![0]} ${after.join(' ')}';
-    return _short([...before, found[0]!.trim()].join(' ') + link);
+    final name = found[0]!.trim().replaceFirst(
+      RegExp(r'^(?:your|the|all|my|this|an?) ', caseSensitive: false),
+      '',
+    );
+    return _short([...before, name].join(' ') + link);
   }
 
   String _withoutDate(String sentence) {
-    final cut = sentence
-        .replaceAll(_dateText, ' ')
+    // "Tomorrow is a working day, follow Monday timetable" needs its Monday.
+    final undated = _asOtherDay.hasMatch(sentence)
+        ? sentence.replaceFirst(_dateText, ' ')
+        : sentence.replaceAll(_dateText, ' ');
+    final cut = undated
         .replaceAll(RegExp(r'\s+'), ' ')
         .replaceAll(RegExp(r'^[\s,.:;!-]+|[\s,.:;!-]+$'), '')
+        .replaceFirst(_loose, '')
         .replaceFirst(
           RegExp(r'^(?:is|are|will be)\s+(?:an?\s+)?', caseSensitive: false),
           '',
