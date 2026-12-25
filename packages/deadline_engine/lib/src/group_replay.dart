@@ -716,7 +716,12 @@ class GroupReplay {
     for (final MapEntry(key: known, value: old) in wrong.entries) {
       _book.mention(known, said, [reason]);
       if (old != null) return _deny(known, said, old);
-      _book.askDates(known, said, QuestionKind.conflict, {known.deadline.due});
+      const kind = QuestionKind.conflict;
+      _book.askDates(known, said, kind, {
+        // It takes back no date that its sender gave before.
+        ...?_book.questions.datesOf(known.deadline.id, kind),
+        known.deadline.due,
+      });
     }
   }
 

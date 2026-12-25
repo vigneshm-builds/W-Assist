@@ -948,6 +948,30 @@ void main() {
       expect(kinds(either), [QuestionKind.whichDeadline]);
     });
 
+    test('keeps the dates already in question', () {
+      for (final text in [
+        'DBMS assignment 2 is not extended to 8 Jan',
+        '8 Jan is wrong for DBMS assignment 2',
+      ]) {
+        for (final by in ['Bala', 'Chitra']) {
+          final result = run([
+            say('DBMS assignment 2 due 8 Jan', at(4)),
+            say(
+              'DBMS assignment 2 is not extended, 6 Jan only',
+              at(5, 9),
+              by: 'Bala',
+            ),
+            say(text, at(5, 10), by: by),
+          ]);
+          expect(kinds(result), [QuestionKind.conflict], reason: text);
+          expect(result.deadlines.single.reminderDates, [
+            jan(6),
+            jan(8),
+          ], reason: '$text by $by');
+        }
+      }
+    });
+
     test('a bare "no extension" days later is about a new request', () {
       final result = run([
         a2,
