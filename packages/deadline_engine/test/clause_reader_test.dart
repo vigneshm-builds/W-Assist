@@ -2065,6 +2065,24 @@ void main() {
       text: ['newDeadline DBMS quiz - 8 -'],
   });
 
+  test('the subject stays beside an unknown word', () {
+    for (final (text, subject) in [
+      ('DBMS hackathon moved to friday', 'DBMS'),
+      ('DBMS quiz thursday. OS seminar moved to friday', 'OS'),
+      ('DBMS quiz thursday. Seminar moved to friday', null),
+    ]) {
+      final clause = read(text).last;
+      expect(clause.type, MessageClass.change, reason: text);
+      expect(clause.topic.subject, subject, reason: text);
+      expect(clause.topic.unknownSubject, isNotNull, reason: text);
+      expect(clause.date!.due, jan(8), reason: text);
+    }
+    expect(
+      one('DBMS hackathon moved to friday').topic.unknownSubject,
+      'hackathon',
+    );
+  });
+
   table('a new word before a change moves no task beside it', {
     for (final word in [
       'answers',

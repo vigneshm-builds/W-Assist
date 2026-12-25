@@ -612,6 +612,15 @@ void main() {
       expect(asked(outcome), ['n', 'a']);
     });
 
+    test('a known subject with an unknown word asks', () {
+      // "DBMS hackathon moved to friday" must not move the DBMS quiz.
+      final hackathon = clause(topic('DBMS', null, null, 'hackathon'));
+      final quiz = deadline('q', topic('DBMS', TaskKind.quiz));
+      expect(asked(match(hackathon, [quiz])), ['q']);
+      final other = deadline('h', topic(null, null, null, 'hackathon'));
+      expect(match(hackathon, [quiz, other]), isA<Ask>());
+    });
+
     test('a known subject never wins over an unknown one', () {
       final outcome = match(clause(topic('DBMS', null, 2)), [
         deadline('d', topic(null, null, 2, 'DSA')),

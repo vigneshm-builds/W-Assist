@@ -249,7 +249,7 @@ class ClauseReader {
   }
 
   /// The changes to things nobody knows in [parts], such as "seminar moved to
-  /// friday". What comes before a part may put it in doubt.
+  /// friday", with the subject if they name one. What comes before a part may put it in doubt.
   Iterable<Clause> _ofUnknown(
     List<Part> parts,
     String sentence,
@@ -263,7 +263,7 @@ class ClauseReader {
       final unknown = _actions.otherThing(piece)?.unknown;
       if (unknown == null) continue;
       final topic = Topic(
-        subject: null,
+        subject: _topics.topic(piece).subject,
         kind: null,
         number: null,
         unknownSubject: unknown,

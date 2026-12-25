@@ -85,6 +85,9 @@ class Topic {
   final String? subject;
   final TaskKind? kind;
   final int? number;
+
+  /// A word nobody knows where a subject or a kind of work would stand. Beside
+  /// a [subject] it is what the change is about, as in "DBMS hackathon".
   final String? unknownSubject;
 
   const Topic({
