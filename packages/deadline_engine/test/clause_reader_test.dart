@@ -2171,6 +2171,7 @@ void main() {
   test('the subject stays beside an unknown word', () {
     for (final (text, subject) in [
       ('DBMS hackathon moved to friday', 'DBMS'),
+      ('DBMS assessment moved to friday', 'DBMS'),
       ('DBMS quiz thursday. OS seminar moved to friday', 'OS'),
       ('DBMS quiz thursday. Seminar moved to friday', null),
     ]) {
@@ -2607,5 +2608,336 @@ void main() {
     test('a deleted message that kept its text is read', () {
       expect(read('DBMS quiz friday', deleted: true), hasLength(1));
     });
+  });
+
+  group('a correction', () {
+    /// "7", "7 not 8", or "" when the text corrects nothing.
+    String corrected(String text) => read(text)
+        .where((c) => c.isCorrection)
+        .map((c) {
+          expect(c.type, MessageClass.change);
+          expect(c.topic, topic());
+          final DueDate(:day, :minuteOfDay) = c.date!.due;
+          final time = minuteOfDay == null ? '' : ' at ${minuteOfDay ~/ 60}';
+          final not = c.oldDate == null ? '' : ' not ${c.oldDate!.day.day}';
+          return c.date!.dayAssumed ? time.trim() : '${day.day}$time$not';
+        })
+        .join(', ');
+
+    for (final MapEntry(key: text, value: expected) in {
+      'Sorry its 7 Jan': '7',
+      'Sorry, 7 Jan': '7',
+      'sorry, Thursday': '7',
+      'Sorry guys 7th': '7',
+      'Sorry guys, it is on 7 Jan': '7',
+      'Sorry. Its 7 Jan': '7',
+      'Sorry, due 7 Jan': '7',
+      'Sorry, 7 Jan 5 pm': '7 at 17',
+      'Sorry, 10 pm': 'at 22',
+      'Sorry, 3 pm': 'at 15',
+      'Sorry my mistake, 7 Jan only': '7',
+      '*7 Jan': '7',
+      '*Thursday': '7',
+      '7 Jan*': '7',
+      'Correction: 7 Jan': '7',
+      'Correction - its Thursday': '7',
+      'Typo, 7 Jan': '7',
+      'I mean 7 Jan': '7',
+      'I meant thursday': '7',
+      '7 Jan, not 8 Jan': '7 not 8',
+      '7 Jan not 8 Jan da': '7 not 8',
+      'Its 7 Jan, not 8 Jan': '7 not 8',
+      'Not 8 Jan, 7 Jan': '7 not 8',
+      'Not 8 Jan, its 7 Jan': '7 not 8',
+      'Sorry, not 8 Jan, its 7 Jan': '7 not 8',
+      'No, 6 Jan only': '6',
+      'No 6 Jan': '6',
+      'Wrong da, 6 Jan only': '6',
+      'Wrong date, its 6 Jan': '6',
+      'Yeah its on friday': '8',
+      'Its 7 Jan': '7',
+      'Its on 7 Jan only': '7',
+      "It's friday guys": '8',
+      'DBMS assignment 2 due 8 Jan. Sorry, 7 Jan': '7',
+      'DBMS assignment 2 due 8 Jan\n*7 Jan': '7',
+      'No, 6 Jan only. Sir told in class': '6',
+      // These correct nothing.
+      '7 Jan': '',
+      'Friday': '',
+      'Friday only': '',
+      'Yeah friday': '',
+      'ok friday': '',
+      '*7 Jan*': '',
+      '* 7 Jan': '',
+      '*Deadline:\n7 Jan*': '',
+      'Its monday': '',
+      'Sorry I will come on Friday': '',
+      'Sorry, I am on leave on Friday': '',
+      'Sorry, OS class is on Friday': '',
+      'Sorry, DBMS assignment 2 is due 7 Jan': '',
+      'Sorry, 7 Jan?': '',
+      'Is it 7 Jan, not 8 Jan?': '',
+      'No, not 6 Jan': '',
+      'Not 8 Jan': '',
+      'No class on friday': '',
+      'I mean the OS class on friday': '',
+      'Its my birthday on friday': '',
+      '7 Jan, 8 Jan': '',
+      'Sorry, 7 Jan or 8 Jan': '',
+    }.entries) {
+      test(
+        text.replaceAll('\n', ' / '),
+        () => expect(corrected(text), expected),
+      );
+    }
+
+    test('a time that is over today says nothing without a task', () {
+      expect(read('submit by 5 pm'), isEmpty);
+      expect(one('OS record by 5 pm').date!.dayAssumed, isTrue);
+    });
+
+    test('is all that its message says', () {
+      expect(read('Sorry, due 7 Jan'), hasLength(1));
+      expect(types('DBMS assignment 2 due 8 Jan. Sorry, 7 Jan'), [
+        MessageClass.newDeadline,
+        MessageClass.change,
+      ]);
+    });
+  });
+
+  group('a rumour is no news', () {
+    for (final text in [
+      'Apparently OS record is moved to Monday',
+      'OS record is apparently moved to Monday',
+      'OS record moved to Monday apparently',
+      'Seems OS record is moved to Monday',
+      'Seems like OS record is moved to Monday',
+      'Seems its moved to Monday',
+      'Looks like OS record is moved to Monday',
+      'Looks like the OS record is moved to Monday',
+      'Someone told OS record is moved to Monday',
+      'Somebody told me OS record is moved to Monday',
+      'People are saying OS record is moved to Monday',
+      'B section people are saying OS record is moved to Monday',
+      'They are saying OS record is moved to Monday',
+      'Hearing that OS record is moved to Monday',
+      'Hearing OS record is moved to Monday',
+      'OS record is possibly moved to Monday',
+      'Possibly OS record moved to Monday',
+      'OS record moved to Monday nu kelvi patten',
+      'OS record Monday ku maathitanga nu soldranga',
+      'OS record Monday ku maathitanga pola',
+      'OS record Monday ku maathitanga pola iruku',
+      'OS record cancelled pola da',
+      'My friend said OS record is extended to Monday',
+      'My friend told OS record is extended to Monday',
+      'A friend said OS record is extended to Monday',
+      'OS record extended to Monday, my friend said',
+    ]) {
+      test(text, () => expect(types(text), [MessageClass.hearsay]));
+    }
+  });
+
+  group('news that sounds like a rumour', () {
+    for (final MapEntry(key: text, value: type) in {
+      'Sir said OS record is extended to Monday': MessageClass.change,
+      'CR said OS record is extended to Monday': MessageClass.change,
+      'HOD told OS record is extended to Monday': MessageClass.change,
+      'Mam said OS record is moved to Monday': MessageClass.change,
+      'OS record Monday ku maathitanga nu sir soldranga': MessageClass.change,
+      'Mam OS record Monday ku submit panna soldranga':
+          MessageClass.newDeadline,
+      'HOD solranga OS record moved to Monday': MessageClass.change,
+      'Seems tough guys DBMS quiz tomorrow': MessageClass.newDeadline,
+      'Looks like a tough one, DBMS quiz tomorrow': MessageClass.newDeadline,
+      'DBMS quiz tomorrow, looks tough': MessageClass.newDeadline,
+      'DBMS quiz tomorrow, last year pola mcq': MessageClass.newDeadline,
+      'My friends, OS record is due Monday': MessageClass.newDeadline,
+      'DBMS quiz friday, tell your friends': MessageClass.newDeadline,
+    }.entries) {
+      test(text, () => expect(types(text), [type]));
+    }
+  });
+
+  table('seminars and internal assessments', {
+    'DBMS seminar on Friday': ['newDeadline DBMS seminar - 8 -'],
+    'DBMS seminar friday': ['newDeadline DBMS seminar - 8 -'],
+    'Friday DBMS seminar': ['newDeadline DBMS seminar - 8 -'],
+    'DBMS seminar 2 on friday': ['newDeadline DBMS seminar 2 8 -'],
+    'Attend DBMS seminar on friday': ['newDeadline DBMS seminar - 8 -'],
+    'DBMS seminar is on friday, OS quiz moved to monday': [
+      'newDeadline DBMS seminar - 8 -',
+      'change OS quiz - 4 -',
+    ],
+    'DBMS seminar topics on friday': [],
+    'DBMS seminar hall on friday': [],
+    'Seminar on friday': [],
+    'Seminar 2 on friday': [],
+    'OS record due friday. Seminar on monday': ['newDeadline OS record - 8 -'],
+    'DBMS quiz friday in seminar hall': ['newDeadline DBMS quiz - 8 -'],
+    'OS IA 1 on Friday': ['newDeadline OS exam 1 8 -'],
+    'OS IA 2 on Friday': ['newDeadline OS exam 2 8 -'],
+    'OS IA on Friday': ['newDeadline OS exam - 8 -'],
+    'OS IA1 on Friday': ['newDeadline OS exam 1 8 -'],
+    'IA 1 on friday': ['newDeadline - exam 1 8 -'],
+    'OS internal assessment on Friday': ['newDeadline OS exam - 8 -'],
+    'OS internal assessment 1 on Friday': ['newDeadline OS exam 1 8 -'],
+    'OS internal assessment 2 moved to monday': ['change OS exam 2 4 -'],
+    'OS IA 1 postponed to monday': ['change OS exam 1 4 -'],
+    'OS IA 1 cancelled': ['cancellation OS exam 1 - -'],
+  });
+
+  group('news called fake or wrong', () {
+    List<String> brief(String text) => [
+      for (final c in read(text))
+        '${c.type.name} ${c.date?.due.day.day ?? '-'}'
+            '${c.disownsDay ? ' disowned' : ''}',
+    ];
+    for (final MapEntry(key: text, value: expected) in {
+      'DBMS assignment 2 moved from 6 Jan to 8 Jan is fake': [
+        'hearsay 8 disowned',
+      ],
+      'DBMS assignment 2 changed from 6 Jan to 8 Jan is wrong da': [
+        'hearsay 8 disowned',
+      ],
+      'DBMS assignment 2 extended to 8 Jan. That is fake': [
+        'hearsay 8 disowned',
+      ],
+      'DBMS assignment 2 extended to 8 Jan. Its wrong': ['hearsay 8 disowned'],
+      "DBMS assignment 2 extended to 8 Jan. It's wrong guys": [
+        'hearsay 8 disowned',
+      ],
+      'DBMS assignment 2 extended to 8 Jan. Thats fake news': [
+        'hearsay 8 disowned',
+      ],
+      'DBMS assignment 2 extended to 8 Jan. Fake news': ['hearsay 8 disowned'],
+      'DBMS assignment 2 extended to 8 Jan\nThis is fake': [
+        'hearsay 8 disowned',
+      ],
+      'DBMS assignment 2 extended to 8 Jan, that is fake': [
+        'hearsay 8 disowned',
+      ],
+      'DBMS assignment 2 moved from 6 Jan to 8 Jan. That is fake': [
+        'hearsay 8 disowned',
+      ],
+      'DBMS assignment 2 8 Jan thappu da': ['hearsay 8 disowned'],
+      'DBMS assignment 2 extended to 8 Jan thappu': ['hearsay 8 disowned'],
+      'DBMS assignment 2 extended to 8 Jan. Adhu thappu da': [
+        'hearsay 8 disowned',
+      ],
+      'DBMS assignment 2 due 8 Jan. 6 Jan is wrong': ['newDeadline 8'],
+      'DBMS assignment 2 due 8 Jan. The date in classroom is wrong': [
+        'newDeadline 8',
+      ],
+      'DBMS quiz friday. Wrong date for OS record in classroom': [
+        'newDeadline 8',
+      ],
+      'DBMS quiz extended to friday. That is fake news, no extension': [
+        'hearsay 8 disowned',
+        'confirmation -',
+      ],
+      'Fake news da, no extension': ['confirmation -'],
+      'DBMS assignment 2 due 8 Jan. Question 3 is wrong': ['newDeadline 8'],
+      'Wrong. DBMS assignment 2 due 8 Jan': ['newDeadline 8'],
+      'OS record due 7 Jan. DBMS assignment 2 extended to 8 Jan. That is fake':
+          ['newDeadline 7', 'hearsay 8 disowned'],
+      'DBMS quiz friday. That is wrong. Its on thursday': [
+        'hearsay 8 disowned',
+        'change 7',
+      ],
+      'DBMS quiz cancelled. That is fake': ['hearsay - disowned'],
+    }.entries) {
+      test(text.replaceAll('\n', ' / '), () => expect(brief(text), expected));
+    }
+  });
+
+  group('moved earlier by some days', () {
+    for (final MapEntry(key: text, value: expected) in {
+      'DBMS quiz preponed by 2 days': 'change -2',
+      'DBMS quiz advanced by 2 days': 'change -2',
+      'DBMS quiz is preponed by one week': 'change -7',
+      'DBMS quiz preponed 2 days': 'change -2',
+      'DBMS quiz 2 days prepone aagiduchu': 'change -2',
+      'Preponed by 2 days': 'change -2',
+      'DBMS quiz extended by 2 days': 'change 2',
+      'DBMS quiz not preponed by 2 days': 'confirmation null',
+      'Is DBMS quiz preponed by 2 days?': 'question null',
+      'DBMS quiz might be preponed by 2 days': 'hearsay null',
+      'Apparently DBMS quiz is advanced by 2 days': 'hearsay null',
+      'Advanced DBMS quiz on friday': 'newDeadline null',
+      'DBMS quiz preponed by 2 days to friday': 'change -2 to 8',
+    }.entries) {
+      test(text, () {
+        final Clause(:type, :extendByDays, :date) = one(text);
+        final to = type == MessageClass.change && date != null
+            ? ' to ${date.due.day.day}'
+            : '';
+        expect('${type.name} $extendByDays$to', expected);
+      });
+    }
+  });
+
+  table('the day that stays when another is refused', {
+    'DBMS assignment 2 not extended to 14 Jan, Thursday only': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 is not extended to 14 Jan. Thursday only': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 not extended to 14 Jan, only Thursday': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 not extended to 14 Jan, its Thursday only': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 not extended to 14 Jan, Thursday itself': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 extended to 14 Jan illa, Thursday only': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 14 Jan ku extend pannala, Thursday only': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 not extended to 13 Jan, Thursday only': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 not extended to 14 Jan, 7 Jan only': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 extended to monday illa, Friday only': [
+      'confirmation DBMS assignment 2 8 -',
+    ],
+    'DBMS assignment 2 no extension to 14 Jan, Thursday only': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 no extension, Thursday only': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 not extended to 14 Jan, Thursday': [
+      'confirmation DBMS assignment 2 14 -',
+    ],
+    'DBMS assignment 2 not extended to 14 Jan': [
+      'confirmation DBMS assignment 2 14 -',
+    ],
+    'DBMS assignment 2 not extended, 14 Jan, Thursday only': [
+      'confirmation DBMS assignment 2 14 -',
+    ],
+    'DBMS assignment 2 not extended from 7 Jan to 14 Jan': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 no extension. Thursday only': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 due 14 Jan. Thursday only': [
+      'newDeadline DBMS assignment 2 14 -',
+    ],
+    'Not extended to 14 Jan, Thursday only': ['confirmation - - - 7 -'],
+    'DBMS assignment 2 due 14 Jan, Thursday only': [
+      'newDeadline DBMS assignment 2 14 -',
+    ],
+    'DBMS assignment 2 extended to 14 Jan, Thursday only': [
+      'change DBMS assignment 2 14 -',
+    ],
   });
 }

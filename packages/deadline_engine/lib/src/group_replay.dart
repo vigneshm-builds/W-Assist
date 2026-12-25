@@ -3,7 +3,9 @@ library;
 
 import 'announcement.dart';
 import 'clause.dart';
+import 'clause_action.dart';
 import 'clause_links.dart';
+import 'correction.dart';
 import 'clause_words.dart';
 import 'date_reader.dart';
 import 'deadline_book.dart';
@@ -79,6 +81,9 @@ class GroupReplay {
     '(?:${anyOf([..._lexicon.words('article'), ..._lexicon.words('beforeDay')])} )?\$',
   );
 
+  /// The last question that names work, which "Its on friday" may answer.
+  Said? _askedLast;
+
   /// What follows a new date that stands before such a word: "8 Jan ku
   /// extension".
   late final _dateToChange = unicodeRegExp(
@@ -121,7 +126,8 @@ class GroupReplay {
     _position++;
     _book.links.open(message.id, clauses.length);
     final links = _book.links.count;
-    for (final (index, clause) in clauses.indexed) {
+    for (final (index, read) in clauses.indexed) {
+      final clause = _ofKnownKind(read);
       final said = (
         message: message,
         clause: clause,
@@ -131,25 +137,182 @@ class GroupReplay {
       _book.events++;
       _edited.note(said);
       if (_book.leaveOutClause(said)) continue;
-      switch (clause.type) {
-        case MessageClass.newDeadline:
-          _announce(said);
-        case MessageClass.change ||
-            MessageClass.cancellation ||
-            MessageClass.postponedNoDate:
-          _change(said);
-        case MessageClass.confirmation:
-          _confirm(said);
-        case MessageClass.hearsay:
-          if (clause.disownsDay) _disown(said);
-        case MessageClass.question || MessageClass.unrelated:
-          break;
-      }
+      _decide(said);
       _book.answer(said);
     }
     if (_waiting.isNotEmpty && _book.links.count != links) {
       _waiting.removeWhere((e) => _book.apply(e, position: _position));
     }
+  }
+
+  void _decide(Said said) {
+    if (said.clause.isCorrection) return _correct(said);
+    if (_givesOnlyTime(said)) return;
+    switch (said.clause.type) {
+      case MessageClass.newDeadline:
+        _announce(said);
+      case MessageClass.change ||
+          MessageClass.cancellation ||
+          MessageClass.postponedNoDate:
+        _change(said);
+      case MessageClass.confirmation:
+        _confirm(said);
+      case MessageClass.hearsay:
+        if (said.clause.disownsDay) _disown(said);
+      case MessageClass.question:
+        if (!_namesNothing(said)) _askedLast = said;
+      case MessageClass.unrelated:
+        break;
+    }
+  }
+
+  /// [clause], with "seminar" as its kind instead of an unknown word when a
+  /// seminar it can mean is known.
+  Clause _ofKnownKind(Clause clause) {
+    final Topic(:subject, :kind, :number, unknownSubject: word) = clause.topic;
+    final named = word == null || kind != null
+        ? null
+        : _lexicon.kindOf(word.toLowerCase());
+    if (named == null) return clause;
+    final topic = Topic(
+      subject: subject,
+      kind: named,
+      number: number,
+      unknownSubject: null,
+    );
+    return _book.tracked.values.any((t) => couldName(topic, t.deadline.topic))
+        ? clause.copyWith(topic: topic)
+        : clause;
+  }
+
+  /// Handles "Sorry, its 7 Jan", which names no work. Its sender may move their
+  /// own deadline to an earlier date; everything else asks.
+  void _correct(Said said) {
+    final Clause(date: reading!, oldDate: wrong) = said.clause;
+    final current = _current(said, (_) => true);
+    var (:about, :isOwn) = correctedBy(said.message, current, questions);
+    if (wrong != null && about.length > 1) {
+      final named = about.where((t) => agree(wrong, t.deadline.due)).toList();
+      if (named.length == 1) about = named;
+    }
+    // "When is OS viva?" "Its on friday."
+    final asked = _askedLast;
+    var isAnswer = false;
+    if (asked != null && about.every((t) => asked.position > t.mentionedAt)) {
+      final fits = _current(
+        said,
+        (d) => couldName(asked.clause.topic, d.topic),
+      );
+      isAnswer = !about.every(fits.contains) || about.isEmpty;
+      if (isAnswer) about = fits;
+    }
+    if (about.length != 1) {
+      if (about.isNotEmpty || isAnswer || _has('submit', said)) {
+        _book.askAbout(
+          said,
+          about.isEmpty ? QuestionKind.newOrChange : QuestionKind.whichDeadline,
+          about,
+          reading,
+        );
+      }
+      return;
+    }
+    final known = about.single;
+    final due = known.deadline.due;
+    final dates = {
+      for (final date in datesIn(reading))
+        keepingTime(
+          reading.dayAssumed
+              ? DueDate(day: due.day, minuteOfDay: date.minuteOfDay)
+              : date,
+          due,
+        ),
+    };
+    if (dates.every((d) => d == due)) {
+      return _book.mention(known, said, const ['gives the date it has']);
+    }
+    if (isOwn &&
+        !isAnswer &&
+        dates.length == 1 &&
+        dates.single.compareTo(due) < 0 &&
+        (wrong == null || agree(wrong, due))) {
+      return _setOrAsk(known, said, dates.single, const [
+        'corrected by its sender',
+      ]);
+    }
+    _book.askDates(known, said, QuestionKind.whichDate, {due, ...dates});
+  }
+
+  /// Sets [date], unless that would settle a question about an earlier day.
+  void _setOrAsk(
+    TrackedDeadline known,
+    Said said,
+    DueDate date,
+    List<String> reasons,
+  ) => _book.hasEarlierAsked(known, date)
+      ? _book.askDates(known, said, QuestionKind.whichDate, {
+          known.deadline.due,
+          date,
+        })
+      : _book.setDate(known, said, date, reasons);
+
+  /// Handles "DBMS quiz is at 3 pm", which keeps the day of the deadline it is
+  /// about. False when it gives a day, or when only today can be meant.
+  bool _givesOnlyTime(Said said) {
+    final Clause(:type, :topic, date: reading) = said.clause;
+    final isNew = type == MessageClass.newDeadline;
+    if (reading == null ||
+        !reading.dayAssumed ||
+        (isNew ? _namesNothing(said) : type != MessageClass.change)) {
+      return false;
+    }
+    final today = reading.due;
+    final sent = said.message.sentAt;
+    final hasPassed = today.minuteOfDay! <= minuteSent(sent);
+    final fits = _current(
+      said,
+      (d) => couldName(topic, d.topic) || sameWork(topic, d.topic),
+    );
+    if (fits.every((t) => t.deadline.due.day == today.day)) return hasPassed;
+
+    DueDate onDayOf(TrackedDeadline t) =>
+        DueDate(day: t.deadline.due.day, minuteOfDay: today.minuteOfDay);
+    // The first day that has this time still ahead.
+    final next = hasPassed ? addDays(today, 1) : today;
+    final Deadline(topic: about, :due, :flags) = fits.first.deadline;
+    final date = onDayOf(fits.first);
+    if (fits.length > 1 ||
+        !namesSubject(topic) ||
+        (topic.number != null && topic.number != about.number) ||
+        flags.contains(DeadlineFlag.postponedNoDate)) {
+      final dates = {if (isNew) next, for (final t in fits) onDayOf(t)}.toList()
+        ..sort();
+      _book.ask(
+        said,
+        isNew ? QuestionKind.newOrChange : QuestionKind.whichDeadline,
+        [for (final t in fits) t.deadline.id],
+        proposed: dates.first,
+        alternative: dates.last == dates.first ? null : dates.last,
+      );
+      return true;
+    }
+    // "Submit before 5 pm" may mean today, and must not move a time later.
+    final isSure =
+        !isNew ||
+        date == due ||
+        date.day == next.day ||
+        ActionReader.isEvent(about.kind) && !_has('submit', said);
+    final isEarlier = date.compareTo(due) < 0;
+    if (isSure || isEarlier) {
+      _setOrAsk(fits.single, said, date, const ['gives only a time']);
+    }
+    if (!isSure) {
+      _book.askDates(fits.single, said, QuestionKind.whichDate, {
+        next,
+        isEarlier ? date : due,
+      });
+    }
+    return true;
   }
 
   void _announce(Said said) {
@@ -541,6 +704,13 @@ class GroupReplay {
       final date = reading.due;
       final open = winner != null ? [winner] : _named(said);
       if (open.any((t) => _names(reading, t.deadline.due))) return;
+      if (open.isEmpty &&
+          cancelled.isEmpty &&
+          !_namesNothing(said) &&
+          _has('justWord', said)) {
+        // "Thursday only" of work that nobody announced.
+        return _book.askAbout(said, QuestionKind.newOrChange, open, reading);
+      }
       final later = [
         for (final t in open)
           if (t.deadline.due.compareTo(date) > 0) t,

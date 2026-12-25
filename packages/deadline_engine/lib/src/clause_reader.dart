@@ -10,13 +10,12 @@ import 'clause_sharing.dart';
 import 'clause_splitter.dart';
 import 'clause_topic.dart';
 import 'clause_words.dart';
+import 'correction_reader.dart';
 import 'date_reader.dart';
 import 'export_parser.dart';
 import 'lexicon.dart';
 import 'model.dart';
 
-final _dashBefore = unicodeRegExp(r'[\-–—:][ \t]*$');
-final _numberFirst = unicodeRegExp(r'^(\d{1,2})[ \t]+(?=\p{L})');
 final _endsInColon = unicodeRegExp(r'[:\-–—][^\p{L}\p{N}]*$');
 
 /// Reads the clauses of a message.
@@ -25,6 +24,7 @@ class ClauseReader {
   final SubjectPatterns _subjects;
 
   late final _dates = DateReader(_lexicon);
+  late final _corrections = CorrectionReader(_lexicon, _dates);
   late final _splitter = ClauseSplitter(_lexicon, _subjects);
   late final _topics = TopicReader(_lexicon, _subjects);
   late final _actions = ActionReader(_lexicon, _topics, _splitter);
@@ -69,6 +69,46 @@ class ClauseReader {
   /// The clauses of [message] that say something about a deadline.
   List<Clause> read(ChatMessage message) {
     if (isDeletedPlaceholder(message.text)) return const [];
+    Clause? correction(String text) =>
+        _corrections.read(text, message.sentAt, message: message.text);
+    if (correction(message.text) case final only?) return [only];
+    final clauses = _readAt(message.text, message.sentAt);
+    final passed = _ofPassedTimes(message, isAll: clauses.isEmpty);
+    if (clauses.isEmpty && passed.isEmpty) {
+      return [
+        ..._splitter.sentences(message.text).map(correction).nonNulls.take(1),
+      ];
+    }
+    return [
+      for (final clause in clauses)
+        if (clause.date != null || !passed.any((c) => c.text == clause.text))
+          clause,
+      ...passed,
+    ];
+  }
+
+  /// "Quiz time changed to 3 pm", sent at 6 pm: for the day that the deadline
+  /// already has. Only changes, unless this [isAll] the message says.
+  List<Clause> _ofPassedTimes(ChatMessage message, {required bool isAll}) {
+    final sent = message.sentAt;
+    final text = _lexicon.normalise(straightApostrophes(message.text));
+    if (_dates.clockTimes(text).every((t) => t.minute > minuteSent(sent))) {
+      return const [];
+    }
+    final today = DateTime(sent.year, sent.month, sent.day);
+    bool counts(Clause c) => switch (c.type) {
+      MessageClass.change => !c.isCorrection,
+      MessageClass.newDeadline => isAll && !isEmptyTopic(c.topic),
+      _ => false,
+    };
+    return [
+      for (final clause in _readAt(message.text, today).where(counts))
+        if (clause.date case final date? when date.dayAssumed)
+          if (date.due.minuteOfDay! <= minuteSent(sent)) clause,
+    ];
+  }
+
+  List<Clause> _readAt(String message, DateTime sentAt) {
     final clauses = <Clause>[];
     final headings = Headings();
     var previous = noTopic;
@@ -76,19 +116,35 @@ class ClauseReader {
     var latest = 0;
     // The tasks named by the lines right above, still without a day.
     final undated = <Topic>[];
-    for (final sentence in _splitter.sentences(message.text)) {
+    for (final sentence in _splitter.sentences(message)) {
       // The tag only asks for a nod; the clause still keeps it in its text.
       final bare = sentence.replaceFirst(_closingTag, '').trim();
       if (bare.isEmpty) continue;
-      Piece read(String text) => _readPiece(text, message.sentAt);
+      Piece read(String text) => _readPiece(text, sentAt);
       final whole = read(bare);
       // A list number or an emoji says nothing, so the topic carries past it.
       if (!anyLetter.hasMatch(bare) && whole.dates.isEmpty) continue;
       // "Quiz moved to friday. Not sure though."
-      if (_doubts.isHedge(whole)) {
+      final takesBack = _doubts.takesBack(whole);
+      if (takesBack || _doubts.isHedge(whole)) {
         for (var i = latest; i < clauses.length; i++) {
-          clauses[i] = _asHearsay(clauses[i]);
+          clauses[i] = clauses[i].asHearsay(disowns: takesBack);
         }
+        // "Fake news, no extension" says more.
+        if (!takesBack) continue;
+      }
+      // "DBMS quiz friday. Sorry, thursday."
+      final correction = clauses.isEmpty
+          ? null
+          : _corrections.read(
+              sentence,
+              sentAt,
+              message: message,
+              isPart: !clauses.last.disownsDay,
+            );
+      if (correction != null) {
+        latest = clauses.length;
+        clauses.add(correction);
         continue;
       }
 
@@ -108,7 +164,7 @@ class ClauseReader {
       final unknown = _ofUnknown(
         all,
         sentence,
-        message.sentAt,
+        sentAt,
         asksAll: DoubtReader.endsAsking(whole.normalised),
       ).toList();
       if (cut.isEmpty) {
@@ -126,16 +182,19 @@ class ClauseReader {
       if (off.isNotEmpty && _isNewDay(whole)) {
         latest = clauses.length;
         for (final clause in off) {
-          clauses.add(_moved(clause, whole, sentence, message.sentAt));
+          clauses.add(_chooser.moved(clause, whole, sentence, sentAt));
         }
         // A line with only a day may also be one for the lines below.
-        headings.day = _isOnlyDate(whole) ? whole : null;
+        headings.day = isOnlyDate(whole, _besideDate) ? whole : null;
+        continue;
+      }
+      if (_isNewDay(whole) && _chooser.keepDay(clauses, latest, whole)) {
         continue;
       }
 
       final own = [for (final part in parts) _topics.topic(part)];
       for (var i = 1; i < parts.length; i++) {
-        final number = _loneNumber(parts[i]);
+        final number = loneNumber(parts[i], _besideDate);
         if (number == null || own[i - 1].number == null) continue;
         own[i] = joinTopic(
           subject: noTopic,
@@ -169,7 +228,7 @@ class ClauseReader {
               whole,
               day,
               sentence,
-              message.sentAt,
+              sentAt,
             ),
           );
           headings.use();
@@ -206,7 +265,7 @@ class ClauseReader {
           topics,
           previous,
           headings.day,
-          message.sentAt,
+          sentAt,
           asksAll: _asksAll(whole, parts),
           emit: (type, i, source, [lender]) {
             final borrowed =
@@ -218,9 +277,9 @@ class ClauseReader {
               parts[i],
               source,
               parts.length == 1 ? sentence : parts[i].text,
-              message.sentAt,
+              sentAt,
             )) {
-              if (found.any((c) => _saysTheSame(c, clause))) continue;
+              if (found.any((c) => saysTheSame(c, clause))) continue;
               found.add(clause.copyWith(dayBorrowed: borrowed));
             }
           },
@@ -231,7 +290,7 @@ class ClauseReader {
       final due = found.firstOrNull;
       if (due != null && due.type == MessageClass.newDeadline) {
         for (final topic in undated) {
-          if (found.any((c) => _isSameTask(c.topic, topic))) continue;
+          if (found.any((c) => isSameTask(c.topic, topic))) continue;
           clauses.add(due.copyWith(topic: topic, dayBorrowed: true));
         }
       }
@@ -395,7 +454,7 @@ class ClauseReader {
   bool _states(Piece part) =>
       !_actions.mentionsChange(part.normalised) &&
       _chooser.first(part) != null &&
-      !_isOnlyDate(part, _besideGuess);
+      !isOnlyDate(part, _besideGuess);
 
   /// A final "?" asks about the whole sentence, unless the last part opens a
   /// question of its own.
@@ -415,7 +474,7 @@ class ClauseReader {
       !_endsInColon.hasMatch(whole.text) &&
       _doubts.read(whole) == null &&
       _chooser.first(whole) != null &&
-      _isOnlyDate(whole, _besideNewDay);
+      isOnlyDate(whole, _besideNewDay);
 
   /// "Due to holiday tomorrow", "instead of OS quiz friday": no task is due on
   /// that day. "Due to OS exam on friday" still announces the exam.
@@ -430,30 +489,12 @@ class ClauseReader {
   /// "Friday:", "Due tomorrow:": a day for the lines below.
   bool _isDayLine(Piece whole, List<Topic> topics) {
     if (whole.dates.length != 1 || !topics.every(isEmptyTopic)) return false;
-    if (_isOnlyDate(whole)) return true;
+    if (isOnlyDate(whole, _besideDate)) return true;
     return _endsInColon.hasMatch(whole.text) &&
         !_traits(whole).changes &&
         _doubts.read(whole) == null &&
         !_lexicon.has('classWord', whole.normalised) &&
         _chooser.first(whole) != null;
-  }
-
-  /// The 2 of "2 monday", or null.
-  int? _loneNumber(Piece piece) {
-    final match = _numberFirst.firstMatch(piece.normalised);
-    final day = piece.dates.firstOrNull;
-    if (match == null || day == null || day.start < match.end) return null;
-    final rest = piece.normalised.substring(match.end, day.start);
-    return _besideDate.hasMatch(rest) ? int.parse(match[1]!) : null;
-  }
-
-  bool _isOnlyDate(Piece piece, [RegExp? beside]) {
-    if (piece.dates.isEmpty) return false;
-    var rest = piece.normalised;
-    for (final date in piece.dates.reversed) {
-      rest = rest.replaceRange(date.start, date.end, ' ');
-    }
-    return (beside ?? _besideDate).hasMatch(rest);
   }
 
   /// Whether [part], read as [type], moves a task to another time and names
@@ -464,18 +505,6 @@ class ClauseReader {
       (type == MessageClass.change ||
           _actions.read(part).moves &&
               !_lexicon.has('classWord', part.normalised));
-
-  bool _isSameTask(Topic a, Topic b) =>
-      sameSubject(a, b) &&
-      a.kind == b.kind &&
-      (a.number == b.number || a.number == null || b.number == null);
-
-  bool _saysTheSame(Clause a, Clause b) =>
-      a.type == b.type &&
-      a.topic == b.topic &&
-      a.date?.due == b.date?.due &&
-      a.oldDate == b.oldDate &&
-      a.extendByDays == b.extendByDays;
 
   PartTraits _traits(Piece piece) {
     final text = piece.normalised;
@@ -494,7 +523,7 @@ class ClauseReader {
       refuses: action.refuses,
       asks: doubt?.kind == DoubtKind.question && piece.dates.isEmpty,
       doubted: doubt != null,
-      remarks: _lexicon.has('hearsay', text) && !_doubts.isHedge(piece),
+      remarks: _doubts.isRumour(text) && !_doubts.isHedge(piece),
       disowns: _doubts.disowns(piece),
       wishes: _doubts.isWish(text),
       orders: _doubts.isOrder(piece),
@@ -506,10 +535,10 @@ class ClauseReader {
       deniesDay:
           piece.dates.isNotEmpty && _chooser.first(piece) == null && !changes,
       hasDate: piece.dates.isNotEmpty,
-      onlyDate: _isOnlyDate(piece),
+      onlyDate: isOnlyDate(piece, _besideDate),
       complete:
           doubt == null && _classify(piece, topic) != MessageClass.unrelated,
-      numberAndDate: _loneNumber(piece) != null,
+      numberAndDate: loneNumber(piece, _besideDate) != null,
       onlySubject: hasSubject(topic) && !anyLetter.hasMatch(rest),
     );
   }
@@ -553,7 +582,7 @@ class ClauseReader {
     }
     return _lexicon.has('submit', text) ||
             topic.kind != null ||
-            _isTopicDashDate(piece, topic)
+            isTopicDashDate(piece, topic)
         ? MessageClass.newDeadline
         : MessageClass.unrelated;
   }
@@ -591,13 +620,19 @@ class ClauseReader {
     DateTime sentAt,
   ) {
     final any = _chooser.dates(piece).firstOrNull;
+    final hearsay = type == MessageClass.hearsay;
+    final disowned = hearsay ? _doubts.disowned(piece) : null;
     final (:date, old: oldDate) = switch (type) {
       MessageClass.cancellation => (date: null, old: any?.due),
       MessageClass.change || MessageClass.postponedNoDate => _chooser.change(
         piece,
         _actions.read(piece),
       ),
-      _ => (date: _chooser.first(piece) ?? any, old: null),
+      MessageClass.confirmation => (
+        date: _chooser.kept(piece) ?? any,
+        old: null,
+      ),
+      _ => (date: disowned ?? _chooser.first(piece) ?? any, old: null),
     };
     final change = type == MessageClass.change;
     return Clause(
@@ -607,44 +642,7 @@ class ClauseReader {
       oldDate: oldDate,
       extendByDays: change ? _dates.extendByDays(piece.normalised) : null,
       text: text,
-      disownsDay: type == MessageClass.hearsay && _doubts.disowns(piece),
+      disownsDay: disowned != null,
     );
   }
-
-  /// The task that [off] calls off or postpones, moved to the day in [piece].
-  Clause _moved(Clause off, Piece piece, String text, DateTime sentAt) {
-    final old = off.oldDate;
-    final date = _chooser.afterOld(piece, _chooser.first(piece), old, sentAt);
-    return Clause(
-      type: MessageClass.change,
-      topic: off.topic,
-      date: date,
-      oldDate: old?.day == date?.due.day ? null : old,
-      extendByDays: null,
-      text: text,
-    );
-  }
-
-  Clause _asHearsay(Clause c) => switch (c.type) {
-    MessageClass.newDeadline ||
-    MessageClass.change ||
-    MessageClass.cancellation ||
-    MessageClass.postponedNoDate => Clause(
-      type: MessageClass.hearsay,
-      topic: c.topic,
-      date: c.date,
-      oldDate: null,
-      extendByDays: null,
-      text: c.text,
-    ),
-    _ => c,
-  };
-
-  /// "DBMS - Friday": a topic, a dash or colon and nothing but a date.
-  bool _isTopicDashDate(Piece piece, Topic topic) => piece.dates.any((date) {
-    final before = piece.normalised.substring(0, date.start);
-    return _dashBefore.hasMatch(before) &&
-        !anyLetter.hasMatch(piece.normalised.substring(date.end)) &&
-        !isEmptyTopic(topic);
-  });
 }

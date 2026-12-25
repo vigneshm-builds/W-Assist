@@ -267,6 +267,13 @@ class DeadlineBook {
     known.deadline = after.copyWith(due: to);
   }
 
+  /// Whether a question still offers a day for [known] before that of [date].
+  bool hasEarlierAsked(TrackedDeadline known, DueDate date) =>
+      questions.possibleDates[known.deadline.id]?.any(
+        (d) => d.day.isBefore(date.day),
+      ) ??
+      false;
+
   /// Applies a change with a new date or a number of days, unless its date, or
   /// the one it counts from, is unsure.
   void move(TrackedDeadline known, Said said, List<String> reasons) {
@@ -289,6 +296,10 @@ class DeadlineBook {
       }
       final extended = addDays(deadline.due, days);
       final isEcho = known.isEcho(said.message, days);
+      final DateTime(:year, :month, :day) = said.message.sentAt;
+      // "Preponed by 2 days" cannot lead to a day that is over.
+      final isOver =
+          days < 0 && extended.day.isBefore(DateTime(year, month, day));
       // Counted from a date in doubt it decides nothing, whoever says it.
       for (final kind in datesInDoubt) {
         final open = questions.datesOf(deadline.id, kind);
@@ -297,7 +308,7 @@ class DeadlineBook {
         known.countChange(said.message);
         if (isEcho) {
           known.confirmDate(said.message);
-        } else {
+        } else if (!isOver) {
           known.addStated((
             message: said.message,
             before: deadline,
@@ -306,7 +317,15 @@ class DeadlineBook {
         }
         final given = isEcho ? deadline.due : extended;
         addStep(known, said, ChangeKind.date, given, applied: false);
-        return askDates(known, said, kind, {...open, extended});
+        return askDates(known, said, kind, {...open, if (!isOver) extended});
+      }
+      if (isOver || days < 0 && hasEarlierAsked(known, extended)) {
+        known.countChange(said.message);
+        addStep(known, said, ChangeKind.date, extended, applied: false);
+        return askDates(known, said, QuestionKind.whichDate, {
+          deadline.due,
+          if (!isOver) extended,
+        });
       }
       if (!isEcho) {
         return setDate(known, said, extended, reasons, counted: true);

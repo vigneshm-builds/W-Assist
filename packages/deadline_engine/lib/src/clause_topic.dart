@@ -16,14 +16,17 @@ final _lineLabel = unicodeRegExp(r'^[^\p{L}\p{N}]*([A-Z]{2,6})[ \t]*[\-–—:]'
 
 final _possessive = unicodeRegExp(r"^'s(?=[ \t])");
 
+final _clauseEnd = RegExp(r'[,;.\n]');
+
 class TopicReader {
   final Lexicon _lexicon;
   final SubjectPatterns _subjects;
   final RegExp _changeStart, _kindNumber, _notNumber;
   final RegExp _paperAfter, _groupBefore, _groupAfter, _linking;
   final RegExp _nextInList, _monthAfter;
+  final RegExp _change, _otherThing;
   final RegExp _notTheEvent, _dayBeside, _dayBefore, _ownBefore;
-  final Set<String> _fillers, _headerWords, _loose, _doubtful;
+  final Set<String> _fillers, _headerWords, _loose, _doubtful, _ofSubject;
 
   TopicReader(Lexicon lexicon, this._subjects)
     : _lexicon = lexicon,
@@ -51,6 +54,13 @@ class TopicReader {
       _kindNumber = kindNumber(lexicon),
       _loose = lexicon.words('looseKind').toSet(),
       _doubtful = lexicon.words('doubtfulKind').toSet(),
+      _ofSubject = lexicon.words('subjectKind').toSet(),
+      _change = unicodeRegExp(
+        '$notAfterWord${anyOf(wordsOf(lexicon, _changing))}$notBeforeWord',
+      ),
+      _otherThing = unicodeRegExp(
+        '^[ \\t]+${anyOf(lexicon.words('otherThing'))}$notBeforeWord',
+      ),
       _notTheEvent = unicodeRegExp(
         '^[ \\t]+${anyOf(wordsOf(lexicon, ['classWord', 'kindMaterial']))}'
         '$notBeforeWord',
@@ -242,23 +252,37 @@ class TopicReader {
 
   /// Whether the kind of work at [found] is meant as one: not in "practical
   /// class" or "presentation topic", and a "cat" only beside a subject, a
-  /// number or a day.
+  /// number or a day. A "seminar" is the subject's own only when it is
+  /// announced: any seminar can be moved, and the replay knows whose it is.
   bool _isWork(String text, RegExpMatch found) {
     final name = found[0]!;
     // A few words tell, however long the line is.
     final after = text.substring(found.end, min(found.end + 60, text.length));
     if (_loose.contains(name)) return !_notTheEvent.hasMatch(after);
-    if (!_doubtful.contains(name)) return true;
+    final isOfSubject = _ofSubject.contains(name);
+    if (!isOfSubject && !_doubtful.contains(name)) return true;
     final before = text.substring(max(0, found.start - 60), found.start);
+    bool followsSubject() {
+      final at = before.trimRight().length;
+      return _subjects.any(
+        (s) => s.$1.allMatches(before).any((m) => m.end == at),
+      );
+    }
+
+    if (isOfSubject) {
+      final clause =
+          before.split(_clauseEnd).last + after.split(_clauseEnd).first;
+      return !_change.hasMatch(clause) &&
+          !_notTheEvent.hasMatch(after) &&
+          !_otherThing.hasMatch(after) &&
+          followsSubject();
+    }
     if (_kindNumber.hasMatch(after)) return true;
     if (_ownBefore.hasMatch(before)) return false;
     return _dayBeside.hasMatch(after) ||
         _dayBefore.hasMatch(before) ||
         !anyLetter.hasMatch('$before$after') ||
-        _subjects.any((s) {
-          final at = before.trimRight().length;
-          return s.$1.allMatches(before).any((m) => m.end == at);
-        });
+        followsSubject();
   }
 
   Topic topic(Piece piece) {
@@ -377,3 +401,13 @@ class TopicReader {
     );
   }
 }
+
+final _dashBefore = unicodeRegExp(r'[\-–—:][ \t]*$');
+
+/// "DBMS - Friday": a topic, a dash or colon and nothing but a date.
+bool isTopicDashDate(Piece piece, Topic topic) => piece.dates.any((date) {
+  final before = piece.normalised.substring(0, date.start);
+  return _dashBefore.hasMatch(before) &&
+      !anyLetter.hasMatch(piece.normalised.substring(date.end)) &&
+      !isEmptyTopic(topic);
+});

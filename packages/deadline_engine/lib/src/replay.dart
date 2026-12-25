@@ -179,6 +179,8 @@ int _rank(_Read read, List<_Read> chat) {
       types.contains(MessageClass.postponedNoDate)) {
     return 0;
   }
+  // A correction needs what it corrects.
+  if (types.isNotEmpty && read.clauses.every((c) => c.isCorrection)) return 5;
   final announces = types.contains(MessageClass.newDeadline);
   final changes = types.contains(MessageClass.change);
   final refusals = [

@@ -221,6 +221,14 @@ void main() {
       expectDate('eod', jan(4));
     });
 
+    test('a time alone has an assumed day', () {
+      final sent = DateTime(2027, 1, 4, 9);
+      expect(reader.read('at 3 pm', sent).single.dayAssumed, isTrue);
+      expect(reader.read('today 3 pm', sent).single.dayAssumed, isFalse);
+      expect(reader.read('friday 3 pm', sent).single.dayAssumed, isFalse);
+      expect(reader.read('by eod', sent).single.dayAssumed, isFalse);
+    });
+
     test('today with a passed time is still today', () {
       expectDate('today 5 pm', jan(4, 1020));
       expectDate('innaiku 5 manikku', jan(4, 1020));
@@ -1012,6 +1020,8 @@ void main() {
         expect(reader.extendByDays(text), 2, reason: text);
       }
       expect(reader.extendByDays('extended by 1 day'), 1);
+      expect(reader.extendByDays('preponed by 2 days'), -2);
+      expect(reader.extendByDays('preponed by one week'), -7);
     });
 
     test('reads weeks and number words', () {
@@ -1029,7 +1039,6 @@ void main() {
       for (final text in [
         'extended by one to two weeks',
         'extra week extension',
-        'preponed by one week',
         'no extension by one week',
       ]) {
         expect(reader.extendByDays(text), isNull, reason: text);
@@ -1039,7 +1048,6 @@ void main() {
     test('is null otherwise', () {
       for (final text in [
         'submit in 2 days',
-        'preponed by 2 days',
         'no extension, only 2 days left',
         'no extension for 2 days',
         'extended to friday',

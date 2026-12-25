@@ -8,6 +8,9 @@ library;
 import 'lexicon.dart';
 import 'model.dart';
 
+/// The minute of the day of [sentAt].
+int minuteSent(DateTime sentAt) => sentAt.hour * 60 + sentAt.minute;
+
 /// One date found in a message.
 class DateReading {
   final DueDate due;
@@ -19,11 +22,16 @@ class DateReading {
   /// Where the date and its time sit in the text that was read.
   final int start, end;
 
+  /// Whether the text gives only a time, so that the day is just the day it was
+  /// sent. A deadline that is known already keeps its own day.
+  final bool dayAssumed;
+
   const DateReading({
     required this.due,
     required this.alternative,
     required this.start,
     required this.end,
+    this.dayAssumed = false,
   });
 
   @override
@@ -177,7 +185,8 @@ class DateReader {
   final RegExp _ordinalNounAfter, _dayCueBefore, _clauseEnd;
   final RegExp _weekday, _time, _endOfDay, _notDateBefore, _scoreAfter;
   final RegExp _link, _sameDateLink, _punctuation, _partBefore, _partAfter;
-  final RegExp _extension, _countAfter, _dateCueBefore;
+  final RegExp _refusedDay, _justBefore, _justAfter;
+  final RegExp _extension, _earlierBy, _countAfter, _dateCueBefore;
   final RegExp _rangeAfter, _rangeGap, _fromBefore;
   final RegExp _timeAside,
       _linkedTimes,
@@ -356,6 +365,26 @@ class DateReader {
         '[ \\t]+${_dayCount(_lexicon)}(?![\\p{L}\\p{N}])'
         '|${_dayCount(_lexicon)}(?:[ \\t]+${_any(_lexicon, ['extendFiller'])})*'
         '[ \\t]+${_any(_lexicon, ['extend'])}(?![\\p{L}\\p{N}])',
+      ),
+      _refusedDay = _regExp(
+        '(?<![\\p{L}\\p{N}])${_any(_lexicon, ['negation'])}[ \\t]+'
+        '(?:\\p{L}+[ \\t]+){0,3}?'
+        '${_any(_lexicon, ['refusable', 'change', 'postponed', 'extend'])}[ \\t]+'
+        '${_any(_lexicon, ['rangeWord', 'upTo'])}[ \\t]+'
+        '(?:${_any(_lexicon, ['article', 'beforeDay'])}[ \\t]+)*\$',
+      ),
+      _justBefore = _regExp(
+        '(?<![\\p{L}\\p{N}])${_any(_lexicon, ['justWord'])}[ \\t]+'
+        '(?:${_any(_lexicon, ['dateLink', 'article'])}[ \\t]+)*\$',
+      ),
+      _justAfter = _regExp(
+        '^[ \\t]+${_any(_lexicon, ['justWord'])}(?![\\p{L}\\p{N}])',
+      ),
+      _earlierBy = _regExp(
+        '(?<![\\p{L}\\p{N}])(?:${_any(_lexicon, ['daysEarlier'])}'
+        '(?:[ \\t]+${_any(_lexicon, ['extendFiller'])})*'
+        '[ \\t]+${_dayCount(_lexicon)}|${_dayCount(_lexicon)}'
+        '[ \\t]+${_any(_lexicon, ['daysEarlier'])})(?![\\p{L}\\p{N}])',
       );
 
   DateReader(Lexicon lexicon)
@@ -397,9 +426,11 @@ class DateReader {
   }
 
   /// The number of days in "extended by 2 days" or "by one week", or null.
+  /// Below zero in "preponed by 2 days".
   int? extendByDays(String normalised) {
     if (_lexicon.has('noExtension', normalised)) return null;
-    final match = _extension.firstMatch(normalised);
+    final later = _extension.firstMatch(normalised);
+    final match = later ?? _earlierBy.firstMatch(normalised);
     if (match == null) return null;
     final digits = match[1] ?? match[4], word = match[2] ?? match[5];
     final count = digits != null
@@ -407,7 +438,8 @@ class DateReader {
         : _lexicon.words('oneWord').contains(word)
         ? 1
         : _lexicon.words('numberWord').indexOf(word!) + 1;
-    return (match[3] ?? match[6]) == null ? count : count * 7;
+    final days = (match[3] ?? match[6]) == null ? count : count * 7;
+    return later == null ? -days : days;
   }
 
   /// The clock times in [normalised], in text order, with a day or without.
@@ -892,6 +924,9 @@ class DateReader {
       final last = joined.lastOrNull;
       if (last != null &&
           last.canJoin(date) &&
+          // "Not extended to 14 Jan, Thursday only" names two days.
+          !(isOnlyDay(text, date.start, date.end) &&
+              _refusedDay.hasMatch(text.substring(0, last.start))) &&
           _joined(text, last.end, date.start, _sameDateLink)) {
         joined.last = last.join(date);
       } else {
@@ -900,6 +935,11 @@ class DateReader {
     }
     return joined;
   }
+
+  /// Whether the day from [start] to [end] is the only one: "Thursday only".
+  bool isOnlyDay(String text, int start, int end) =>
+      _justAfter.hasMatch(text.substring(end)) ||
+      _justBefore.hasMatch(text.substring(0, start));
 
   /// Whether only the words of [links] and punctuation lie between [from] and
   /// [to].
@@ -1008,17 +1048,16 @@ class DateReader {
     final today = DateTime(sentAt.year, sentAt.month, sentAt.day);
     return [
       for (final time in times)
-        if (time.minute == null || time.minute! > _minuteSent(sentAt))
+        if (time.minute == null || time.minute! > minuteSent(sentAt))
           DateReading(
             due: DueDate(day: today, minuteOfDay: time.minute),
             alternative: null,
             start: time.start,
             end: time.end,
+            dayAssumed: time.minute != null,
           ),
     ];
   }
-
-  int _minuteSent(DateTime sentAt) => sentAt.hour * 60 + sentAt.minute;
 
   /// A written date wins over a relative day, and either over a weekday. When
   /// they disagree the earliest is due and the latest the alternative.
@@ -1060,7 +1099,7 @@ class DateReader {
       return (ahead(delta), thisWeek ? ahead(delta + 7) : null);
     }
     if (delta != 0) return (ahead(delta), null);
-    final passed = minute != null && minute <= _minuteSent(sentAt);
+    final passed = minute != null && minute <= minuteSent(sentAt);
     return passed ? (ahead(7), null) : (ahead(0), ahead(7));
   }
 }

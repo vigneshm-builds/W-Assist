@@ -130,7 +130,7 @@ class OpenQuestions {
   bool _isChoiceBy(_Open open, String clauseId, Clause clause) =>
       !aboutDates.contains(open.question.kind) &&
       (open.ids.contains(questionId(clauseId)) ||
-          saysTheSame(open.clause, clause));
+          isSameStatement(open.clause, clause));
 
   /// The question about the dates of a single deadline that the clause with
   /// [clauseId] raised or, failing that, one about [deadlineId].
@@ -246,7 +246,7 @@ const mayBeNew = {QuestionKind.newOrChange, QuestionKind.unknownSubject};
 String questionId(String clauseId) => '$clauseId?';
 
 /// Whether two clauses make the same statement about the same work.
-bool saysTheSame(Clause a, Clause b) =>
+bool isSameStatement(Clause a, Clause b) =>
     a.topic == b.topic &&
     _isDated(a) == _isDated(b) &&
     (_isDated(a) || a.type == b.type) &&

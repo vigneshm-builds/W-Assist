@@ -4,6 +4,7 @@ library;
 import 'clause_action.dart';
 import 'clause_topic.dart';
 import 'clause_words.dart';
+import 'date_reader.dart';
 import 'lexicon.dart';
 
 enum DoubtKind { question, hearsay }
@@ -39,6 +40,7 @@ class DoubtReader {
       _truth,
       _fakeNews,
       _wrong,
+      _onlyWrong,
       _mayWe;
   final Set<String> _hedgeWords, _asking, _submitWords;
 
@@ -119,6 +121,13 @@ class DoubtReader {
         '${anyOf(lexicon.words('newsWord'))}$notBeforeWord|(?:[^\\p{L}\\p{N}]|'
         '${anyOf(lexicon.words('vocative'))}$notBeforeWord)*\$)',
       ),
+      _onlyWrong = unicodeRegExp(
+        '^${_pointing(lexicon)}'
+        '${anyOf(wordsOf(lexicon, ['fakeWord', 'wrongWord']))}$notBeforeWord'
+        '(?:[ \\t]+${anyOf(lexicon.words('newsWord'))}$notBeforeWord)?'
+        '(?:[ \\t]+${anyOf(lexicon.words('vocative'))}$notBeforeWord)*'
+        '[ \\t]*(?:[^\\p{L}\\p{N}]*\$|[,;:.!-])',
+      ),
       _truth = wholeWord(lexicon.words('truthWord')),
       _submitWords = singleWords(lexicon, const ['submit', 'bringWord']),
       _mayWe = _start(wordsOf(lexicon, ['askModal', 'mayWe'])),
@@ -178,6 +187,21 @@ class DoubtReader {
   late final _changed = wholeWord(
     wordsOf(_lexicon, ['change', 'postponed', 'cancel', 'extend']),
   );
+  late final _teacherSays = unicodeRegExp(
+    '($notAfterWord${anyOf(_lexicon.words('authority'))}$notBeforeWord.*?)'
+    '$notAfterWord${anyOf(_lexicon.words('theySay'))}$notBeforeWord',
+  );
+  late final _seems = unicodeRegExp(
+    '$notAfterWord${anyOf(_lexicon.words('seemsWord'))}[ \\t]+'
+    '(?:${anyOf(_lexicon.words('seemsLink'))}[ \\t]+)*',
+  );
+
+  /// "Maathitanga pola", but not "last year pola".
+  late final _seemsAfter = unicodeRegExp(
+    '$notAfterWord${anyOf(_lexicon.words('seemsAfter'))}$notBeforeWord'
+    '(?:[^\\p{L}\\p{N}]|${anyOf(_lexicon.words('vocative'))}$notBeforeWord)*\$',
+  );
+  late final _itIs = wholeWord(_lexicon.words('itIs'));
   late final _lastDay = unicodeRegExp(
     '$notAfterWord(?!${anyOf(_lexicon.words('reasonWord'))}$notBeforeWord)'
     '${anyOf(_lexicon.words('lastDay'))}$notBeforeWord',
@@ -189,7 +213,7 @@ class DoubtReader {
 
   /// What may stand before "wrong" when it is about the day, as in "that is".
   static String _pointing(Lexicon lexicon) =>
-      '(?:[^\\p{L}\\p{N}]|\\d|${anyOf(wordsOf(lexicon, ['linkingWord', 'taskPronoun', 'itIs', 'article', 'oneWord', 'dayFor', 'onlyWord', 'teacher', 'toldWord']))}'
+      '(?:[^\\p{L}\\p{N}]|\\d|${anyOf(wordsOf(lexicon, ['linkingWord', 'taskPronoun', 'pointWord', 'itIs', 'article', 'oneWord', 'dayFor', 'onlyWord', 'teacher', 'toldWord']))}'
       '$notBeforeWord)*';
 
   /// Whether [text] ends in a question mark.
@@ -208,17 +232,31 @@ class DoubtReader {
     if (_isCondition(text) || isWish(text) || disowns(piece)) {
       return (kind: DoubtKind.hearsay, reach: DoubtReach.itself);
     }
-    if (!_lexicon.has('hearsay', text) && !_isHedged(piece)) return null;
+    final isRumour = this.isRumour(text);
+    if (!isRumour && !_isHedged(piece)) return null;
     // "OS quiz not confirmed, DBMS quiz friday": only the first is in doubt.
     final onlyItself =
-        piece.dates.isEmpty &&
-        !_lexicon.has('hearsay', text) &&
-        !isEmptyTopic(_topics.topic(piece));
+        piece.dates.isEmpty && !isRumour && !isEmptyTopic(_topics.topic(piece));
     return (
       kind: DoubtKind.hearsay,
       reach: onlyItself ? DoubtReach.itself : DoubtReach.sentence,
     );
   }
+
+  /// Whether [text] only passes on what others say. "Mam soldranga" is news, as
+  /// is "seems tough, quiz on friday".
+  bool isRumour(String text) =>
+      _lexicon.has(
+        'hearsay',
+        text.replaceAllMapped(_teacherSays, (m) => m[1]!),
+      ) ||
+      _changed.hasMatch(text) && _seemsAfter.hasMatch(text) ||
+      _seems.allMatches(text).any((m) {
+        final rest = text.substring(m.end);
+        return _topics.startsWithTopic(' $rest') ||
+            _changed.matchAsPrefix(rest) != null ||
+            _itIs.matchAsPrefix(rest) != null;
+      });
 
   /// "Not confirmed, quiz on friday", "quiz moved to friday, not confirmed":
   /// what stands before, between or after the task, its day and its change only
@@ -311,10 +349,20 @@ class DoubtReader {
 
   /// "8 Jan is wrong", "due 8 Jan is fake". In "sorry wrong date, it is due 8
   /// Jan" the day is the right one.
-  bool disowns(Piece piece) {
-    if (piece.dates.isEmpty) return false;
-    if (_fakeNews.hasMatch(piece.normalised)) return true;
-    var rest = piece.normalised.substring(piece.dates.first.end);
+  bool disowns(Piece piece) => disowned(piece) != null;
+
+  /// The day that [piece] calls wrong: 8 Jan in "from 6 Jan to 8 Jan is fake".
+  DateReading? disowned(Piece piece) {
+    final text = piece.normalised;
+    final day = piece.dates
+        .skip(1)
+        .fold(
+          piece.dates.firstOrNull,
+          (day, next) =>
+              text.substring(day!.end, next.start).trim() == 'to' ? next : day,
+        );
+    if (day == null || _fakeNews.hasMatch(text)) return day;
+    var rest = text.substring(day.end);
     // "8 Jan for DBMS assignment 2 is wrong" is about 8 Jan too.
     for (final kind in _topics.kindWords(rest).toList().reversed) {
       rest = rest.replaceRange(kind.start, kind.end, ' ');
@@ -322,8 +370,14 @@ class DoubtReader {
     for (final name in _topics.subjectsIn(piece)) {
       rest = rest.replaceAll(name, ' ');
     }
-    return _wrong.hasMatch(rest);
+    return _wrong.hasMatch(rest) ? day : null;
   }
+
+  /// "That is fake", "its wrong": what the sentence before says does not hold.
+  bool takesBack(Piece piece) =>
+      piece.dates.isEmpty &&
+      _onlyWrong.hasMatch(piece.normalised) &&
+      !_asks(piece);
 
   /// "Hope the quiz is postponed", "sir is thinking of postponing it": the
   /// change is wished for or tried. "Hope you all know" tells the class.

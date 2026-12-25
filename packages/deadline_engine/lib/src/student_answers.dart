@@ -406,7 +406,7 @@ extension StudentAnswers on DeadlineBook {
   void _answerAgain(Said said, Question asked) {
     for (final a in answeredChoices.reversed) {
       final isSame =
-          saysTheSame(a.said.clause, said.clause) ||
+          isSameStatement(a.said.clause, said.clause) ||
           a.said.clause.topic == said.clause.topic &&
               asksTheSame(a.question, asked);
       if (!isSame) continue;

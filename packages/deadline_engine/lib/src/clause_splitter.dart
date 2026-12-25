@@ -38,7 +38,7 @@ class ClauseSplitter {
       // "It is" before a change word, and "if", start a part but belong to it,
       // as does a word of doubt right before them: "i heard its postponed".
       _opener = unicodeRegExp(
-        '$notAfterWord(?<!${anyOf(wordsOf(lexicon, ['conditional', 'wishWord', 'hearsay', 'hedge']))}'
+        '$notAfterWord(?<!${anyOf(wordsOf(lexicon, ['conditional', 'wishWord', 'hearsay', 'hedge', 'seemsWord']))}'
         '[ \\t]+(?:that[ \\t]+)?)(?=${anyOf(lexicon.words('conditional'))}$notBeforeWord'
         '|${anyOf(lexicon.words('itIs'))}[ \\t]+'
         '(?:${anyOf(wordsOf(lexicon, ['linkingWord', 'notWord', 'itLink']))}[ \\t]+)*'

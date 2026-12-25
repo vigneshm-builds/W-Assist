@@ -132,6 +132,12 @@ bool hasSubject(Topic t) => t.subject != null || t.unknownSubject != null;
 bool sameSubject(Topic a, Topic b) =>
     a.subject == b.subject && a.unknownSubject == b.unknownSubject;
 
+/// Whether both can be the same work: one may leave out the number.
+bool isSameTask(Topic a, Topic b) =>
+    sameSubject(a, b) &&
+    a.kind == b.kind &&
+    (a.number == b.number || a.number == null || b.number == null);
+
 /// Whether a clause says nothing about what it is about.
 bool isEmptyTopic(Topic t) => t == noTopic;
 
@@ -212,3 +218,24 @@ typedef PartTraits = ({
   /// Nothing but the name of a subject.
   bool onlySubject,
 });
+
+/// Whether [piece] holds nothing but dates and what may stand [beside] them.
+bool isOnlyDate(Piece piece, RegExp beside) {
+  if (piece.dates.isEmpty) return false;
+  var rest = piece.normalised;
+  for (final date in piece.dates.reversed) {
+    rest = rest.replaceRange(date.start, date.end, ' ');
+  }
+  return beside.hasMatch(rest);
+}
+
+final _numberFirst = unicodeRegExp(r'^(\d{1,2})[ \t]+(?=\p{L})');
+
+/// The 2 of "2 monday", or null.
+int? loneNumber(Piece piece, RegExp beside) {
+  final match = _numberFirst.firstMatch(piece.normalised);
+  final day = piece.dates.firstOrNull;
+  if (match == null || day == null || day.start < match.end) return null;
+  final rest = piece.normalised.substring(match.end, day.start);
+  return beside.hasMatch(rest) ? int.parse(match[1]!) : null;
+}
