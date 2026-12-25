@@ -3,17 +3,21 @@ library;
 
 import 'clause.dart';
 import 'clause_reader.dart';
+import 'clause_topic.dart';
 import 'export_parser.dart';
 import 'group_replay.dart';
 import 'lexicon.dart';
 import 'model.dart';
+import 'student_edits.dart';
 
 typedef _Read = ({ChatMessage message, List<Clause> clauses});
 
 /// The deadlines and open questions after [messages], which may come in any
 /// order. A message id repeated within a group counts once.
 ///
-/// [edits] is always empty for now: no kind of edit exists yet.
+/// [edits] may come in any order too. They are laid over what the messages say,
+/// so they hold however often and in whatever pieces the chat is imported. One
+/// that fits nothing is ignored.
 ReplayResult replay({
   required List<ChatMessage> messages,
   required List<StudentEdit> edits,
@@ -29,14 +33,19 @@ ReplayResult replay({
     ));
   }
 
-  final replays = <GroupReplay>[];
-  for (final group in groups.values) {
-    final replay = GroupReplay(lexicon);
-    for (final (:message, :clauses) in group..sort(_inOrder)) {
-      replay.read(message, clauses);
-    }
-    replays.add(replay);
+  final ordered = StudentEdits.inOrder(edits);
+  for (final edit in ordered) {
+    if (edit is AddByHand) groups.putIfAbsent(edit.groupId, () => []);
   }
+
+  final topicOf = _titleReader(lexicon, subjects);
+  final replays = [
+    for (final MapEntry(key: id, value: chat) in groups.entries)
+      _replayGroup(chat..sort(_inOrder), [
+        for (final edit in ordered)
+          if (edit is! AddByHand || edit.groupId == id) edit,
+      ], (edits) => GroupReplay(lexicon, edits, topicOf: topicOf)),
+  ];
   final deadlines = [for (final r in replays) ...r.deadlines]..sort(_byDueDate);
   final questions = [for (final r in replays) ...r.questions]
     ..sort(
@@ -46,6 +55,79 @@ ReplayResult replay({
     deadlines: deadlines,
     questions: [for (final q in questions) q.question],
   );
+}
+
+/// Replays one group. What an undo takes away depends on the list the student
+/// saw, so each needs a replay of its own up to then.
+GroupReplay _replayGroup(
+  List<_Read> chat,
+  List<StudentEdit> edits,
+  GroupReplay Function(StudentEdits) start,
+) {
+  final sentAt = {for (final r in chat) r.message.id: r.message.sentAt};
+  final undone = <UndoneChange>[];
+  for (final (count, edit) in edits.indexed) {
+    if (edit is! UndoChange) continue;
+    final changedAt = sentAt[edit.messageId];
+    if (changedAt == null) continue;
+    final until = changedAt.isAfter(edit.madeAt) ? changedAt : edit.madeAt;
+    final before = _play(
+      chat.takeWhile((r) => !r.message.sentAt.isAfter(until)),
+      StudentEdits(edits, [...undone], count: count),
+      start,
+    );
+    if (before.undone(edit) case final change?) undone.add(change);
+  }
+  return _play(chat, StudentEdits(edits, undone), start);
+}
+
+GroupReplay _play(
+  Iterable<_Read> chat,
+  StudentEdits edits,
+  GroupReplay Function(StudentEdits) start,
+) {
+  final replay = start(edits);
+  var next = 0;
+  for (final (:message, :clauses) in chat) {
+    while (next < edits.timed.length &&
+        _mayFollow(message, edits.timed[next].madeAt)) {
+      replay.apply(edits.timed[next++]);
+    }
+    replay.read(message, clauses);
+  }
+  edits.timed.skip(next).forEach(replay.apply);
+  return replay;
+}
+
+/// Whether [message] can be newer than an edit made at [madeAt]. In an export
+/// it has no seconds, so in the same minute nobody knows.
+bool _mayFollow(ChatMessage message, DateTime madeAt) {
+  final sentAt = message.sentAt;
+  return sentAt.isAfter(madeAt) ||
+      sentAt ==
+          DateTime(
+            madeAt.year,
+            madeAt.month,
+            madeAt.day,
+            madeAt.hour,
+            madeAt.minute,
+          );
+}
+
+/// Reads what the title of a deadline added by hand is about, as it would be
+/// read in a message.
+Topic Function(String) _titleReader(Lexicon lexicon, List<Subject> subjects) {
+  final topics = TopicReader(lexicon, [
+    for (final s in subjects)
+      for (final alias in [s.name, ...s.aliases])
+        if (alias.trim().isNotEmpty)
+          (TopicReader.aliasPattern(lexicon, alias.trim()), s.name),
+  ]);
+  return (title) => topics.topic((
+    text: title,
+    normalised: lexicon.normalise(title),
+    dates: const [],
+  ));
 }
 
 /// One message for each id in a group. Which copy stays depends on what the

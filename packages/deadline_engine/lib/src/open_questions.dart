@@ -66,6 +66,74 @@ class OpenQuestions {
   void settle(String deadlineId, DueDate date) =>
       _settle(deadlineId, (q) => q.offers(date));
 
+  /// The student gave [deadlineId] the date [date]. That answers which of its
+  /// dates is right. Anything else stays open unless it asked for this date and
+  /// can be about no other deadline.
+  void settleByStudent(String deadlineId, DueDate date) => _open.removeWhere(
+    (q) =>
+        q.names(deadlineId) &&
+        q.question.deadlineIds.length == 1 &&
+        (aboutDates.contains(q.question.kind) || q.offers(date)),
+  );
+
+  /// [deadlineId] is no deadline. A date that may be for new work, or a subject
+  /// nobody knows, is still a question without it.
+  void withdraw(String deadlineId) {
+    for (var i = _open.length - 1; i >= 0; i--) {
+      final open = _open[i];
+      if (!open.names(deadlineId)) continue;
+      final others = [...open.question.deadlineIds]..remove(deadlineId);
+      _open.removeAt(i);
+      if (others.isEmpty && !mayBeNew.contains(open.question.kind)) continue;
+      _open.insert(
+        i,
+        _Open(
+          _copy(open.question, deadlineIds: others),
+          open.message,
+          open.clause,
+          open.dates,
+        ),
+      );
+    }
+  }
+
+  /// The question about which work was meant that [clause] with [clauseId]
+  /// raised, or that was open already when it said the same.
+  Question? choiceAskedBy(String clauseId, Clause clause) => _open
+      .where(
+        (q) =>
+            !aboutDates.contains(q.question.kind) &&
+            (q.question.id == questionId(clauseId) ||
+                saysTheSame(q.clause, clause)),
+      )
+      .map((q) => q.question)
+      .firstOrNull;
+
+  /// The question about the dates of a single deadline that the clause with
+  /// [clauseId] raised or, failing that, one about [deadlineId].
+  ({Question question, Set<DueDate> dates, Clause clause})? datesAskedBy(
+    String clauseId,
+    String? deadlineId,
+  ) {
+    final possible = _open.where(
+      (q) =>
+          q.question.deadlineIds.length == 1 &&
+          (aboutDates.contains(q.question.kind) ||
+              q.question.kind == QuestionKind.lateExtension),
+    );
+    final found =
+        possible
+            .where((q) => q.question.id == questionId(clauseId))
+            .firstOrNull ??
+        possible.where((q) => q.names(deadlineId ?? '')).firstOrNull;
+    return found == null
+        ? null
+        : (question: found.question, dates: found.dates, clause: found.clause);
+  }
+
+  void remove(Question question) =>
+      _open.removeWhere((q) => q.question == question);
+
   /// [deadlineId] was cancelled, which also answers which one was meant by an
   /// earlier cancellation.
   void settleCancelled(String deadlineId) =>
@@ -145,6 +213,27 @@ class OpenQuestions {
 
 /// The questions about which of several dates a known deadline has.
 const datesInDoubt = {QuestionKind.whichDate, QuestionKind.conflict};
+
+/// The questions about which date a deadline has, or whether it still stands.
+const aboutDates = {...datesInDoubt, QuestionKind.ownDateChanged};
+
+/// The questions that can be about work not yet in the list.
+const mayBeNew = {QuestionKind.newOrChange, QuestionKind.unknownSubject};
+
+String questionId(String clauseId) => '$clauseId?';
+
+/// Whether two clauses make the same statement about the same work.
+bool saysTheSame(Clause a, Clause b) =>
+    a.topic == b.topic &&
+    _isDated(a) == _isDated(b) &&
+    (_isDated(a) || a.type == b.type) &&
+    a.extendByDays == b.extendByDays &&
+    a.date?.due == b.date?.due &&
+    a.date?.alternative == b.date?.alternative;
+
+bool _isDated(Clause clause) =>
+    clause.type == MessageClass.newDeadline ||
+    clause.type == MessageClass.change;
 
 class _Open {
   final Question question;

@@ -35,9 +35,12 @@ ChatMessage say(
   deleted: deleted,
 );
 
-ReplayResult run(List<ChatMessage> messages) => replay(
+ReplayResult run(
+  List<ChatMessage> messages, [
+  List<StudentEdit> edits = const [],
+]) => replay(
   messages: messages,
-  edits: const [],
+  edits: edits,
   subjects: const [
     Subject(name: 'DBMS', aliases: ['database']),
     Subject(name: 'OS', aliases: ['operating systems']),

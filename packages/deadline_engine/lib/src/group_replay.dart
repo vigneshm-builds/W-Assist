@@ -10,13 +10,15 @@ import 'lexicon.dart';
 import 'matcher.dart';
 import 'model.dart';
 import 'open_questions.dart';
+import 'student_answers.dart';
+import 'student_edits.dart';
 import 'tracked_deadline.dart';
 
 /// Replays one group. Feed it the messages in order; the results can be read
 /// between any two of them.
 class GroupReplay {
   final Lexicon _lexicon;
-  final _book = DeadlineBook();
+  final DeadlineBook _book;
   var _position = 0;
 
   /// A class as the place or time of something: "in the DBMS class", "after 2nd
@@ -52,14 +54,30 @@ class GroupReplay {
     '(?:${anyOf([..._lexicon.words('article'), ..._lexicon.words('beforeDay')])} )?\$',
   );
 
-  GroupReplay(this._lexicon);
+  /// Edits for deadlines that are not known yet.
+  final _waiting = <StudentEdit>[];
+
+  GroupReplay(
+    this._lexicon,
+    StudentEdits edits, {
+    required Topic Function(String title) topicOf,
+  }) : _book = DeadlineBook(edits, topicOf: topicOf);
 
   List<Deadline> get deadlines => _book.deadlines;
 
   Iterable<AskedQuestion> get questions => _book.questions.all;
 
+  /// Lays [edit] over the deadlines, or keeps it until its deadline appears.
+  void apply(StudentEdit edit) {
+    if (!_book.apply(edit, position: _position)) _waiting.add(edit);
+  }
+
+  UndoneChange? undone(UndoChange edit) => _book.undone(edit);
+
   void read(ChatMessage message, List<Clause> clauses) {
     _position++;
+    _book.open(message, clauses.length);
+    final links = _book.links;
     for (final (index, clause) in clauses.indexed) {
       final said = (
         message: message,
@@ -67,6 +85,7 @@ class GroupReplay {
         index: index,
         position: _position,
       );
+      if (_book.leaveOutClause(said)) continue;
       switch (clause.type) {
         case MessageClass.newDeadline:
           _announce(said);
@@ -81,6 +100,10 @@ class GroupReplay {
             MessageClass.unrelated:
           break;
       }
+      _book.answer(said);
+    }
+    if (_waiting.isNotEmpty && _book.links != links) {
+      _waiting.removeWhere((e) => _book.apply(e, position: _position));
     }
   }
 
@@ -88,18 +111,80 @@ class GroupReplay {
     final reading = said.clause.date;
     if (reading == null) return;
     final topic = said.clause.topic;
-    final fits = _current(said, (d) => fitsAnnouncement(topic, d.topic));
+    // "Submit by Friday" can be about anything.
+    final namesNothing = !namesSubject(topic) && topic.kind == null;
+    final fits = [
+      for (final t in _current(said, (d) => fitsAnnouncement(topic, d.topic)))
+        // Never hidden behind work that the student has done or added.
+        if (!namesNothing ||
+            !(t.deadline.ticked || _isByHand(t.deadline)) ||
+            _sameTitle(said, t.deadline))
+          t,
+    ];
 
     var repeated = fits.where((t) => _reads(reading, t.deadline.due)).toList();
     if (fits.isEmpty) repeated = _lessNamed(said, reading);
+    if (repeated.length > 1 && _book.edits.haveEdited(clauseIdOf(said))) {
+      return _book.create(said, reading);
+    }
     if (repeated.isNotEmpty) return _repeat(repeated, said, reading);
-    // "Submit by Friday" can be about anything.
-    final namesNothing = !namesSubject(topic) && topic.kind == null;
-    if (fits.isEmpty || namesNothing) return _book.create(said, reading);
+    if (_repeatsDismissed(said, reading, exactly: fits.isNotEmpty)) return;
+    if (fits.isEmpty || namesNothing) {
+      return _book.isAnsweredOtherwise(said, null)
+          ? _book.askAbout(said, QuestionKind.newOrChange, const [], reading)
+          : _book.create(said, reading);
+    }
     if (fits.length > 1) {
       return _book.askAbout(said, QuestionKind.whichDeadline, fits, reading);
     }
     _redate(fits.single, said, reading);
+  }
+
+  /// Only what the student does has no message.
+  bool _isByHand(Deadline deadline) => deadline.history.first.messageId.isEmpty;
+
+  bool _sameTitle(Said said, Deadline deadline) =>
+      _lexicon.normalise(titleOf(said.clause.topic, said.clause.text)) ==
+      _lexicon.normalise(deadline.title);
+
+  /// Whether [said] announces again what the student said is no deadline. It
+  /// must be sure, or [exactly] the same when other work fits too: a deadline
+  /// that is hidden by mistake is missed.
+  bool _repeatsDismissed(
+    Said said,
+    DateReading reading, {
+    required bool exactly,
+  }) {
+    final topic = said.clause.topic;
+    final sentAt = said.message.sentAt;
+    bool isSame(Deadline d) {
+      final sameDate = _reads(reading, d.due);
+      if (!namesSubject(topic) && topic.kind == null) {
+        return sameDate && topic == d.topic && _sameTitle(said, d);
+      }
+      // "Record due Friday", said on the Friday it is due, may be next week's.
+      if (reading.alternative != null &&
+          topic.number == null &&
+          _sameDay(d.due.day, sentAt) &&
+          !_sameDay(d.history.first.at, sentAt)) {
+        return false;
+      }
+      if (exactly) return sameDate && topic == d.topic;
+      return topic.number == null
+          ? sameDate && sameWork(topic, d.topic)
+          : topic.number == d.topic.number && sameWork(topic, d.topic) ||
+                sameDate && couldName(topic, d.topic) ||
+                sameDate && sameWork(topic, d.topic);
+    }
+
+    final known = _current(said, isSame, isDismissed: true).firstOrNull;
+    if (known == null) return false;
+    if (reading.alternative == null) {
+      _book.setDate(known, said, reading.due, announcedAgain);
+    } else {
+      _book.mention(known, said, announcedAgain);
+    }
+    return true;
   }
 
   /// The deadline that [said] repeats although one of them names less: "DBMS
@@ -131,7 +216,7 @@ class GroupReplay {
     final number = said.clause.topic.number;
     final first = repeated.first;
     if (number != null && first.deadline.topic.number == null) {
-      _book.addNumber(first, number);
+      _book.addNumber(first, said, number);
     }
     final alternative = reading.alternative;
     if (alternative == null && repeated.length == 1) {
@@ -151,12 +236,25 @@ class GroupReplay {
     final ids = [
       for (final Deadline(:id, :due) in repeated.map((t) => t.deadline))
         if (alternative.compareTo(due) > 0 &&
-            !_book.questions.offers(id, alternative))
+            !_book.questions.offers(id, alternative) &&
+            !_isSettled(said, id, alternative))
           id,
     ];
     if (ids.isNotEmpty) {
       _book.ask(said, QuestionKind.newOrChange, ids, proposed: alternative);
     }
+  }
+
+  /// Whether the student chose against [date] for the deadline with [id] when
+  /// asked what the words in [said] mean. Said on the due day itself they can
+  /// mean the next one.
+  bool _isSettled(Said said, String id, DueDate date) {
+    final known = _book.tracked[id]!;
+    final answered = known.answered;
+    return answered != null &&
+        answered.dates.contains(date) &&
+        (!said.message.sentAt.isAfter(answered.until) ||
+            said.message.sentAt.isBefore(known.deadline.due.day));
   }
 
   /// An announcement with another date than [known], the only one it fits.
@@ -166,7 +264,8 @@ class GroupReplay {
     if (reading.alternative == null) {
       final first = deadline.history.first;
       if (first.at == said.message.sentAt &&
-          first.messageId != said.message.id) {
+          first.messageId != said.message.id &&
+          !known.hasOwnDate) {
         return _book.setEarlier(known, said, reading.due);
       }
       if (known.isOldNews(said.message, reading.due)) {
@@ -200,6 +299,8 @@ class GroupReplay {
         reading.due,
         alternative,
       });
+    } else if (_book.isAnsweredOtherwise(said, known)) {
+      _book.askAbout(said, QuestionKind.newOrChange, [known], reading);
     } else {
       _book.setDate(known, said, reading.due, announcedAgain);
     }
@@ -223,14 +324,17 @@ class GroupReplay {
     switch (_match(said)) {
       case Winner(:final candidate):
         final known = _trackedOf(candidate);
-        if (_mayRepeatCancellation(said)) return _askWhich(said, [known]);
+        if (_mayRepeatCancellation(said) ||
+            _book.isAnsweredOtherwise(said, known)) {
+          return _askWhich(said, [known]);
+        }
         switch (said.clause.type) {
           case MessageClass.cancellation:
             _book.cancel(known, said, candidate.reasons);
           case MessageClass.postponedNoDate:
             _book.postpone(known, said, candidate.reasons);
           default:
-            _move(known, said, candidate.reasons);
+            _book.move(known, said, candidate.reasons);
         }
       case Ask(:final candidates):
         _askWhich(said, [for (final c in candidates) _trackedOf(c)]);
@@ -289,49 +393,6 @@ class GroupReplay {
       alternative: reading?.alternative,
       subjectWord: word,
     );
-  }
-
-  /// Applies a change, unless its date is unsure.
-  void _move(TrackedDeadline known, Said said, List<String> reasons) {
-    final deadline = known.deadline;
-    final reading = said.clause.date;
-    final days = said.clause.extendByDays;
-    if (reading != null) {
-      final alternative = reading.alternative;
-      if (alternative == null) {
-        return _book.setDate(known, said, reading.due, reasons);
-      }
-      known.countChange(said.message);
-      _book.askDates(known, said, QuestionKind.whichDate, {
-        reading.due,
-        alternative,
-      });
-    } else if (days != null) {
-      if (known.absorbRepeat(said.message, days)) {
-        _book.mention(known, said, reasons);
-        return known.countChange(said.message);
-      }
-      final extended = addDays(deadline.due, days);
-      // Already in doubt, so one more copy does not decide it.
-      final isAsked =
-          known.lastMove != null &&
-          known.lastMove!.message.sender != said.message.sender &&
-          _book.questions.offers(
-            deadline.id,
-            extended,
-            kinds: const {QuestionKind.whichDate},
-          );
-      if (!isAsked && !known.isEcho(said.message, days)) {
-        return _book.setDate(known, said, extended, reasons, counted: true);
-      }
-      known
-        ..countChange(said.message)
-        ..confirmDate(said.message);
-      _book.askDates(known, said, QuestionKind.whichDate, {
-        deadline.due,
-        extended,
-      });
-    }
   }
 
   /// "No extension, Wednesday only" never changes a date. It asks when it
@@ -465,6 +526,7 @@ class GroupReplay {
       .firstOrNull;
 
   void _deny(TrackedDeadline known, Said said, DueDate date) {
+    if (_book.isUndone(known, said)) return;
     _book.askDates(known, said, QuestionKind.conflict, {
       date,
       known.deadline.due,
@@ -495,6 +557,7 @@ class GroupReplay {
     final cancelled = [
       for (final t in _book.tracked.values)
         if (t.deadline.status == DeadlineStatus.cancelled &&
+            !t.isDismissed &&
             couldName(topic, t.deadline.topic) &&
             !isLongPast(t.deadline, said.message.sentAt) &&
             (!onlyClass ||
@@ -544,27 +607,55 @@ class GroupReplay {
   }
 
   /// The deadlines with [status] that [test] accepts and that have not passed.
+  /// Dismissed ones only when asked for.
   List<TrackedDeadline> _current(
     Said said,
     bool Function(Deadline) test, {
     DeadlineStatus status = DeadlineStatus.open,
+    bool isDismissed = false,
   }) => [
     for (final t in _book.tracked.values)
       if (t.deadline.status == status &&
+          t.isDismissed == isDismissed &&
           test(t.deadline) &&
           !isLongPast(t.deadline, said.message.sentAt) &&
           !isPastDue(t.deadline, said.message.sentAt))
         t,
   ];
 
-  MatchOutcome _match(Said said) => matchChange(said.clause, said.message, [
-    for (final t in _book.tracked.values)
-      if (!isLongPast(t.deadline, said.message.sentAt)) t.deadline,
-  ], messagesSince: (d) => said.position - _book.tracked[d.id]!.mentionedAt);
+  /// What [said] is about. A dismissed deadline still counts as one, or a
+  /// change to it would move other work.
+  MatchOutcome _match(Said said) {
+    final outcome = _matchAmong(said, _book.tracked.values);
+    if (outcome is! Ask) return outcome;
+    bool isListed(TrackedDeadline t) => !t.isDismissed;
+    final listed = [
+      for (final c in outcome.candidates)
+        if (isListed(_trackedOf(c))) c,
+    ];
+    if (listed.length == outcome.candidates.length) return outcome;
+    return listed.isNotEmpty
+        ? Ask(listed)
+        : _matchAmong(said, _book.tracked.values.where(isListed));
+  }
+
+  MatchOutcome _matchAmong(Said said, Iterable<TrackedDeadline> known) =>
+      matchChange(
+        said.clause,
+        said.message,
+        [
+          for (final t in known)
+            if (!isLongPast(t.deadline, said.message.sentAt)) t.deadline,
+        ],
+        messagesSince: (d) => said.position - _book.tracked[d.id]!.mentionedAt,
+      );
 
   TrackedDeadline _trackedOf(Candidate candidate) =>
       _book.tracked[candidate.deadline.id]!;
 }
+
+bool _sameDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
 
 List<DueDate> _datesIn(DateReading reading) => [
   reading.due,
