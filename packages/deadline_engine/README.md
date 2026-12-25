@@ -49,13 +49,14 @@ questions: 2
 | `--month-first` | The export writes 04/01 for April 1. |
 
 Without an option the order is read from the dates in the file. When they do
-not settle it, the command stops and asks for one of the two.
+not settle it, the command stops and asks for one of the two. An option that
+the dates in the file contradict stops it too.
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Counted, and no date is later than its label. |
 | 1 | Counted, and at least one date is later than its label. |
-| 2 | Nothing counted: wrong usage, a file that cannot be read, or an unclear day order. |
+| 2 | Nothing counted: wrong usage, a file that cannot be read, an export without chat messages, or a day order that is unclear or contradicted. |
 
 ### Label format
 

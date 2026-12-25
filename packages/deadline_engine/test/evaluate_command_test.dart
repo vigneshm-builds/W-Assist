@@ -12,6 +12,14 @@ const _clear = '15/01/27, 9:00 am - Arun: DBMS assignment 2 due 20 Jan\n';
 /// 4 January or 1 April: nothing in the file says which.
 const _unclear = '04/01/27, 9:00 am - Arun: DBMS assignment 2 due Friday\n';
 
+const _notice =
+    '04/01/2027, 6:00 pm - Messages and calls are end-to-end encrypted.\n';
+
+/// Read month first, the second line is no header and there is no message.
+const _proven =
+    '$_notice'
+    '15/01/2027, 6:42 pm - Someone: DBMS assignment 2 submit by 20/01/2027\n';
+
 String _labels(String due) => jsonEncode({
   'subjects': [
     {'name': 'DBMS', 'aliases': <String>[]},
@@ -40,6 +48,8 @@ void main() {
     for (final MapEntry(:key, :value) in {
       'clear.txt': _clear,
       'unclear.txt': _unclear,
+      'proven.txt': _proven,
+      'notice.txt': _notice,
       'clear.json': _labels('2027-01-20'),
       'day.json': _labels('2027-01-07'),
       'month.json': _labels('2027-04-02'),
@@ -54,6 +64,9 @@ void main() {
         'later': ['unclear.txt', 'day.json', '--day-first'],
         'month first': ['--month-first', 'unclear.txt', 'month.json'],
         'unclear': ['unclear.txt', 'day.json'],
+        'agreeing': ['clear.txt', 'clear.json', '--day-first'],
+        'contradicting': ['proven.txt', 'day.json', '--month-first'],
+        'no messages': ['notice.txt', 'clear.json'],
         'missing': ['nothing.txt', 'clear.json'],
         'usage': ['clear.txt'],
       }.entries)
@@ -78,7 +91,7 @@ void main() {
   }
 
   /// Nothing on stdout and one line on stderr, so no stack trace.
-  void refused(String run, Matcher sentence) {
+  void refused(String run, Object sentence) {
     expect(text(runs[run]!.stdout), '');
     expect(text(runs[run]!.stderr).trimRight().split('\n'), [sentence]);
     expect(runs[run]!.exitCode, 2);
@@ -103,6 +116,18 @@ void main() {
     );
   });
 
+  test('an option that agrees with the file is accepted', () {
+    counted('agreeing', 0, _counts(correct: 1));
+  });
+
+  test('an option that the dates contradict is refused', () {
+    refused('contradicting', "The export's dates contradict --month-first.");
+  });
+
+  test('an export without chat messages is refused', () {
+    refused('no messages', 'The export has no chat messages in it.');
+  });
+
   test('a missing file is named', () {
     refused('missing', contains('nothing.txt'));
   });
@@ -116,6 +141,8 @@ void main() {
       final output = '${run.stdout}${run.stderr}';
       expect(output, isNot(contains('Arun')));
       expect(output, isNot(contains('due ')));
+      expect(output, isNot(contains('Someone')));
+      expect(output, isNot(contains('submit')));
     }
   });
 }
