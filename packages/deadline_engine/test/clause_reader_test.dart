@@ -2540,6 +2540,7 @@ void main() {
     for (final text in [
       'Friday, submit OS assignment 2',
       'Coming friday 1st hour, submit OS assignment 2',
+      'Has to be submitted by friday, OS assignment 2',
       'Tomorrow last date, submit OS assignment 2',
       'Tomorrow is the last date, submit OS assignment 2',
       'Guys by friday 5 pm, please submit OS assignment 2',

@@ -88,6 +88,8 @@ class Sharer {
     ..._opening.difference({..._lexicon.words('classWord')}),
     ...singleWords(_lexicon, const [
       'lastDay',
+      'submit',
+      'linkingWord',
       'itIs',
       'article',
       'beforeDay',
