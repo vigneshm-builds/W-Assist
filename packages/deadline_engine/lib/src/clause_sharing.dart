@@ -47,6 +47,7 @@ class Sharer {
   /// "Uploaded", "will be announced", "not needed", anywhere.
   late final _handledWord = unicodeRegExp(
     '$notAfterWord(?:(?<!be[ \\t]+)${anyOf(_lexicon.words('handedOut'))}'
+    '|will[ \\t]+be[ \\t]+${anyOf(_lexicon.words('handedOut'))}'
     '|(?:(?:will|to)(?:[ \\t]+be)?'
     '|${anyOf(_lexicon.words('negation'))}(?:[ \\t]+(?:yet|been))*)[ \\t]+'
     '${anyOf(_lexicon.words('announceWord'))}'
@@ -68,6 +69,29 @@ class Sharer {
     'clockWord',
     'orderWord',
   ]);
+
+  /// "Bring", "dont forget": the class is told to do the task.
+  late final _toldToDo = unicodeRegExp(
+    '$notAfterWord(?:${anyOf(_lexicon.words('toldToDo'))}'
+    '|${anyOf(_lexicon.words('negation'))}[ \\t]+'
+    '${anyOf(_lexicon.words('forgetWord'))})$notBeforeWord',
+  );
+
+  /// "In classroom", "to Priya mam", but not "is in classroom", after the task.
+  late final _handedIn = unicodeRegExp(
+    '$notAfterWord(?:(?<!${anyOf(_lexicon.words('linkingWord'))}[ \\t]+)'
+    '${anyOf(_lexicon.words('handInPlace'))}'
+    '|to[ \\t]+(?:\\p{L}+[ \\t]+){1,2}${anyOf(_lexicon.words('teacher'))})'
+    '$notBeforeWord',
+  );
+
+  /// "Later", "marks", "dont bring": not for the day of the task beside it.
+  late final _notToday = unicodeRegExp(
+    '$notAfterWord(?:${anyOf(_lexicon.words('notToday'))}'
+    '|(?!${anyOf(_lexicon.words('noWord'))}$notBeforeWord)'
+    '${anyOf(_lexicon.words('negation'))}'
+    '(?![ \\t]+${anyOf(_lexicon.words('forgetWord'))}))$notBeforeWord',
+  );
 
   /// A part with no subject takes the one before; a part with a subject but no
   /// kind takes the kind of the next or, when it has its own date or nothing
@@ -116,23 +140,35 @@ class Sharer {
     }
   }
 
+  /// Whether [part] says when on the day, or tells the class to do its task or
+  /// where to hand it in.
+  bool _isForTheDay(Piece part) {
+    final text = part.normalised;
+    final task = _topics.kindWords(text).firstOrNull;
+    return (_chooser.hasOnlyTime(part) ||
+            _toldToDo.hasMatch(text) ||
+            task != null && _handedIn.hasMatch(text.substring(task.end))) &&
+        !_notToday.hasMatch(text);
+  }
+
   /// Whether [part] names a task without its day. On a line [alone] under a
   /// day it may say anything that does not settle the task; beside a dated
-  /// task, only words that are known to add nothing.
+  /// task it must be for the day too, or add nothing.
   bool namesTask(Piece part, {required bool alone}) {
     final topic = _topics.topic(part);
     if (part.dates.isNotEmpty || isEmptyTopic(topic) || isSettled(part)) {
       return false;
     }
     final bare = _topics.isBare(part);
-    if (_lexicon.has('classWord', part.normalised)) {
+    final forTheDay = _isForTheDay(part);
+    if (_lexicon.has('classWord', part.normalised) && !forTheDay) {
       return bare && topic.kind != null;
     }
     return bare ||
         topic.kind != null &&
             !_actions.mentionsChange(part.normalised) &&
             _doubts.read(part) == null &&
-            (alone || _topics.namesOnly(part, _harmless));
+            (alone || forTheDay || _topics.namesOnly(part, _harmless));
   }
 
   /// "Record done", "record is tough", "uploaded", "not needed", "no quiz",
@@ -164,7 +200,8 @@ class Sharer {
   /// The part that says what becomes of part [i], which only names a task: a
   /// later one, as for "DBMS" in "DBMS and OS assignment friday", or the one
   /// before, as in "submit DBMS assignment by friday and OS record". Only "OS
-  /// also" takes more than the date of a deadline from the one before.
+  /// also" takes more than the date of a deadline from the one before. A part
+  /// that says more than the name is complete with the day before it.
   int? donor(List<Piece> parts, List<MessageClass> types, int i) {
     bool says(int j) =>
         types[j] != MessageClass.unrelated &&
@@ -173,8 +210,16 @@ class Sharer {
     int? before;
     for (var j = i - 1; j >= 0 && before == null; j--) {
       if (!says(j)) continue;
+      // "OS quiz at 2 pm" has its day from a part before it.
+      if (_chooser.hasOnlyTime(parts[j]) &&
+          dayBefore(parts, types, j) != null) {
+        continue;
+      }
       if (!also && types[j] != MessageClass.newDeadline) break;
       before = j;
+    }
+    if (before != null && !_topics.isBare(parts[i]) && _isForTheDay(parts[i])) {
+      return before;
     }
     for (var j = i + 1; j < parts.length; j++) {
       if (!says(j)) continue;

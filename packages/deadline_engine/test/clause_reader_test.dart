@@ -1823,6 +1823,117 @@ void main() {
     ],
   });
 
+  List<String> bothOn(int day, String second) => [
+    'newDeadline DBMS quiz - $day -',
+    'newDeadline $second $day -',
+  ];
+
+  table('a second task that the class is told to do', {
+    'Tomorrow: DBMS quiz 10am, OS quiz 2pm': bothOn(5, 'OS quiz -'),
+    'DBMS quiz tomorrow 10am and OS quiz 2pm': bothOn(5, 'OS quiz -'),
+    'DBMS quiz tomorrow and we have to submit OS record': bothOn(
+      5,
+      'OS record -',
+    ),
+    for (final order in [
+      'bring OS record without fail',
+      'complete OS record without fail',
+      'get OS record signed',
+      'get OS record signed from Kumar sir',
+      'upload OS record in classroom',
+      'keep OS record ready',
+      'remember OS record',
+      'OS record submission in lab',
+      'OS record submission compulsory',
+      'OS record signature from mam',
+      'OS record must without fail',
+    ])
+      'DBMS quiz friday, $order': bothOn(8, 'OS record -'),
+    'DBMS quiz friday, upload OS assignment': bothOn(8, 'OS assignment -'),
+    'DBMS quiz friday and dont forget OS record': bothOn(8, 'OS record -'),
+    for (final place in ['to Priya mam', 'in classroom', 'to Kumar sir'])
+      'Submit DBMS assignment by friday and OS record $place': [
+        'newDeadline DBMS assignment - 8 -',
+        'newDeadline OS record - 8 -',
+      ],
+    'Friday: DBMS quiz, OS record to Priya mam, CN assignment in classroom': [
+      ...bothOn(8, 'OS record -'),
+      'newDeadline CN assignment - 8 -',
+    ],
+    for (final same in ['day', 'date'])
+      'DBMS assignment due friday, OS assignment also same $same': [
+        'newDeadline DBMS assignment - 8 -',
+        'newDeadline OS assignment - 8 -',
+      ],
+    'Tomorrow DBMS quiz iruku, OS record um kudukanum': bothOn(
+      5,
+      'OS record -',
+    ),
+    'naalaiku DBMS quiz, OS record kondu vaanga': bothOn(5, 'OS record -'),
+    'naalaiku DBMS quiz, OS record mudikanum': bothOn(5, 'OS record -'),
+    'naalaiku DBMS quiz, OS record sign pannanum': bothOn(5, 'OS record -'),
+    // The day before it counts, not a later one that belongs to another task.
+    'DBMS quiz friday 10am, OS quiz 2pm, OS record monday': [
+      ...bothOn(8, 'OS quiz -'),
+      'newDeadline OS record - 4 -',
+    ],
+    'DBMS quiz friday, bring OS record without fail, OS quiz saturday': [
+      ...bothOn(8, 'OS record -'),
+      'newDeadline OS quiz - 9 -',
+    ],
+  });
+
+  test('a second task keeps its own clock time', () {
+    for (final text in [
+      'DBMS quiz tomorrow 10am and OS quiz 2pm',
+      'DBMS quiz tomorrow 10am and OS quiz 2 pm',
+      'DBMS quiz tomorrow 10am, OS quiz at 2pm',
+    ]) {
+      expect(
+        [for (final c in read(text)) c.date!.due],
+        [
+          DueDate(day: DateTime(2027, 1, 5), minuteOfDay: 600),
+          DueDate(day: DateTime(2027, 1, 5), minuteOfDay: 840),
+        ],
+        reason: text,
+      );
+    }
+    final three = read(
+      'DBMS quiz tomorrow 10am, OS quiz at 2pm, OS record 4pm',
+    );
+    expect(
+      three.last.date!.due,
+      DueDate(day: DateTime(2027, 1, 5), minuteOfDay: 960),
+    );
+  });
+
+  table('a second task that is not for the day', {
+    for (final remark in [
+      'bring OS record later',
+      'complete OS record soon',
+      'OS assignment 2 submit asap',
+      'submit OS record next week',
+      'OS record can be submitted later',
+      'OS record can be given to Priya mam',
+      'dont bring OS record',
+      'not compulsory to bring OS record',
+      'OS assignment 2 submission not needed',
+      'get OS record marks from mam',
+      'upload OS assignment answers',
+      'OS assignment solutions in classroom',
+      'OS record doubts to Priya mam',
+      'OS quiz marks 2pm',
+      'OS assignment 2 is in classroom',
+      'OS assignment 2 will be posted in classroom',
+      'talk to Priya mam about OS record',
+      'OS record submit panniyachu',
+      'bring OS record next day',
+      'OS record completed',
+      'OS assignment 2 uploaded in classroom',
+    ])
+      'DBMS quiz friday, $remark': ['newDeadline DBMS quiz - 8 -'],
+  });
+
   group('deleted messages', () {
     test('a placeholder gives nothing', () {
       expect(read('This message was deleted', deleted: true), isEmpty);
