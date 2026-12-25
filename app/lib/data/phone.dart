@@ -73,6 +73,20 @@ class Phone {
   Future<void> setGroups(Map<String, String> groups) =>
       _channel.invokeMethod<void>('setGroups', groups);
 
+  /// The mail [apps] to read, and the accounts in them that are [off].
+  Future<void> setMail({required Set<String> apps, required Set<String> off}) =>
+      _channel.invokeMethod<void>('setMail', {
+        'apps': [...apps],
+        'off': [...off],
+      });
+
+  /// The mail apps on this phone that can be read.
+  Future<List<String>> mailApps() async =>
+      await _channel.invokeListMethod<String>('mailApps') ?? const [];
+
+  Future<void> openApp(String app) =>
+      _channel.invokeMethod<void>('openApp', app);
+
   /// The names of groups that had a message since access was given.
   Future<List<String>> groupNames() async =>
       await _channel.invokeListMethod<String>('groupNames') ?? const [];

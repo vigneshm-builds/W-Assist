@@ -102,6 +102,21 @@ ReplayResult replayAll({
   return reader.result(titled, work.questions);
 }
 
+/// Sorts mails as they come in, before anything of them is stored.
+class MailSorter {
+  final _GeneralReader _reader;
+
+  MailSorter(Lexicon lexicon) : _reader = _GeneralReader(lexicon, [], {});
+
+  MailSort sort(ChatMessage mail, {SenderRule? rule}) => sortMail(
+    mail.text,
+    hasDate: _reader
+        ._sentences(mail.text)
+        .any((s) => _reader._days(s, mail.sentAt).isNotEmpty),
+    rule: rule,
+  );
+}
+
 class _GeneralReader {
   final Lexicon lexicon;
   final DateReader dates;
@@ -208,7 +223,7 @@ class _GeneralReader {
     if (sort == MailSort.promotion) return;
     final title = _mailTitle(subject, sentences);
     if (sort == MailSort.unsure) {
-      if (!_isDismissed(id)) _unsure.add(_finding(mail, id, title));
+      if (!_isDismissed(id)) _keep(_unsure, _finding(mail, id, title));
       return;
     }
     // The day to act by comes before others, such as when an exam begins.
@@ -381,6 +396,21 @@ class _GeneralReader {
         (_edits[id] ?? const []).whereType<Tick>().lastOrNull?.ticked ?? false,
   );
 
+  /// A mail shown again, now with more of its text, counts once.
+  void _keep(List<Finding> list, Finding found) {
+    if (isMailGroup(found.groupId)) {
+      list.removeWhere(
+        (f) =>
+            f.groupId == found.groupId &&
+            f.sender == found.sender &&
+            f.title == found.title &&
+            f.ticked == found.ticked &&
+            found.at.difference(f.at).abs() < const Duration(days: 1),
+      );
+    }
+    list.add(found);
+  }
+
   bool _isDismissed(String id) =>
       (_edits[id] ?? const []).any((e) => e is Dismiss);
 
@@ -434,7 +464,7 @@ class _GeneralReader {
     if (known == null) {
       final due = item.due;
       if (due == null) {
-        if (!_isDismissed(id)) _notices.add(_finding(m, id, item.title));
+        if (!_isDismissed(id)) _keep(_notices, _finding(m, id, item.title));
         return;
       }
       (_known[m.groupId] ??= []).add(
@@ -522,6 +552,17 @@ class _GeneralReader {
             status: DeadlineStatus.open,
             flags: const {},
             reminderDates: [due],
+            history: [
+              ...out.history,
+              HistoryEntry(
+                messageId: '',
+                sender: '',
+                at: madeAt,
+                from: out.due,
+                to: due,
+                reasons: const [],
+              ),
+            ],
           ),
         _ => out,
       };

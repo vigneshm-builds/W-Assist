@@ -8,6 +8,7 @@ import '../data/radar_store.dart';
 import '../ui/scope.dart';
 import 'deadline_row.dart';
 import 'due_screen.dart';
+import 'findings.dart';
 import 'import_screen.dart';
 import 'question_card.dart';
 import 'settings_screen.dart';
@@ -53,7 +54,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final radar = RadarScope.of(context);
-    final isEmpty = radar.isReady && radar.deadlines.isEmpty;
+    final isEmpty =
+        radar.isReady &&
+        radar.deadlines.isEmpty &&
+        radar.important.isEmpty &&
+        radar.unsure.isEmpty;
     final hasRoom =
         MediaQuery.textScalerOf(context).scale(1) <= 1.15 &&
         MediaQuery.sizeOf(context).width >= 400;
@@ -110,6 +115,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             )
           : _List(
               radar: radar,
+              onUnsure: () => _open(const NotSureScreen()),
               onQuestions: () => _open(const QuestionsScreen()),
               onSetup: () => _open(const SetupScreen()),
               onSettings: () => _open(const SettingsScreen()),
@@ -123,8 +129,10 @@ class _List extends StatelessWidget {
   final VoidCallback onQuestions;
   final VoidCallback onSetup;
   final VoidCallback onSettings;
+  final VoidCallback onUnsure;
 
   const _List({
+    required this.onUnsure,
     required this.radar,
     required this.onQuestions,
     required this.onSetup,
@@ -191,7 +199,19 @@ class _List extends StatelessWidget {
           for (final d in sections[Section.later]!)
             DeadlineRow(d, key: ValueKey(d.id)),
         ],
+        if (radar.important.isNotEmpty) ...[
+          _Heading('Important', count: radar.important.length),
+          for (final f in radar.important) FindingRow(f, key: ValueKey(f.id)),
+        ],
         const SizedBox(height: 16),
+        if (radar.unsure.isNotEmpty)
+          ListTile(
+            leading: const Icon(Icons.mark_email_unread_outlined),
+            title: Text('${count(radar.unsure.length, 'mail')} to check'),
+            subtitle: const Text('The app is not sure whether they matter.'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: onUnsure,
+          ),
         for (final (section, name) in const [
           (Section.done, 'Done'),
           (Section.cancelled, 'Cancelled'),

@@ -8,7 +8,7 @@ import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
-/** Keeps the messages of the chosen groups. All others are dropped here, unread. */
+/** Keeps the messages of the chosen groups and mail accounts. All others are dropped here, unread. */
 class WhatsAppListener : NotificationListenerService() {
     override fun onListenerConnected() {
         running = this
@@ -41,6 +41,7 @@ class WhatsAppListener : NotificationListenerService() {
     /** True when it held a new message of a chosen group. */
     @Suppress("DEPRECATION")
     private fun read(sbn: StatusBarNotification): Boolean {
+        if (sbn.packageName in MailNotice.APPS) return readMail(sbn)
         if (sbn.packageName != "com.whatsapp" && sbn.packageName != "com.whatsapp.w4b") return false
         val notification = sbn.notification
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return false
@@ -65,6 +66,36 @@ class WhatsAppListener : NotificationListenerService() {
             val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: return false
             val sender = title.substringAfterLast(": ", "").ifEmpty { "?" }
             isNew = inbox.add(group, sender, text, sbn.postTime)
+        }
+        return isNew
+    }
+
+    /** True when it held a new mail of an account that is read. */
+    private fun readMail(sbn: StatusBarNotification): Boolean {
+        val inbox = Inbox.of(this)
+        if (sbn.packageName !in inbox.mailApps) return false
+        val notification = sbn.notification
+        // Each mail has a notification of its own beside the summary.
+        if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 || sbn.isOngoing) return false
+        val extras = notification.extras
+        fun said(key: String) = extras.getCharSequence(key)?.toString()
+        val account = MailNotice.account(
+            listOf(
+                said(Notification.EXTRA_SUB_TEXT), said(Notification.EXTRA_SUMMARY_TEXT), said(Notification.EXTRA_INFO_TEXT),
+                sbn.groupKey, notification.channelId, sbn.tag,
+            ),
+        )
+        val group = "mail:${sbn.packageName}:$account"
+        if (group in inbox.mailOff) return false
+        val mails = MailNotice.read(
+            said(Notification.EXTRA_TITLE), said(Notification.EXTRA_TEXT), said(Notification.EXTRA_BIG_TEXT),
+            extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.map { it.toString() }.orEmpty(),
+        )
+        val sent = notification.`when`.takeIf { it > 0 && it <= sbn.postTime } ?: sbn.postTime
+        var isNew = false
+        for (mail in mails) {
+            val isCode = MailNotice.isCode(mail)
+            if (inbox.addMail(group, mail, sent, isCode) && !isCode) isNew = true
         }
         return isNew
     }

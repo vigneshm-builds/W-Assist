@@ -66,6 +66,8 @@ class FakeAlerts implements Alerts {
 class FakePhone extends Phone {
   final inbox = <Heard>[];
   Map<String, String> groups = {};
+  Set<String> apps = {}, off = {};
+  List<String> installed = ['com.google.android.gm'];
   List<String> seen = [];
   PhoneState now = const PhoneState(
     canRead: true,
@@ -104,6 +106,23 @@ class FakePhone extends Phone {
       this.groups = groups;
 
   @override
+  Future<void> setMail({
+    required Set<String> apps,
+    required Set<String> off,
+  }) async {
+    this.apps = apps;
+    this.off = off;
+  }
+
+  @override
+  Future<List<String>> mailApps() async => installed;
+
+  @override
+  Future<void> openApp(String app) async => started.add(app);
+
+  final started = <String>[];
+
+  @override
   Future<List<String>> groupNames() async => seen;
 
   @override
@@ -119,6 +138,8 @@ class FakePhone extends Phone {
   Future<void> forget() async {
     inbox.clear();
     groups = {};
+    apps = {};
+    off = {};
   }
 
   @override
@@ -145,7 +166,7 @@ class Rig {
   /// With the group [broken] every update of it fails.
   Radar open({String? broken}) => radar = Radar(
     store: store,
-    service: serviceFor(store, broken: broken),
+    service: serviceFor(store, broken: broken, clock: () => now),
     clock: () => now,
     run: runNow,
     phone: phone,

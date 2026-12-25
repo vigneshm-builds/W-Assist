@@ -148,6 +148,15 @@ class DeadlineRow extends StatelessWidget {
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
+                  if (radar.hasSources)
+                    Text(
+                      radar.sourceName(d.groupId),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                   if (warning != null) ...[
                     const SizedBox(height: 2),
                     WarningLine(warning),

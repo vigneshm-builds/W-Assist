@@ -8,6 +8,7 @@ import '../ui/date_leaf.dart';
 import '../ui/scope.dart';
 import 'deadline_row.dart';
 import 'due_screen.dart';
+import 'findings.dart';
 import 'question_card.dart';
 import 'reminders_tile.dart';
 
@@ -44,6 +45,8 @@ class DetailScreen extends StatelessWidget {
     final theme = Theme.of(context);
     final text = theme.textTheme;
     final isOpen = d.status == DeadlineStatus.open;
+    final isMail = isMailGroup(d.groupId);
+    final sender = d.history.firstOrNull?.sender ?? '';
     final change = undoable(d);
     final warning = warningFor(d, now);
     final questions = [
@@ -145,7 +148,10 @@ class DetailScreen extends StatelessWidget {
           const SizedBox(height: 32),
           Semantics(
             header: true,
-            child: Text('What the group said', style: text.titleLarge),
+            child: Text(
+              isMail ? 'What the mail said' : 'What the group said',
+              style: text.titleLarge,
+            ),
           ),
           const SizedBox(height: 4),
           for (final entry in d.history.reversed)
@@ -154,6 +160,12 @@ class DetailScreen extends StatelessWidget {
               message: radar.message(d.groupId, entry.messageId),
               now: now,
             ),
+          if (isMail) ...[
+            const SizedBox(height: 16),
+            OpenMail(d.groupId),
+            const SizedBox(height: 8),
+            NeverButton(sender, onDone: () => Navigator.of(context).pop()),
+          ],
           if (isOpen) ...[
             const SizedBox(height: 24),
             Align(
@@ -170,7 +182,9 @@ class DetailScreen extends StatelessWidget {
                 style: TextButton.styleFrom(
                   foregroundColor: theme.colorScheme.error,
                 ),
-                child: const Text('This is not a deadline'),
+                child: Text(
+                  isMail ? 'Not important' : 'This is not a deadline',
+                ),
               ),
             ),
           ],

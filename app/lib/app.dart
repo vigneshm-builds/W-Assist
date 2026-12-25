@@ -7,6 +7,7 @@ import 'core/wording.dart';
 import 'data/alerts.dart';
 import 'data/chat_files.dart';
 import 'screens/detail_screen.dart';
+import 'screens/findings.dart';
 import 'screens/home_screen.dart';
 import 'screens/import_screen.dart';
 import 'screens/question_card.dart';
@@ -110,7 +111,9 @@ class _RadarAppState extends State<RadarApp> with WidgetsBindingObserver {
       ..popUntil((route) => route.isFirst)
       ..push(MaterialPageRoute<void>(builder: (_) => screen));
     final id = tapped.payload['deadline'] as String?;
-    if (tapped.payload['open'] == 'questions') {
+    if (tapped.payload['finding'] case final String found) {
+      open(FindingScreen(found));
+    } else if (tapped.payload['open'] == 'questions') {
       open(const QuestionsScreen());
     } else if (tapped.payload['open'] == 'settings') {
       open(const SettingsScreen());

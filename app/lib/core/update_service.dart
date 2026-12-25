@@ -7,21 +7,24 @@ import 'package:deadline_engine/deadline_engine.dart';
 
 import '../data/radar_store.dart';
 import 'changes.dart';
+import 'mail.dart';
 
 typedef ReplayInput = ({
   List<ChatMessage> messages,
   List<StudentEdit> edits,
   List<Subject> subjects,
   String lexicon,
+  Map<String, SenderRule> senders,
 });
 
 typedef Replayer = Future<ReplayResult> Function(ReplayInput input);
 
-ReplayResult replayNow(ReplayInput input) => replay(
+ReplayResult replayNow(ReplayInput input) => replayAll(
   messages: input.messages,
   edits: input.edits,
   subjects: input.subjects,
   lexicon: Lexicon.fromJson(input.lexicon),
+  senders: input.senders,
 );
 
 /// Off the thread that draws the screen: a long chat takes seconds.
@@ -33,6 +36,9 @@ class Update {
   final List<ChatMessage> messages;
   final List<Change> changes;
 
+  /// What matters without a date and was not known before.
+  final List<Finding> found;
+
   /// How many messages were new.
   final int added;
 
@@ -40,6 +46,7 @@ class Update {
     required this.result,
     required this.messages,
     required this.changes,
+    required this.found,
     required this.added,
   });
 }
@@ -48,12 +55,16 @@ class UpdateService {
   final RadarStore store;
   final String lexicon;
   final Replayer replayer;
+  final DateTime Function() clock;
   Future<void> _last = Future.value();
+
+  late final sorter = MailSorter(Lexicon.fromJson(lexicon));
 
   UpdateService({
     required this.store,
     required this.lexicon,
     this.replayer = replayInIsolate,
+    this.clock = DateTime.now,
   });
 
   /// Reads what is waiting, then [imported], and works out the list again.
@@ -77,7 +88,20 @@ class UpdateService {
       edits: await store.edits(groupId),
       subjects: await store.subjects(),
       lexicon: lexicon,
+      senders: await store.senders(),
     ));
+    // A mail nobody decided on is not kept for ever.
+    final limit = clock().subtract(const Duration(days: keptFindingDays));
+    final old = {
+      for (final f in result.unsure)
+        if (f.at.isBefore(limit)) f.messageId,
+    };
+    if (old.isNotEmpty) {
+      messages = [
+        for (final m in messages)
+          if (!old.contains(m.id)) m,
+      ];
+    }
     final changes = changesBetween(
       await store.shown(groupId),
       result.deadlines,
@@ -97,6 +121,10 @@ class UpdateService {
       result: result,
       messages: messages,
       changes: changes,
+      found: [
+        for (final f in result.notices)
+          if (!f.ticked && waiting.any((q) => q.message.id == f.messageId)) f,
+      ],
       added: messages.length - stored.length,
     );
   }

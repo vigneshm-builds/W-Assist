@@ -202,6 +202,13 @@ class RadarStore {
     return rows.isEmpty ? null : jsonDecode(rows.single['value']! as String);
   }
 
+  /// What the student decided about senders of mails.
+  Future<Map<String, SenderRule>> senders() async => {
+    for (final MapEntry(:key, :value)
+        in (await setting('senders') as Map? ?? const {}).entries)
+      key as String: SenderRule.values.byName(value as String),
+  };
+
   Future<void> setSetting(String name, Object? value) => _db.insert('setting', {
     'name': name,
     'value': jsonEncode(value),

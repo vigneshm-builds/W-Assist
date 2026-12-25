@@ -11,6 +11,7 @@ import '../data/phone.dart';
 import '../data/radar_store.dart';
 import 'changes.dart';
 import 'choices.dart';
+import 'mail.dart';
 import 'notices.dart';
 import 'reminders.dart';
 import 'update_service.dart';
@@ -131,8 +132,154 @@ class Radar extends ChangeNotifier {
   /// The WhatsApp groups, without the one for what the student added.
   List<Group> get chats => [
     for (final g in _groups)
-      if (g.id != ownGroup.id) g,
+      if (g.id != ownGroup.id && !isMailGroup(g.id)) g,
   ];
+
+  // Mail.
+
+  Set<String> _mailApps = const {}, _mailOff = const {};
+  Map<String, SenderRule> _senders = const {};
+  Map<String, MailSeen> _mailSeen = const {};
+
+  /// The mail apps that are read.
+  Set<String> get mailApps => _mailApps;
+  Map<String, SenderRule> get senders => _senders;
+
+  /// The accounts that had a mail since their app is read.
+  List<Group> get mailAccounts => [
+    for (final g in _groups)
+      if (isMailGroup(g.id) && _mailApps.contains(mailAccount(g.id).app)) g,
+  ];
+
+  bool isMailRead(Group account) => !_mailOff.contains(account.id);
+
+  MailSeen? mailSeen(Group account) => _mailSeen[account.id];
+
+  Future<void> _readMailSettings() async {
+    Future<Set<String>> names(String name) async => {
+      ...(await store.setting(name) as List? ?? const []).cast<String>(),
+    };
+    _mailApps = await names('mail-apps');
+    _mailOff = await names('mail-off');
+    _senders = await store.senders();
+    _mailSeen = {
+      for (final MapEntry(:key, :value)
+          in (await store.setting('mail-seen') as Map? ?? const {}).entries)
+        key as String: MailSeen.fromJson((value as Map).cast()),
+    };
+  }
+
+  Future<void> setMailApp(String app, bool isRead) async {
+    _mailApps = isRead ? {..._mailApps, app} : _mailApps.difference({app});
+    await store.setSetting('mail-apps', [..._mailApps]);
+    await _tellMail();
+    notifyListeners();
+  }
+
+  Future<void> setMailRead(Group account, bool isRead) async {
+    _mailOff = isRead
+        ? _mailOff.difference({account.id})
+        : {..._mailOff, account.id};
+    await store.setSetting('mail-off', [..._mailOff]);
+    await _tellMail();
+    notifyListeners();
+  }
+
+  /// Decides about all mails of [sender], or with null forgets it.
+  Future<void> setSender(String sender, SenderRule? rule) => _inTurn(() async {
+    _senders = {..._senders}..remove(sender);
+    if (rule != null) _senders[sender] = rule;
+    await store.setSetting('senders', {
+      for (final e in _senders.entries) e.key: e.value.name,
+    });
+    for (final group in _groups) {
+      if (isMailGroup(group.id)) await _update(group.id);
+    }
+    notifyListeners();
+    _syncReminders();
+  });
+
+  Future<void> _tellMail() async =>
+      phone?.setMail(apps: _mailApps, off: _mailOff);
+
+  /// Keeps a mail unless it is a promotion. True when it is kept.
+  Future<bool> _sortMail(Heard h) async {
+    final id = h.groupId;
+    if (!_mailApps.contains(mailAccount(id).app) || _mailOff.contains(id)) {
+      return false;
+    }
+    await store.addGroup(Group(id: id, name: mailGroupName(id)));
+    final fate = h.text == codeMark
+        ? MailFate.code
+        : MailFate.of(
+            service.sorter.sort(_messageOf(h), rule: _senders[h.sender]),
+          );
+    final seen = _mailSeen[id];
+    _mailSeen = {
+      ..._mailSeen,
+      id: seen?.and(h.sentAt, fate) ?? MailSeen.first(h.sentAt, fate),
+    };
+    return fate == MailFate.important || fate == MailFate.unsure;
+  }
+
+  ChatMessage _messageOf(Heard h) => ChatMessage(
+    id: messageId(h.groupId, h.sentAt, h.text),
+    groupId: h.groupId,
+    sender: h.sender,
+    text: h.text,
+    sentAt: h.sentAt,
+    source: MessageSource.notification,
+    edited: false,
+    deleted: false,
+  );
+
+  // What has no date.
+
+  List<Finding> _findings(List<Finding> Function(ReplayResult) of) => [
+    for (final u in _updates.values)
+      for (final f in of(u.result))
+        if (now.difference(f.at) < const Duration(days: keptFindingDays)) f,
+  ]..sort((a, b) => b.at.compareTo(a.at));
+
+  /// What matters without a date, the latest first.
+  List<Finding> get important => [
+    for (final f in _findings((r) => r.notices))
+      if (!f.ticked) f,
+  ];
+
+  /// Mails the student has to look at.
+  List<Finding> get unsure => _findings((r) => r.unsure);
+
+  Finding? finding(String id) => [
+    ..._findings((r) => r.notices),
+    ...unsure,
+  ].where((f) => f.id == id).firstOrNull;
+
+  Future<void> tickFinding(Finding f) => _edit(
+    f.groupId,
+    Tick(madeAt: _editTime(), deadlineId: f.id, ticked: true),
+  );
+
+  Future<void> dismissFinding(Finding f) =>
+      _edit(f.groupId, Dismiss(madeAt: _editTime(), deadlineId: f.id));
+
+  /// Moves a mail out of Not sure.
+  Future<void> keepFinding(Finding f) => _edit(
+    f.groupId,
+    AnswerDeadline(
+      madeAt: _editTime(),
+      questionId: f.id,
+      deadlineId: null,
+      isNew: true,
+    ),
+  );
+
+  /// The name of the group or account that [groupId] stands for.
+  String sourceName(String groupId) =>
+      _groups.where((g) => g.id == groupId).firstOrNull?.name ?? '';
+
+  /// Whether there is more than one place that things come from.
+  bool get hasSources => _groups.length > 2;
 
   List<Subject> get subjects => _subjects;
 
@@ -254,6 +401,7 @@ class Radar extends ChangeNotifier {
     _notRead = {
       ...(await store.setting('not-read') as List? ?? const []).cast<String>(),
     };
+    await _readMailSettings();
     _isReadingWanted = await store.setting('reading') == true;
     _isSetupPutOff = await store.setting('setup-later') == true;
     if (notices case final notices?) {
@@ -267,23 +415,21 @@ class Radar extends ChangeNotifier {
     final phone = this.phone;
     if (phone == null) return;
     await _tellGroups();
+    await _tellMail();
     final heard = await phone.heard();
     if (heard.isEmpty) return;
     final known = {for (final group in chats) group.id};
     for (final h in heard) {
-      if (!known.contains(h.groupId)) continue;
-      await store.enqueue(
-        ChatMessage(
-          id: messageId(h.groupId, h.sentAt, h.text),
-          groupId: h.groupId,
-          sender: h.sender,
-          text: h.text,
-          sentAt: h.sentAt,
-          source: MessageSource.notification,
-          edited: false,
-          deleted: false,
-        ),
-      );
+      final isKept = isMailGroup(h.groupId)
+          ? await _sortMail(h)
+          : known.contains(h.groupId);
+      if (isKept) await store.enqueue(_messageOf(h));
+    }
+    if (heard.any((h) => isMailGroup(h.groupId))) {
+      _groups = await store.groups();
+      await store.setSetting('mail-seen', {
+        for (final e in _mailSeen.entries) e.key: e.value.toJson(),
+      });
     }
     await phone.taken(heard.last.seq);
   }
@@ -523,6 +669,7 @@ class Radar extends ChangeNotifier {
       ],
       deadlines: update.result.deadlines,
       isSeen: isSeen,
+      found: update.found,
     );
     return update;
   }
@@ -555,9 +702,12 @@ class Radar extends ChangeNotifier {
             other.id == d.id ? other.copyWith(ticked: ticked) : other,
         ],
         questions: update.result.questions,
+        notices: update.result.notices,
+        unsure: update.result.unsure,
       ),
       messages: update.messages,
       changes: update.changes,
+      found: const [],
       added: update.added,
     );
     notifyListeners();

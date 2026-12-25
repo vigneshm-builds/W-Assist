@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/mail.dart';
 import '../core/reminders.dart';
 import '../core/wording.dart';
 import '../data/phone.dart';
@@ -7,6 +8,7 @@ import '../data/radar_store.dart';
 import '../ui/scope.dart';
 import 'calendar_screen.dart';
 import 'groups_list.dart';
+import 'mail_screen.dart';
 import 'setup_screen.dart';
 import 'subjects_screen.dart';
 
@@ -69,9 +71,9 @@ class SettingsScreen extends StatelessWidget {
       context,
       title: 'Delete all data?',
       text:
-          'Every message, deadline, group, subject and setting in this app is '
+          'Every message, mail, deadline, group, subject and setting in this app is '
           'deleted, and all reminders with them. This cannot be undone. Your '
-          'chats in WhatsApp stay as they are.',
+          'chats in WhatsApp and the mails in your mail app stay as they are.',
       action: 'Delete all',
     );
     if (!isSure) return;
@@ -148,6 +150,17 @@ class SettingsScreen extends StatelessWidget {
                 : Text(radar.subjects.map((s) => s.name).join(', ')),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _open(context, const SubjectsScreen()),
+          ),
+          const _Heading('Mail'),
+          ListTile(
+            title: const Text('Read important mails'),
+            subtitle: Text(
+              radar.mailApps.isEmpty
+                  ? 'Off'
+                  : radar.mailApps.map(mailAppName).join(', '),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _open(context, const MailScreen()),
           ),
           const _Heading('When to remind'),
           const _Times(),

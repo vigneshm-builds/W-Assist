@@ -138,6 +138,7 @@ class Notices {
     required List<Asked> questions,
     required List<Deadline> deadlines,
     required bool isSeen,
+    List<Finding> found = const [],
   }) async {
     final name = 'asked-${group.id}';
     final before = {...(await store.setting(name) as List? ?? const [])};
@@ -147,13 +148,23 @@ class Notices {
     final byId = {for (final d in deadlines) d.id: d};
     final notices = [
       for (final c in changes) ?_ofChange(c, byId[c.deadlineId], group, now),
+      for (final f in found)
+        if (now.difference(f.at).inHours < 24)
+          Notice(
+            id: noticeId(NoticeKind.change, f.id),
+            kind: NoticeKind.change,
+            title: 'Important: ${titleInWords(f.title)}',
+            body: 'From ${f.sender}, in ${group.name}.',
+            payload: {'finding': f.id, 'group': group.id},
+          ),
     ];
     if (notices.length > _mostNotices) {
       await alerts.showNotice(
         Notice(
           id: noticeId(NoticeKind.change, group.id),
           kind: NoticeKind.change,
-          title: '${notices.length} changes in ${group.name}',
+          title:
+              '${notices.length} ${found.isEmpty ? 'changes' : 'new things'} in ${group.name}',
           body: notices.map((n) => n.title).join('\n'),
           payload: const {},
         ),

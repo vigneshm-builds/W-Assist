@@ -176,6 +176,7 @@ void main() {
       edits: const <StudentEdit>[],
       subjects: await store.subjects(),
       lexicon: lexiconJson,
+      senders: const <String, SenderRule>{},
     );
     expect(
       (await replayInIsolate(input)).deadlines,

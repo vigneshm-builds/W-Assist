@@ -34,6 +34,22 @@ object PhoneCalls {
                 result.success(null)
                 if (isNew) WhatsAppListener.readAgain()
             }
+            "setMail" -> {
+                val apps = call.argument<List<String>>("apps")!!.toSet()
+                val off = call.argument<List<String>>("off")!!.toSet()
+                val isNew = !inbox.mailApps.containsAll(apps) || !off.containsAll(inbox.mailOff)
+                inbox.mailApps = apps
+                inbox.mailOff = off
+                result.success(null)
+                if (isNew) WhatsAppListener.readAgain()
+            }
+            "mailApps" -> result.success(
+                MailNotice.APPS.filter { context.packageManager.getLaunchIntentForPackage(it) != null },
+            )
+            "openApp" -> {
+                context.packageManager.getLaunchIntentForPackage(call.arguments as String)?.let(context::startActivity)
+                result.success(null)
+            }
             "groupNames" -> result.success(inbox.groupNames())
             "state" -> result.success(
                 mapOf(

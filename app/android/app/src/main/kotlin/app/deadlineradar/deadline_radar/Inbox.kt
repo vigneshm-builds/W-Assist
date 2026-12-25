@@ -7,11 +7,11 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.security.MessageDigest
 
 /**
- * Messages of the chosen groups, kept until the Dart side has stored them.
+ * Messages of the chosen groups and mail accounts, kept until the Dart side has stored them.
  * Only used on the main thread.
  */
 class Inbox private constructor(context: Context) :
-    SQLiteOpenHelper(context, "inbox.db", null, 1) {
+    SQLiteOpenHelper(context, "inbox.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         // The mark tells that a message was here: WhatsApp repeats the last
@@ -22,14 +22,33 @@ class Inbox private constructor(context: Context) :
         )
         db.execSQL("CREATE TABLE chosen (id TEXT PRIMARY KEY, name TEXT NOT NULL)")
         db.execSQL("CREATE TABLE group_name (name TEXT PRIMARY KEY)")
+        createMail(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
+        if (from < 2) createMail(db)
+    }
+
+    /** The mail apps to read, and the accounts in them that are not read. */
+    private fun createMail(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE mail_app (id TEXT PRIMARY KEY)")
+        db.execSQL("CREATE TABLE mail_off (id TEXT PRIMARY KEY)")
+    }
 
     /** False when it was here before. */
-    fun add(group: String, sender: String, text: String, sent: Long): Boolean {
+    fun add(group: String, sender: String, text: String, sent: Long): Boolean =
+        insert(listOf(group, sender, text, sent), group, sender, text, sent)
+
+    /** A mail can be shown again at another time, so that does not count. */
+    fun addMail(group: String, mail: MailNotice.Mail, sent: Long, isCode: Boolean): Boolean =
+        insert(
+            listOf(group, mail.sender, mail.text), group,
+            if (isCode) "" else mail.sender, if (isCode) MailNotice.CODE else mail.text, sent,
+        )
+
+    private fun insert(same: List<Any>, group: String, sender: String, text: String, sent: Long): Boolean {
         val mark = MessageDigest.getInstance("SHA-256")
-            .digest(listOf(group, sender, text, sent).joinToString("\u0000").toByteArray())
+            .digest(same.joinToString("\u0000").toByteArray())
             .joinToString("") { "%02x".format(it) }
         val row = ContentValues().apply {
             put("mark", mark)
@@ -82,6 +101,31 @@ class Inbox private constructor(context: Context) :
             }
         }
 
+    var mailApps: Set<String>
+        get() = ids("mail_app")
+        set(ids) = setIds("mail_app", ids)
+
+    var mailOff: Set<String>
+        get() = ids("mail_off")
+        set(ids) = setIds("mail_off", ids)
+
+    private fun ids(table: String): Set<String> =
+        readableDatabase.rawQuery("SELECT id FROM $table", null).use { rows ->
+            buildSet { while (rows.moveToNext()) add(rows.getString(0)) }
+        }
+
+    private fun setIds(table: String, ids: Set<String>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete(table, null, null)
+            for (id in ids) db.insert(table, null, ContentValues().apply { put("id", id) })
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun sawGroup(name: String) {
         writableDatabase.insertWithOnConflict(
             "group_name", null, ContentValues().apply { put("name", name) }, SQLiteDatabase.CONFLICT_IGNORE,
@@ -94,7 +138,7 @@ class Inbox private constructor(context: Context) :
         }
 
     fun forget() {
-        for (table in listOf("heard", "chosen", "group_name")) writableDatabase.delete(table, null, null)
+        for (table in listOf("heard", "chosen", "group_name", "mail_app", "mail_off")) writableDatabase.delete(table, null, null)
         writableDatabase.execSQL("VACUUM")
     }
 
