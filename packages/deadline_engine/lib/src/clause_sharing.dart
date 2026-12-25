@@ -235,13 +235,14 @@ class Sharer {
         _lexicon.has('sameDay', part.normalised));
   }
 
-  /// "Friday: DBMS quiz".
-  bool _isHeading(Piece part) =>
-      _opensWithDate(part) &&
-      part.normalised
-          .substring(part.dates.first.end)
-          .trimLeft()
-          .startsWith(':');
+  /// "Friday: DBMS quiz", "submissions on friday: DBMS assignment".
+  bool _isHeading(Piece part) {
+    final day = part.dates.firstOrNull;
+    final text = part.normalised;
+    return day != null &&
+        text.substring(day.end).trimLeft().startsWith(':') &&
+        _topics.kindWords(text.substring(0, day.start)).isEmpty;
+  }
 
   /// The last deadline before part [i] that names a day.
   Piece? dayBefore(List<Piece> parts, List<MessageClass> types, int i) {

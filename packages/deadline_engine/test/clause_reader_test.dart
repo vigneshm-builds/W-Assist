@@ -2294,6 +2294,7 @@ void main() {
       'Submit DBMS assignment 2 and OS assignment 2 by friday',
       'Friday:\nDBMS assignment\nOS assignment 2',
       'Friday: DBMS assignment, OS assignment 2',
+      'Submissions on friday: DBMS assignment, OS assignment 2',
       'DBMS assignment due friday, OS assignment also same day',
       'DBMS assignment due friday, OS assignment due friday',
     ])
