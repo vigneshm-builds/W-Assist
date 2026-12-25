@@ -2372,6 +2372,42 @@ void main() {
     'DBMS quiz friday. Bandh postponed': ['newDeadline DBMS quiz - 8 -'],
   });
 
+  table('the new day after the reason', {
+    for (final rest in [
+      'due to server issue till friday',
+      'due to fest upto friday',
+      'due to fest friday varaikum',
+      'due to thursday holiday till friday',
+    ])
+      'DBMS assignment extended $rest': ['change DBMS assignment - 8 -'],
+    for (final rest in [
+      'due to rain and will be on friday',
+      'due to rain and will be held on friday',
+      'due to rain and will be conducted on friday',
+      'due to rain and it will be on friday',
+      'due to rain will be on friday',
+      'due to bandh tomorrow and conducted on friday',
+      'because sir is absent and will be on friday',
+    ])
+      'DBMS quiz postponed $rest': ['change DBMS quiz - 8 -'],
+    for (final rest in [
+      'due to fest till friday',
+      'because holiday will be on friday',
+      'due to holiday will be on friday',
+      'as sir will be on leave friday',
+      'due to fest conducted on friday',
+      'due to elections which will be held on friday',
+    ])
+      'DBMS quiz postponed $rest': ['postponedNoDate DBMS quiz - - -'],
+    'DBMS assignment extended due to OS exam till friday': [
+      'change DBMS assignment - 8 -',
+    ],
+    'DBMS quiz postponed as OS exam will be on friday': [
+      'postponedNoDate DBMS quiz - - -',
+      'newDeadline OS exam - 8 -',
+    ],
+  });
+
   group('deleted messages', () {
     test('a placeholder gives nothing', () {
       expect(read('This message was deleted', deleted: true), isEmpty);

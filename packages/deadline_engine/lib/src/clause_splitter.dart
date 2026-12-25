@@ -354,7 +354,9 @@ class ClauseSplitter {
     for (final cause in inside.take(reason == null ? 8 : 0)) {
       final at = start + cause.start;
       final rest = read(sentence.substring(at, end));
-      if (rest.dates.isEmpty || rest.dates.any((d) => _marks.on(rest, d))) {
+      final told = sentence.substring(start, at);
+      if (rest.dates.isEmpty ||
+          rest.dates.any((d) => _marks.on(rest, d, change: told))) {
         continue;
       }
       final near = traits(read(_near(sentence, at, end)));

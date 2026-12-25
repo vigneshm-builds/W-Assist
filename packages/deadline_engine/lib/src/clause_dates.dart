@@ -25,7 +25,12 @@ class DateChooser {
       _cause,
       _causeFirst,
       _causeEnds,
-      _offDay;
+      _offDay,
+      _nounCause,
+      _which,
+      _andHeld,
+      _willBe,
+      _offWill;
   final Set<String> _links;
   final TargetMarks _marks;
 
@@ -62,6 +67,14 @@ class DateChooser {
         '(?:${anyOf(wordsOf(lexicon, ['linkingWord', 'article', 'oneWord']))}'
         '[ \\t]+)*${anyOf(lexicon.words('offDay'))}$notBeforeWord',
       ),
+      _nounCause = wholeWord(lexicon.words('nounCause')),
+      _which = wholeWord(lexicon.words('whichWord')),
+      _andHeld = _heldOn(lexicon, 'resultLink'),
+      _willBe = _heldOn(lexicon, 'willWord'),
+      _offWill = unicodeRegExp(
+        '${anyOf(lexicon.words('offDay'))}[ \\t]+'
+        '${anyOf(lexicon.words('willWord'))}$notBeforeWord',
+      ),
       _links = singleWords(lexicon, const ['dateLink', 'article', 'beforeDay']),
       _marks = TargetMarks(lexicon),
       _weekday = unicodeRegExp(anyOf(lexicon.words('weekdays')));
@@ -74,6 +87,15 @@ class DateChooser {
   ) => unicodeRegExp(
     '$notAfterWord${anyOf(wordsOf(lexicon, cues))}[ \\t]+'
     '(?:${anyOf(wordsOf(lexicon, between))}[ \\t]+)*\$',
+  );
+
+  /// "Will be on", "and conducted on the" right before a date, with a word of
+  /// the category [first] in front.
+  static RegExp _heldOn(Lexicon lexicon, String first) => unicodeRegExp(
+    '$notAfterWord${anyOf(lexicon.words(first))}[ \\t]+'
+    '(?:${anyOf(wordsOf(lexicon, ['itIs', 'taskPronoun']))}[ \\t]+)?'
+    '(?:${anyOf(wordsOf(lexicon, ['heldWord', 'linkingWord']))}[ \\t]+)+'
+    '(?:${anyOf(wordsOf(lexicon, ['dateLink', 'article']))}[ \\t]+)*\$',
   );
 
   /// The dates of [piece], without the day on which news is to follow, as in
@@ -101,7 +123,7 @@ class DateChooser {
     final after = piece.normalised.substring(date.end);
     // Before the marks, as "due to" ends in one.
     final off = _causeEnds.hasMatch(before) && _offDay.hasMatch(after);
-    if (!off && _marks.on(piece, date)) return false;
+    if (!off && _marks.on(piece, date, change: change?[0] ?? '')) return false;
     if (change == null) {
       if (!_causeFirst.hasMatch(before) ||
           _topics.kindWords(before).isNotEmpty ||
@@ -118,6 +140,7 @@ class DateChooser {
     final at = before.lastIndexOf(_cause);
     final cause = at < from ? null : _cause.matchAsPrefix(before, at);
     return cause != null &&
+        !(change != null && _isNewAfter(before, cause)) &&
         word
             .allMatches(before, cause.end)
             .any(
@@ -125,6 +148,19 @@ class DateChooser {
                   !_links.contains(w[0]) &&
                   !piece.dates.any((d) => d.start <= w.start && w.end <= d.end),
             );
+  }
+
+  /// Whether the date after [before] is the new day although the [cause] of
+  /// the change stands between: "postponed due to rain and will be on friday".
+  /// In "because holiday will be on friday" it is the day of the reason.
+  bool _isNewAfter(String before, Match cause) {
+    final reason = before.substring(cause.end);
+    return _andHeld.hasMatch(reason) ||
+        _nounCause.hasMatch(cause[0]!) &&
+            _willBe.hasMatch(reason) &&
+            !_which.hasMatch(reason) &&
+            !_offWill.hasMatch(reason) &&
+            _topics.kindWords(reason).isEmpty;
   }
 
   bool _isReason(Piece piece, DateReading date) {

@@ -82,9 +82,10 @@ RegExp besideDay(
 }
 
 /// Whether "to", "from", "is now" or "ku" marks a day in [piece] as the one a
-/// change is about, also after a reason: "due to rain to friday".
+/// change is about, also after a reason: "due to rain to friday". After
+/// "extended", "till" and "varaikum" do too: "due to rain till friday".
 class TargetMarks {
-  final RegExp _before, _after;
+  final RegExp _before, _after, _until, _untilAfter, _extend;
 
   TargetMarks(Lexicon lexicon)
     : _before = unicodeRegExp(
@@ -95,13 +96,28 @@ class TargetMarks {
       ),
       _after = unicodeRegExp(
         '^[ \\t]*${anyOf(lexicon.words('ordinalSuffixCue'))}$notBeforeWord',
-      );
+      ),
+      _until = unicodeRegExp(
+        '$notAfterWord${anyOf(wordsOf(lexicon, ['rangeWord', 'upTo']))}[ \\t]+'
+        '(?:${anyOf(lexicon.words('article'))}[ \\t]+)*\$',
+      ),
+      _untilAfter = unicodeRegExp(
+        '^[ \\t]*${anyOf(lexicon.words('untilAfter'))}$notBeforeWord',
+      ),
+      _extend = wholeWord(lexicon.words('extend'), caseSensitive: false);
 
-  bool on(Piece piece, DateReading date) =>
-      _before.hasMatch(
-        piece.normalised.substring(max(0, date.start - 60), date.start),
-      ) ||
-      _after.hasMatch(piece.normalised.substring(date.end));
+  /// Whether [date] is marked, given the [change] made to the task before it.
+  bool on(Piece piece, DateReading date, {String change = ''}) {
+    final before = piece.normalised.substring(
+      max(0, date.start - 60),
+      date.start,
+    );
+    final after = piece.normalised.substring(date.end);
+    return _before.hasMatch(before) ||
+        _after.hasMatch(after) ||
+        (_until.hasMatch(before) || _untilAfter.hasMatch(after)) &&
+            _extend.hasMatch(change);
+  }
 }
 
 const noTopic = Topic(
