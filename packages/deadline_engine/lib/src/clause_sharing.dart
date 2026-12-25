@@ -117,6 +117,12 @@ class Sharer {
       }
       final from = i == 0 ? header : topics[before];
       final t = topics[i];
+      // "Quiz postponed due to exam on friday": perhaps of another subject.
+      if (i > 0 &&
+          t.kind != null &&
+          _causeFirst.hasMatch(parts[i].normalised)) {
+        continue;
+      }
       topics[i] = isEmptyTopic(t)
           ? from
           : joinTopic(
@@ -222,7 +228,8 @@ class Sharer {
   /// later one, as for "DBMS" in "DBMS and OS assignment friday", or the one
   /// before, as in "submit DBMS assignment by friday and OS record". Only "OS
   /// also" takes more than the date of a deadline from the one before. A part
-  /// that says more than the name is complete with the day before it.
+  /// that tells the class to do its task is complete with the day before it,
+  /// unless it is part of a list: "submit OS record and CN record by monday".
   int? donor(List<Piece> parts, List<MessageClass> types, int i) {
     bool says(int j) =>
         types[j] != MessageClass.unrelated &&
@@ -239,11 +246,14 @@ class Sharer {
       if (!also && types[j] != MessageClass.newDeadline) break;
       before = j;
     }
-    if (before != null && !_topics.isBare(parts[i]) && _isForTheDay(parts[i])) {
-      return before;
-    }
+    final told = before != null && _isForTheDay(parts[i]);
+    if (told && !_topics.isBare(parts[i])) return before;
+    final kind = _topics.topic(parts[i]).kind;
     for (var j = i + 1; j < parts.length; j++) {
       if (!says(j)) continue;
+      if (told && kind != null && kind != _topics.topic(parts[j]).kind) {
+        return before;
+      }
       // "Tomorrow DBMS quiz, OS record, friday CN quiz": days come first.
       final daysFirst =
           before != null &&

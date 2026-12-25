@@ -13,6 +13,7 @@ final _tokenEnd = unicodeRegExp(r'\S*$');
 final _tokenStart = unicodeRegExp(r'^\S*');
 final _addressMark = unicodeRegExp(r'[/@_]|^www\.');
 final _fewWords = RegExp(r'\s*(?:\S+\s*){0,8}');
+final _lastWords = unicodeRegExp(r'\S+(?:[ \t]+\S+)?$');
 final _digitFirst = unicodeRegExp(r'^\p{N}');
 
 class ClauseSplitter {
@@ -71,7 +72,7 @@ class ClauseSplitter {
       ),
       _marks = TargetMarks(lexicon),
       _order = unicodeRegExp(
-        '$notAfterWord(?:${anyOf(wordsOf(lexicon, ['negation', 'polite']))}'
+        '$notAfterWord(?:${anyOf(wordsOf(lexicon, ['negation', 'polite', 'also']))}'
         '[ \\t]+)*${anyOf(lexicon.words('orderVerb'))}$notBeforeWord',
         caseSensitive: false,
       ),
@@ -208,6 +209,7 @@ class ClauseSplitter {
   /// Whether what stands between [from] and [to] ends a thought: a comma or
   /// "but", with no "and", "or" or "if" to carry it on.
   bool _isApart(String sentence, int from, int to) =>
+      from < to &&
       sentence.substring(from, to).trim().isNotEmpty &&
       !_joiner.hasMatch(sentence.substring(from, to)) &&
       _joiner.matchAsPrefix(sentence.substring(to).trimLeft()) == null;
@@ -326,8 +328,16 @@ class ClauseSplitter {
         in _order.allMatches(sentence.substring(start, end)).take(8)) {
       final at = start + order.start;
       if (order.start == 0 || !dated(start, at) || !names(start, at)) continue;
+      // Not in "friday no need to submit" and "friday did you complete".
+      final before = read(sentence.substring(start, at).trimRight());
+      final two = _lastWords.firstMatch(before.text)!;
+      final follows =
+          _endsInDate(before) ||
+          names(start + two.start, start + two.end) &&
+              !dated(start + two.start, start + two.end);
+      if (!follows) continue;
       final next = traits(read(sentence.substring(at, end))).topic;
-      final lead = traits(read(sentence.substring(start, at))).topic;
+      final lead = traits(before).topic;
       if (next.kind == null ||
           next.kind == lead.kind &&
               (!hasSubject(next) || sameSubject(next, lead))) {
@@ -349,11 +359,11 @@ class ClauseSplitter {
       }
       final near = traits(read(_near(sentence, at, end)));
       if (!near.hasDate || near.topic.kind == null) continue;
-      if (!hasSubject(near.topic)) continue;
-      // "Quiz moved" says too little without its reason; "trip moved" nothing.
       final lead = traits(read(sentence.substring(start, at)));
-      if (lead.topic.kind != null && !(lead.changes && lead.complete)) continue;
-      return [(start, at), (at, end)];
+      if (lead.topic.kind != null && !lead.changes) continue;
+      // "Quiz moved" says too little without its reason, so it keeps it.
+      final keeps = lead.topic.kind != null && !lead.complete;
+      return [(start, keeps ? end : at), (at, end)];
     }
     if (reason != null) {
       // Past a task that is the reason itself, else before the first task.

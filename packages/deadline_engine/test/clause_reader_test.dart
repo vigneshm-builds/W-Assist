@@ -1879,6 +1879,15 @@ void main() {
       'newDeadline DBMS quiz - 8 -',
       'newDeadline OS record - 7 -',
     ],
+    'DBMS quiz friday, bring OS record, OS quiz saturday': [
+      ...bothOn(8, 'OS record -'),
+      'newDeadline OS quiz - 9 -',
+    ],
+    'DBMS quiz friday, submit OS record and DBMS record by saturday': [
+      'newDeadline DBMS quiz - 8 -',
+      'newDeadline OS record - 9 -',
+      'newDeadline DBMS record - 9 -',
+    ],
     // The day before it counts, not a later one that belongs to another task.
     'DBMS quiz friday 10am, OS quiz 2pm, OS record monday': [
       ...bothOn(8, 'OS quiz -'),
@@ -1940,6 +1949,18 @@ void main() {
       'OS assignment 2 uploaded in classroom',
     ])
       'DBMS quiz friday, $remark': ['newDeadline DBMS quiz - 8 -'],
+  });
+
+  table('an order with no comma before it', {
+    for (final remark in [
+      'no need to submit OS record',
+      'not compulsory to bring OS record',
+      'dont bring OS record',
+      'did you complete OS record',
+      'who will bring OS record',
+      'i forgot to bring OS record',
+    ])
+      'DBMS quiz friday $remark': ['newDeadline DBMS quiz - 8 -'],
   });
 
   table('the last date after a question about the task', {
@@ -2016,8 +2037,13 @@ void main() {
         'newDeadline OS exam - 8 -',
         'change DBMS quiz - 9 -',
       ],
+    'DBMS quiz postponed due to exam on friday': [
+      'postponedNoDate DBMS quiz - - -',
+      'newDeadline - exam - 8 -',
+    ],
     'DBMS quiz moved due to OS exam on friday': [
       'postponedNoDate DBMS quiz - - -',
+      'newDeadline OS exam - 8 -',
     ],
     'Trip postponed due to DBMS exam on friday': [
       'newDeadline DBMS exam - 8 -',
