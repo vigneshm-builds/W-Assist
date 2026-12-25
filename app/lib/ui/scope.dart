@@ -1,0 +1,42 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../core/radar.dart';
+import '../data/chat_files.dart';
+
+/// Gives the screens the [Radar] and redraws them when it changes.
+class RadarScope extends InheritedNotifier<Radar> {
+  final ChatFiles files;
+
+  const RadarScope({
+    required Radar radar,
+    required this.files,
+    required super.child,
+    super.key,
+  }) : super(notifier: radar);
+
+  static Radar of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<RadarScope>()!.notifier!;
+
+  static ChatFiles filesOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<RadarScope>()!.files;
+}
+
+/// Says what was done, with a way back.
+void showDone(
+  ScaffoldMessengerState messenger,
+  String text, {
+  VoidCallback? onUndo,
+}) {
+  messenger
+    ..clearSnackBars()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(text),
+        persist: false,
+        duration: const Duration(seconds: 6),
+        action: onUndo == null
+            ? null
+            : SnackBarAction(label: 'Undo', onPressed: onUndo),
+      ),
+    );
+}

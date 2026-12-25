@@ -633,6 +633,7 @@ Question _question(
   proposed: proposed,
   alternative: alternative,
   subjectWord: subjectWord,
+  canBeNew: said.clause.date != null && proposed != null,
 );
 
 Deadline _without(Deadline deadline, DeadlineFlag flag) =>

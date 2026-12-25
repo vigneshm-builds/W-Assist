@@ -1,0 +1,27 @@
+import 'package:flutter/services.dart';
+
+typedef RawFile = ({String name, Uint8List bytes});
+
+/// Files the student picks here or shares from WhatsApp. The Android side
+/// hands over only the chat text, never the media in a zip.
+class ChatFiles {
+  static const _channel = MethodChannel('radar/files');
+
+  /// Called when a file is shared while the app is open.
+  void onShared(void Function() listener) =>
+      _channel.setMethodCallHandler((call) async {
+        if (call.method == 'shared') listener();
+      });
+
+  /// Null when the student picked nothing.
+  Future<RawFile?> pick() => _get('pick');
+
+  /// The file the app was opened with, once.
+  Future<RawFile?> shared() => _get('takeShared');
+
+  Future<RawFile?> _get(String method) async {
+    final file = await _channel.invokeMapMethod<String, Object?>(method);
+    if (file == null) return null;
+    return (name: file['name']! as String, bytes: file['bytes']! as Uint8List);
+  }
+}

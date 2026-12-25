@@ -307,6 +307,10 @@ class Question {
   final DueDate? alternative;
   final String? subjectWord;
 
+  /// Whether the message gives a date of its own, so that it can be about work
+  /// that is not in the list yet. An extension "by 2 days" cannot.
+  final bool canBeNew;
+
   const Question({
     required this.id,
     required this.kind,
@@ -315,6 +319,7 @@ class Question {
     required this.proposed,
     required this.alternative,
     required this.subjectWord,
+    required this.canBeNew,
   });
 
   @override
@@ -326,7 +331,8 @@ class Question {
       _sameList(other.deadlineIds, deadlineIds) &&
       other.proposed == proposed &&
       other.alternative == alternative &&
-      other.subjectWord == subjectWord;
+      other.subjectWord == subjectWord &&
+      other.canBeNew == canBeNew;
 
   @override
   int get hashCode => Object.hash(id, kind, messageId, proposed, alternative);

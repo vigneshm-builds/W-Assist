@@ -49,6 +49,7 @@ Question question(String id, List<String> deadlineIds) => Question(
   proposed: null,
   alternative: null,
   subjectWord: null,
+  canBeNew: false,
 );
 
 Score score(

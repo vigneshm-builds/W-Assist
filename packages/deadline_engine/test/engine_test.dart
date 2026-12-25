@@ -897,10 +897,7 @@ New date: 15 Jan
 04/01/27, 11:00 am - Arun: DBMS quiz cancelled
 04/01/27, 12:00 pm - Arun: Sorry its 7 Jan
 ''',
-    list: [
-      'DBMS quiz: 8, cancelled',
-      'OS record: 11, remind 7 and 11',
-    ],
+    list: ['DBMS quiz: 8, cancelled', 'OS record: 11, remind 7 and 11'],
     questions: ['whichDate: OS record, 7, 11'],
   );
 

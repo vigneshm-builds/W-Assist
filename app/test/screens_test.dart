@@ -1,0 +1,287 @@
+import 'dart:io';
+
+import 'package:deadline_engine/deadline_engine.dart';
+import 'package:deadline_radar/data/radar_store.dart';
+import 'package:deadline_radar/screens/deadline_row.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'helpers.dart';
+import 'screen_helpers.dart';
+
+/// A week of an invented class group, seen on Tuesday the 5th at 10 am.
+final week = [
+  ('OS record due 4 Jan', at(1, 9), 'Arun'),
+  ('Maths assignment 1 due 5 Jan 5 pm', at(2, 9), 'Arun'),
+  ('DBMS quiz on 8 Jan', at(4, 9), 'Arun'),
+  ('DBMS quiz preponed to 7 Jan', at(4, 18, 42), 'Priya'),
+  ('DBMS assignment 1 due 9 Jan', at(4, 19), 'Rahul'),
+  ('DBMS assignment 2 due 11 Jan', at(4, 19, 5), 'Rahul'),
+  ('OS seminar on 22 Jan', at(4, 20), 'Arun'),
+  ('Maths quiz on 6 Jan', at(3, 9), 'Arun'),
+  ('Maths quiz cancelled', at(4, 8), 'Priya'),
+];
+
+const export =
+    '13/01/2027, 9:00 am - Arun: DBMS quiz on 18 Jan\n'
+    '13/01/2027, 9:30 am - Priya: OS record due 20 Jan\n'
+    '14/01/2027, 9:30 am - Priya: DBMS quiz preponed to 16 Jan\n';
+
+void main() {
+  setUpAll(loadFonts);
+
+  testWidgets('home shows each group of deadlines', (tester) async {
+    await openApp(tester, week);
+    for (final text in [
+      'Overdue (1)',
+      'OS record',
+      'Next 7 days',
+      'DBMS quiz',
+    ]) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
+    expect(find.textContaining('Today: '), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('moved from Fri 8 Jan')), findsWidgets);
+    await tapText(tester, 'Cancelled (1)');
+    expect(find.text('Maths quiz'), findsOneWidget);
+  });
+
+  testWidgets('a tick moves it to Done, and Undo brings it back', (
+    tester,
+  ) async {
+    final radar = await openApp(tester, week);
+    await tester.tap(find.byType(Checkbox).first);
+    await settle(tester);
+    expect(find.text('Overdue (1)'), findsNothing);
+    final edits = await tester.runAsync(() => radar.store.edits('cse'));
+    expect((edits!.single as Tick).ticked, isTrue);
+    await tapText(tester, 'Undo');
+    expect(find.text('Overdue (1)'), findsOneWidget);
+    expect(await tester.runAsync(() => radar.store.edits('cse')), isEmpty);
+  });
+
+  testWidgets('detail: who said what, undo and not a deadline', (tester) async {
+    final radar = await openApp(tester, week);
+    await tapText(tester, 'DBMS quiz');
+    expect(find.text('“DBMS quiz preponed to 7 Jan”'), findsOneWidget);
+    expect(find.text('Priya, yesterday, 6:42 pm'), findsOneWidget);
+    await tapText(tester, 'Undo: back to Fri 8 Jan');
+    final edits = await tester.runAsync(() => radar.store.edits('cse'));
+    expect(edits!.single, isA<UndoChange>());
+    expect(find.textContaining('Fri 8 Jan'), findsWidgets);
+    expect(find.text('Undo: back to Fri 8 Jan'), findsNothing);
+    await tapText(tester, 'This is not a deadline');
+    expect(find.text('Deadlines'), findsOneWidget);
+    expect(find.text('DBMS quiz'), findsNothing);
+  });
+
+  testWidgets('change the date and remove nothing else', (tester) async {
+    final radar = await openApp(tester, week);
+    await tapText(tester, 'DBMS quiz');
+    await tapText(tester, 'Change the date');
+    await tapText(tester, 'Thu 7 Jan');
+    await tapText(tester, '6');
+    await tapText(tester, 'OK');
+    await tapText(tester, 'Save date');
+    final quiz = radar.deadlines.firstWhere((d) => d.title == 'DBMS quiz');
+    expect(quiz.due, jan(6));
+    expect(find.textContaining('Tomorrow: '), findsOneWidget);
+  });
+
+  testWidgets('add by hand asks for what is missing', (tester) async {
+    final radar = await openApp(tester, week);
+    await tapText(tester, 'Add');
+    await tapText(tester, 'Add deadline');
+    expect(find.text('Write what is due'), findsOneWidget);
+    expect(find.text('Choose the day it is due'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Lab fees');
+    await tapText(tester, 'Choose the day');
+    await tapText(tester, '12');
+    await tapText(tester, 'OK');
+    await tapText(tester, 'Add deadline');
+    final added = radar.deadlines.firstWhere((d) => d.title == 'Lab fees');
+    expect((added.due, added.groupId), (jan(12), classGroup.id));
+  });
+
+  testWidgets('a question is answered on the home screen', (tester) async {
+    final radar = await openApp(tester, [
+      ...week,
+      ('DBMS assignment moved to 12 Jan', at(5, 9), 'Priya'),
+    ]);
+    expect(find.text('Needs your answer (1)'), findsOneWidget);
+    await tapText(tester, 'Choose an answer');
+    await tapText(tester, 'DBMS assignment 1');
+    expect(find.textContaining('All answered'), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.textContaining('Needs your answer'), findsNothing);
+    expect(
+      radar.deadlines.firstWhere((d) => d.title == 'DBMS assignment 1').due,
+      jan(12),
+    );
+    await tapText(tester, 'Undo');
+    expect(find.text('Needs your answer (1)'), findsOneWidget);
+  });
+
+  testWidgets('from an empty app to a list: the whole import', (tester) async {
+    final files = FakeFiles()..next = chatFile(export);
+    await openApp(tester, null, files: files, now: at(15));
+    await tapText(tester, 'Import chat');
+    await tapText(tester, 'Choose the file');
+    expect(
+      find.text('3 messages from Wed 13 Jan to Thu 14 Jan'),
+      findsOneWidget,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Import chat'));
+    await settle(tester);
+    expect(find.text('2 changes to your deadlines'), findsOneWidget);
+    expect(find.text('New, due Sat 16 Jan'), findsOneWidget);
+    await tapText(tester, 'See my deadlines');
+    expect(find.text('DBMS quiz'), findsOneWidget);
+    expect(find.text('CSE-B'), findsOneWidget);
+
+    // The same file again.
+    files.next = chatFile(export);
+    await tapText(tester, 'Import chat');
+    await tapText(tester, 'Choose the file');
+    await tester.tap(find.widgetWithText(FilledButton, 'Import chat'));
+    await settle(tester);
+    expect(find.text('Your deadlines are already up to date.'), findsOneWidget);
+    expect(find.text('0 new messages read.'), findsOneWidget);
+  });
+
+  testWidgets('a file of another group is not mixed in unseen', (tester) async {
+    final files = FakeFiles();
+    final radar = await openApp(tester, week, files: files);
+    await tapText(tester, 'Import chat');
+    files.next = chatFile(export, name: 'WhatsApp Chat with Hostel.txt');
+    await tapText(tester, 'Choose the file');
+    // It goes into a group of its own, unless the student says otherwise.
+    expect(find.widgetWithText(TextField, 'Hostel'), findsOneWidget);
+    await tapText(tester, 'CSE-B');
+    expect(find.textContaining('This file is from Hostel'), findsOneWidget);
+    expect(find.text('Import into CSE-B anyway'), findsOneWidget);
+    expect(
+      await tester.runAsync(() => radar.store.messages('cse')),
+      hasLength(week.length),
+    );
+  });
+
+  testWidgets('a chat shared from WhatsApp opens the import', (tester) async {
+    final files = FakeFiles()..sent = chatFile(export);
+    await openApp(tester, week, files: files);
+    expect(find.text('Which group is this?'), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
+    files
+      ..sent = chatFile(export)
+      ..share!();
+    await settle(tester);
+    expect(find.text('Which group is this?'), findsOneWidget);
+  });
+
+  testWidgets('something else than a chat changes nothing', (tester) async {
+    final files = FakeFiles();
+    await openApp(tester, week, files: files);
+    await tapText(tester, 'Import chat');
+    files.next = chatFile('shopping list', name: 'notes.txt');
+    await tapText(tester, 'Choose the file');
+    expect(find.textContaining('Nothing was changed'), findsOneWidget);
+    expect(find.text('Choose the file'), findsOneWidget);
+  });
+
+  testWidgets('asks for the day order when it is not clear', (tester) async {
+    final files = FakeFiles();
+    final radar = await openApp(tester, week, files: files);
+    await tapText(tester, 'Import chat');
+    files.next = chatFile(
+      '02/01/2027, 9:00 am - Arun: OS quiz on friday\n'
+      '03/01/2027, 9:00 am - Arun: ok\n',
+    );
+    await tapText(tester, 'Choose the file');
+    final button = find.widgetWithText(FilledButton, 'Import chat');
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    expect(find.text('Mon 1 Feb'), findsOneWidget);
+    await tapText(tester, 'Sat 2 Jan');
+    await tester.tap(button);
+    await settle(tester);
+    expect(radar.deadlines.firstWhere((d) => d.title == 'OS quiz').due, jan(8));
+  });
+
+  for (final (name, size, scale, brightness) in [
+    ('light', const Size(411, 891), 1.0, Brightness.light),
+    ('dark', const Size(411, 891), 1.0, Brightness.dark),
+    ('large', const Size(320, 640), 2.0, Brightness.light),
+  ]) {
+    // Text that does not fit fails the test by itself.
+    testWidgets('every screen fits: $name', (tester) async {
+      final files = FakeFiles();
+      await openApp(
+        tester,
+        [
+          ...week,
+          ('DBMS assignment moved to 12 Jan', at(5, 9), 'Priya'),
+          ('OS quiz on 13 Jan', at(5, 9, 10), 'Arun'),
+          ('OS quiz on 14 Jan', at(5, 9, 11), 'Priya'),
+        ],
+        files: files,
+        size: size,
+        textScale: scale,
+        brightness: brightness,
+      );
+      await shoot(tester, '$name-1-home');
+      for (var i = 0; i < (scale > 1 ? 12 : 3); i++) {
+        await tester.drag(find.byType(ListView).first, const Offset(0, -500));
+        await tester.pumpAndSettle();
+      }
+      await shoot(tester, '$name-2-home-end');
+      await tester.drag(find.byType(ListView).first, const Offset(0, 9000));
+      await tester.pumpAndSettle();
+      if (find.textContaining('See all').evaluate().isNotEmpty) {
+        await tapText(tester, 'See all 2 questions');
+        await shoot(tester, '$name-3-questions');
+        await tester.pageBack();
+        await settle(tester);
+      }
+      final row = find.widgetWithText(DeadlineRow, 'DBMS quiz');
+      await tester.scrollUntilVisible(
+        row,
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await settle(tester);
+      await tester.tap(row);
+      await settle(tester);
+      await shoot(tester, '$name-4-detail');
+      await tester.pageBack();
+      await settle(tester);
+      await tester.tap(find.byType(FloatingActionButton));
+      await settle(tester);
+      await shoot(tester, '$name-5-add');
+      await tester.pageBack();
+      await settle(tester);
+      await tester.tap(find.byIcon(Icons.upload_file_outlined));
+      await settle(tester);
+      await shoot(tester, '$name-6-import');
+      files.next = chatFile(export, name: 'WhatsApp Chat with Hostel.txt');
+      await tapText(tester, 'Choose the file');
+      await tapText(tester, 'CSE-B');
+      await shoot(tester, '$name-7-confirm');
+      await tapText(tester, 'Import into CSE-B anyway');
+      await shoot(tester, '$name-8-summary');
+    });
+  }
+
+  testWidgets('the empty app fits', (tester) async {
+    final radar = await openApp(tester, null);
+    expect((await tester.runAsync(radar.store.groups))!.single.id, ownGroup.id);
+    expect(find.text('Add a deadline by hand'), findsOneWidget);
+    await shoot(tester, 'light-0-empty');
+  });
+
+  test('the app asks for no internet', () {
+    final manifest = File('android/app/src/main/AndroidManifest.xml')
+        .readAsStringSync();
+    expect(manifest, isNot(contains('android.permission.INTERNET')));
+  });
+}

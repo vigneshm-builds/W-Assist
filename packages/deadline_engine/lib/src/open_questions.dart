@@ -298,13 +298,14 @@ Set<DueDate> _datesOf(Question question) => {
 
 /// Whether [a] and [b] differ only in the message that raised them.
 bool asksTheSame(Question a, Question b) =>
-    a == _copy(b, id: a.id, messageId: a.messageId);
+    a == _copy(b, id: a.id, messageId: a.messageId, canBeNew: a.canBeNew);
 
 Question _copy(
   Question question, {
   String? id,
   String? messageId,
   List<String>? deadlineIds,
+  bool? canBeNew,
 }) => Question(
   id: id ?? question.id,
   kind: question.kind,
@@ -313,4 +314,5 @@ Question _copy(
   proposed: question.proposed,
   alternative: question.alternative,
   subjectWord: question.subjectWord,
+  canBeNew: canBeNew ?? question.canBeNew,
 );

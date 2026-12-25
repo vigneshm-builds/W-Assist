@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:deadline_engine/deadline_engine.dart';
+import 'package:deadline_radar/core/radar.dart';
 import 'package:deadline_radar/core/update_service.dart';
 import 'package:deadline_radar/data/radar_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -53,3 +54,15 @@ UpdateService serviceFor(RadarStore store) => UpdateService(
   lexicon: lexiconJson,
   replayer: (input) async => replayNow(input),
 );
+
+Future<Radar> openRadar(DateTime Function() clock) async {
+  final store = await openStore();
+  return Radar(
+    store: store,
+    service: serviceFor(store),
+    clock: clock,
+    run: _runNow,
+  );
+}
+
+Future<T> _runNow<T>(T Function() work) async => work();
