@@ -44,20 +44,23 @@ class StudentEdits {
   /// Every deadline id that the student ever edited.
   final Set<String> _edited;
 
-  /// Those that were ticked, dismissed or given a date.
-  final Set<String> _marked;
+  /// Those that were ticked, dismissed or given a date, with when.
+  final _markedAt = <String, List<DateTime>>{};
   final _choices = <String, AnswerDeadline>{};
   final _dates = <String, AnswerDate>{};
 
   /// Of [edits], which must be [inOrder], only the first [count] take effect.
   StudentEdits(List<StudentEdit> edits, this.undone, {int? count})
     : timed = [...edits.take(count ?? edits.length)],
-      _edited = {for (final edit in edits) ?_deadlineOf(edit)},
-      _marked = {
-        for (final edit in edits)
-          if (edit is Tick || edit is SetDate || edit is Dismiss)
-            ?_deadlineOf(edit),
-      } {
+      _edited = {for (final edit in edits) ?_deadlineOf(edit)} {
+    for (final edit in edits) {
+      if (edit
+          case Tick(:final deadlineId) ||
+              SetDate(:final deadlineId) ||
+              Dismiss(:final deadlineId)) {
+        _markedAt.putIfAbsent(deadlineId, () => []).add(edit.madeAt);
+      }
+    }
     for (final edit in timed) {
       if (edit is AnswerDeadline) _choices[_clauseOf(edit.questionId)] = edit;
       if (edit is AnswerDate) _dates[_clauseOf(edit.questionId)] = edit;
@@ -75,10 +78,15 @@ class StudentEdits {
   bool haveEdited(String deadlineId) => _edited.contains(deadlineId);
 
   /// Whether an undo would join the listed deadline with [id] to [other], which
-  /// is marked, and so mark both.
-  bool undoWouldMark(String id, {required String other}) =>
-      _marked.contains(other) &&
-      undone.any((u) => u.deadlineId == other && u.before.containsKey(id));
+  /// was marked before, and so mark both.
+  bool undoWouldMark(String id, {required String other}) => undone.any(
+    (u) =>
+        u.deadlineId == other &&
+        u.before.containsKey(id) &&
+        (_markedAt[other] ?? const []).any(
+          (markedAt) => !markedAt.isAfter(u.edit.madeAt),
+        ),
+  );
 
   /// Each edit once, oldest first. Of edits made at the same time the one that
   /// can never cause a missed deadline comes last, and so counts.

@@ -190,6 +190,22 @@ void main() {
       expect(result.deadlines.single.reminderDates, [jan(12), jan(13)]);
     });
 
+    test('is followed by an edit of the one entry that is left', () {
+      final chat = [
+        quiz,
+        cancelled,
+        say('DBMS quiz on 14 Jan', at(5, 19), by: 'Bala', id: 'again'),
+      ];
+      final undone = undo('quiz#0', 'cancelled');
+      expect(run(chat, [undone]).deadlines, hasLength(1));
+      List<Deadline> after(StudentEdit edit) =>
+          run(chat, [undone, edit]).deadlines;
+      final when = at(5, 21);
+      expect(after(tick('quiz#0', when: when)).single.ticked, isTrue);
+      expect(after(setDate('quiz#0', jan(16), when: when)), hasLength(1));
+      expect(after(dismiss('quiz#0', when: when)), isEmpty);
+    });
+
     test('of a cancellation also undoes a repeat that names less', () {
       final off = say('assignment 2 cancelled', at(4, 19), id: 'off');
       final again = say('assignment 2 cancelled', at(5), by: 'Bala', id: 're');
