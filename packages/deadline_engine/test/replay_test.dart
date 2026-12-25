@@ -446,7 +446,7 @@ void main() {
         say('OS record extended by 2 days', at(8, 10)),
       ]);
       final d = result.deadlines.single;
-      expect(d.due, jan(10));
+      expect(d.due, jan(8));
       expect(d.flags, {DeadlineFlag.checkDate});
       expect(d.reminderDates, [jan(8), jan(10), jan(15)]);
       expect(kinds(result), [QuestionKind.whichDate]);
@@ -949,6 +949,113 @@ void main() {
       );
       expect(listed(result), ['DBMS quiz: 7']);
       expect(kinds(result), [QuestionKind.ownDateChanged]);
+    });
+  });
+
+  group('extended by days while the date is in doubt', () {
+    final quiz = [
+      say('DBMS quiz due 14 Jan', at(4, 9)),
+      say('DBMS quiz due next Friday', at(4, 10), by: 'Priya'),
+    ];
+    final longer = say('DBMS quiz extended by 2 days', at(5), by: 'Bala');
+
+    test('keeps the question and its reminders, and adds the new date', () {
+      final result = run([...quiz, longer]);
+      expect(listed(result), ['DBMS quiz: 14']);
+      expect(kinds(result), [QuestionKind.whichDate]);
+      expect(result.deadlines.single.reminderDates, [
+        jan(8),
+        jan(14),
+        jan(15),
+        jan(16),
+      ]);
+    });
+
+    test('leaves a first date that can mean two', () {
+      final result = run([quiz.last, longer]);
+      expect(listed(result), ['DBMS quiz: 8']);
+      expect(kinds(result), [QuestionKind.whichDate]);
+      expect(result.deadlines.single.reminderDates, [jan(8), jan(10), jan(15)]);
+    });
+
+    test('said again it counts once', () {
+      final result = run([
+        ...quiz,
+        longer,
+        say(longer.text, at(5, 20), by: 'Chitra'),
+        say(longer.text, at(6, 20), by: 'Bala'),
+      ]);
+      expect(listed(result), ['DBMS quiz: 14']);
+      expect(result.deadlines.single.reminderDates.last, jan(16));
+      expect(result.questions, hasLength(1));
+    });
+
+    test('keeps a conflict, of two dates or of a move and its denial', () {
+      final work = say('DBMS assignment 2 due 6 Jan', at(4, 9));
+      final moved = say(
+        'DBMS assignment 2 moved to 8 Jan',
+        at(4, 10),
+        by: 'Priya',
+      );
+      const text = 'DBMS assignment 2 extended by 3 days';
+      for (final (other, due, dates) in [
+        ('DBMS assignment 2 moved to 11 Jan', 6, [6, 8, 9, 11]),
+        ('DBMS assignment 2 is not extended', 8, [6, 8, 11]),
+        ('8 Jan is wrong for DBMS assignment 2', 8, [6, 8, 11]),
+      ]) {
+        for (final by in ['Priya', 'Chitra']) {
+          for (final time in [at(4, 12), at(5, 20)]) {
+            final result = run([
+              work,
+              moved,
+              say(other, at(4, 11), by: 'Bala'),
+              say(text, time, by: by),
+            ]);
+            expect(listed(result), ['DBMS assignment 2: $due'], reason: other);
+            expect(kinds(result), [QuestionKind.conflict], reason: other);
+            expect(
+              result.deadlines.single.reminderDates,
+              dates.map(jan),
+              reason: other,
+            );
+          }
+        }
+      }
+    });
+
+    test('someone else can disagree with it', () {
+      final result = run([
+        ...quiz,
+        longer,
+        say('DBMS quiz moved to 18 Jan', at(5, 19), by: 'Priya'),
+      ]);
+      expect(listed(result), ['DBMS quiz: 14']);
+      expect(
+        kinds(result),
+        unorderedEquals([QuestionKind.whichDate, QuestionKind.conflict]),
+      );
+    });
+
+    test('a plain date still settles it', () {
+      final result = run([
+        ...quiz,
+        longer,
+        say('DBMS quiz moved to 16 Jan', at(6), by: 'Priya'),
+      ]);
+      expect(listed(result), ['DBMS quiz: 16']);
+      expect(result.questions, isEmpty);
+    });
+
+    test('and so does the student', () {
+      final chat = [...quiz, longer];
+      final question = run(chat).questions.single;
+      for (final day in [8, 16]) {
+        final result = run(chat, [
+          AnswerDate(madeAt: at(5, 20), questionId: question.id, due: jan(day)),
+        ]);
+        expect(listed(result), ['DBMS quiz: $day']);
+        expect(result.questions, isEmpty);
+      }
     });
   });
 }

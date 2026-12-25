@@ -209,15 +209,16 @@ void main() {
       expect(kinds(result), [QuestionKind.whichDate]);
     });
 
-    test('from the first sender applies after a copy', () {
+    test('from the first sender still asks after a copy', () {
       final result = run([
         a2,
         first,
         extended(at(5, 12), 'Bala'),
         extended(at(5, 19), 'Priya'),
       ]);
-      expect(listed(result), ['DBMS assignment 2: 10']);
-      expect(result.questions, isEmpty);
+      expect(listed(result), ['DBMS assignment 2: 8']);
+      expect(result.deadlines.single.reminderDates, [jan(8), jan(10)]);
+      expect(kinds(result), [QuestionKind.whichDate]);
     });
 
     test('from the same sender within an hour is a repeat', () {

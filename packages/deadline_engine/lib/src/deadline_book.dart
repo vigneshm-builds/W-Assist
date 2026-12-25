@@ -267,8 +267,8 @@ class DeadlineBook {
     known.deadline = after.copyWith(due: to);
   }
 
-  /// Applies a change with a new date or a number of days, unless its date is
-  /// unsure.
+  /// Applies a change with a new date or a number of days, unless its date, or
+  /// the one it counts from, is unsure.
   void move(TrackedDeadline known, Said said, List<String> reasons) {
     if (leaveOut(known, said)) return;
     final deadline = known.deadline;
@@ -288,16 +288,27 @@ class DeadlineBook {
         return known.countChange(said.message);
       }
       final extended = addDays(deadline.due, days);
-      // Already in doubt, so one more copy does not decide it.
-      final isAsked =
-          known.lastMove != null &&
-          known.lastMove!.message.sender != said.message.sender &&
-          questions.offers(
-            deadline.id,
-            extended,
-            kinds: const {QuestionKind.whichDate},
-          );
-      if (!isAsked && !known.isEcho(said.message, days)) {
+      final isEcho = known.isEcho(said.message, days);
+      // Counted from a date in doubt it decides nothing, whoever says it.
+      for (final kind in datesInDoubt) {
+        final open = questions.datesOf(deadline.id, kind);
+        if (open == null) continue;
+        mention(known, said, [...reasons, 'the date is still in doubt']);
+        known.countChange(said.message);
+        if (isEcho) {
+          known.confirmDate(said.message);
+        } else {
+          known.addStated((
+            message: said.message,
+            before: deadline,
+            date: extended,
+          ));
+        }
+        final given = isEcho ? deadline.due : extended;
+        addStep(known, said, ChangeKind.date, given, applied: false);
+        return askDates(known, said, kind, {...open, extended});
+      }
+      if (!isEcho) {
         return setDate(known, said, extended, reasons, counted: true);
       }
       known
