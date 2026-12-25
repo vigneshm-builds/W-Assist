@@ -5,6 +5,7 @@ import '../core/mail.dart';
 import '../core/radar.dart';
 import '../core/wording.dart';
 import '../data/phone.dart';
+import '../ui/panel.dart';
 import '../ui/scope.dart';
 
 /// Which mails are read, and what became of them.
@@ -30,22 +31,10 @@ class _MailScreenState extends State<MailScreen> {
   @override
   Widget build(BuildContext context) {
     final radar = RadarScope.of(context);
-    final text = Theme.of(context).textTheme;
     final apps = {...?_installed, ...radar.mailApps}.toList()..sort();
     final accounts = radar.mailAccounts;
     final senders = radar.senders.entries.toList()
       ..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase()));
-    Widget heading(String words) => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 28, 16, 4),
-      child: Semantics(
-        header: true,
-        child: Text(words, style: text.titleLarge),
-      ),
-    );
-    Widget note(String words) => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-      child: Text(words, style: text.bodyMedium),
-    );
     return Scaffold(
       appBar: AppBar(title: const Text('Mail')),
       body: ListView(
@@ -53,36 +42,47 @@ class _MailScreenState extends State<MailScreen> {
           bottom: 32 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
-          note(
+          PanelNote(
             'The app reads the notifications of your mail app, as it does for '
             'WhatsApp. It needs no password and no internet. A mail without a '
             'notification is not seen.',
           ),
           if (radar.phoneState?.canRead == false)
-            ListTile(
-              leading: Icon(
-                Icons.error_outline,
-                color: Theme.of(context).colorScheme.error,
-              ),
-              title: const Text('Notification access is off'),
-              subtitle: const Text('Tap to turn it on.'),
-              onTap: () => radar.phone?.open(PhonePage.access),
+            Panel(
+              children: [
+                ListTile(
+                  leading: Icon(
+                    Icons.error_outline,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  title: const Text('Notification access is off'),
+                  subtitle: const Text('Tap to turn it on.'),
+                  onTap: () => radar.phone?.open(PhonePage.access),
+                ),
+              ],
             ),
-          heading('Mail apps to read'),
+          PanelHeading('Mail apps to read'),
           if (_installed != null && apps.isEmpty)
-            note(
+            PanelNote(
               'No mail app that can be read was found. Gmail, Outlook, Yahoo '
               'Mail and Samsung Email work.',
             ),
-          for (final app in apps)
-            SwitchListTile(
-              title: Text(mailAppName(app)),
-              value: radar.mailApps.contains(app),
-              onChanged: (on) => radar.setMailApp(app, on),
+          if (apps.isNotEmpty)
+            Panel(
+              indent: 64,
+              children: [
+                for (final app in apps)
+                  SwitchListTile(
+                    secondary: const Icon(Icons.mail_outline),
+                    title: Text(mailAppName(app)),
+                    value: radar.mailApps.contains(app),
+                    onChanged: (on) => radar.setMailApp(app, on),
+                  ),
+              ],
             ),
           if (radar.mailApps.isNotEmpty) ...[
-            heading('Mail check'),
-            note(
+            PanelHeading('Mail check'),
+            PanelNote(
               accounts.isEmpty
                   ? 'No mail has come in yet. Each account appears here with '
                         'its first new mail. If one does not, turn on its '
@@ -90,28 +90,37 @@ class _MailScreenState extends State<MailScreen> {
                   : 'Turn off the accounts that should not be read. Compare '
                         'this with your inbox now and then.',
             ),
-            for (final account in accounts)
-              SwitchListTile(
-                title: Text(account.name),
-                subtitle: Text(_seen(radar, account.id)),
-                value: radar.isMailRead(account),
-                onChanged: (on) => radar.setMailRead(account, on),
+            if (accounts.isNotEmpty)
+              Panel(
+                children: [
+                  for (final account in accounts)
+                    SwitchListTile(
+                      title: Text(account.name),
+                      subtitle: Text(_seen(radar, account.id)),
+                      value: radar.isMailRead(account),
+                      onChanged: (on) => radar.setMailRead(account, on),
+                    ),
+                ],
               ),
           ],
           if (senders.isNotEmpty) ...[
-            heading('Senders you decided on'),
-            for (final MapEntry(key: sender, value: rule) in senders)
-              ListTile(
-                title: Text(sender),
-                subtitle: Text(
-                  rule == SenderRule.always ? 'Always listed' : 'Left out',
-                ),
-                trailing: IconButton(
-                  onPressed: () => radar.setSender(sender, null),
-                  tooltip: 'Forget $sender',
-                  icon: const Icon(Icons.close),
-                ),
-              ),
+            PanelHeading('Senders you decided on'),
+            Panel(
+              children: [
+                for (final MapEntry(key: sender, value: rule) in senders)
+                  ListTile(
+                    title: Text(sender),
+                    subtitle: Text(
+                      rule == SenderRule.always ? 'Always listed' : 'Left out',
+                    ),
+                    trailing: IconButton(
+                      onPressed: () => radar.setSender(sender, null),
+                      tooltip: 'Forget $sender',
+                      icon: const Icon(Icons.close),
+                    ),
+                  ),
+              ],
+            ),
           ],
         ],
       ),

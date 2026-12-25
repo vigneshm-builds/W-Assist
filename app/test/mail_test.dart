@@ -196,6 +196,8 @@ void main() {
       await tester.pageBack();
       await settle(tester);
       await shoot(tester, '$name-41-home');
+      await openTab(tester, 'Important');
+      await shoot(tester, '$name-45-important');
       await tapText(tester, 'Results published');
       await shoot(tester, '$name-42-finding');
       await tapText(tester, 'Mark as done');
@@ -207,9 +209,10 @@ void main() {
       await shoot(tester, '$name-43-unsure');
       await tapText(tester, 'Never from this sender');
       expect(radar.unsure, isEmpty);
-      expect(find.text('No mails to check.'), findsOneWidget);
+      expect(find.text('No mails to check'), findsOneWidget);
       await tester.pageBack();
       await settle(tester);
+      await openTab(tester, 'Deadlines');
       await tapText(tester, 'Semester fee reminder');
       await shoot(tester, '$name-44-detail');
       await tapText(tester, 'Open Gmail');

@@ -51,13 +51,35 @@ Future<void> settle(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// Opens the import from the bar, or from the empty list.
+Future<void> openImport(WidgetTester tester) async {
+  final button = find.byTooltip('Import chat');
+  await tester.tap(
+    button.evaluate().isEmpty ? find.text('Import chat') : button,
+  );
+  await settle(tester);
+}
+
+/// What scrolls up and down, not the filters or the week.
+final page = find.byWidgetPredicate(
+  (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+);
+
+/// Opens one of the three parts of the home screen.
+Future<void> openTab(WidgetTester tester, String name) async {
+  await tester.tap(
+    find.descendant(of: find.byType(NavigationBar), matching: find.text(name)),
+  );
+  await settle(tester);
+}
+
 Future<void> tapText(WidgetTester tester, String text) async {
   final target = find.text(text).hitTestable();
   if (target.evaluate().isEmpty) {
     await tester.scrollUntilVisible(
       find.text(text),
       200,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: page.first,
     );
     await tester.pumpAndSettle();
   }

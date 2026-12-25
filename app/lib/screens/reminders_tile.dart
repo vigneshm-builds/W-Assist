@@ -18,7 +18,6 @@ class RemindersTile extends StatelessWidget {
     final ahead = {for (final r in radar.remindersAhead(deadline)) r.at};
     final kinds = radar.times.kindsFor(deadline.due);
     return ListTile(
-      contentPadding: EdgeInsets.zero,
       leading: Icon(
         ahead.isEmpty || !radar.canRemind
             ? Icons.notifications_off_outlined

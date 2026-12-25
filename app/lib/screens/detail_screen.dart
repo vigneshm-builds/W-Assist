@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import '../core/home_list.dart';
 import '../core/radar.dart';
 import '../core/wording.dart';
+import '../ui/category_look.dart';
 import '../ui/date_leaf.dart';
+import '../ui/panel.dart';
 import '../ui/scope.dart';
 import 'deadline_row.dart';
 import 'due_screen.dart';
@@ -48,6 +50,7 @@ class DetailScreen extends StatelessWidget {
     final isMail = isMailGroup(d.groupId);
     final sender = d.history.firstOrNull?.sender ?? '';
     final change = undoable(d);
+    final category = radar.categoryOfDeadline(d);
     final warning = warningFor(d, now);
     final questions = [
       for (final asked in radar.questions)
@@ -64,40 +67,66 @@ class DetailScreen extends StatelessWidget {
           32 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          Panel(
+            margin: EdgeInsets.zero,
             children: [
-              DateLeaf(
-                day: d.due.day,
-                isUrgent: isUrgent(d, now),
-                isOver: isOver(d, now),
-                size: 84,
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        titleInWords(d.title),
-                        style: text.headlineSmall,
+                    DateLeaf(
+                      day: d.due.day,
+                      isUrgent: isUrgent(d, now),
+                      isOver: isOver(d, now),
+                      size: 84,
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              titleInWords(d.title),
+                              style: text.headlineSmall,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          if (!isOpen)
+                            Text('Cancelled', style: text.titleMedium),
+                          DueLine(d, style: text.bodyLarge),
+                          if (warning != null) ...[
+                            const SizedBox(height: 4),
+                            WarningLine(warning),
+                          ],
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              CategoryIcon(category, size: 28),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  radar.sourceName(d.groupId).isEmpty
+                                      ? category.label
+                                      : '${category.label} in '
+                                            '${radar.sourceName(d.groupId)}',
+                                  style: text.bodyMedium,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    if (!isOpen) Text('Cancelled', style: text.titleMedium),
-                    DueLine(d, style: text.bodyLarge),
-                    if (warning != null) ...[
-                      const SizedBox(height: 4),
-                      WarningLine(warning),
-                    ],
                   ],
                 ),
               ),
+              if (isOpen && !d.ticked) RemindersTile(d),
             ],
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
           for (final asked in questions) ...[
             QuestionCard(key: ValueKey(asked.question.id), asked: asked),
             const SizedBox(height: 16),
@@ -114,80 +143,76 @@ class DetailScreen extends StatelessWidget {
               icon: Icon(d.ticked ? Icons.undo : Icons.check),
               label: Text(d.ticked ? 'Not done yet' : 'Mark as done'),
             ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => DueScreen(deadline: d)),
-              ),
-              icon: const Icon(Icons.event_outlined),
-              label: const Text('Change the date'),
-            ),
+            const SizedBox(height: 12),
           ],
-          if (change != null) ...[
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: () => _do(
-                context,
-                radar,
-                d,
-                'Back to ${dueInWords(change.from!, now)}',
-                () => radar.undo(d, change),
-              ),
-              icon: const Icon(Icons.undo),
-              label: Text(
-                change.to == null
-                    ? 'Undo: it is not cancelled'
-                    : 'Undo: back to ${dueInWords(change.from!, now)}',
-              ),
+          if (isOpen || change != null || isMail)
+            Panel(
+              margin: EdgeInsets.zero,
+              indent: 56,
+              children: [
+                if (isOpen)
+                  ListTile(
+                    leading: const Icon(Icons.event_outlined),
+                    title: const Text('Change the date'),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => DueScreen(deadline: d),
+                      ),
+                    ),
+                  ),
+                if (change != null)
+                  ListTile(
+                    leading: const Icon(Icons.undo),
+                    title: Text(
+                      change.to == null
+                          ? 'Undo: it is not cancelled'
+                          : 'Undo: back to ${dueInWords(change.from!, now)}',
+                    ),
+                    onTap: () => _do(
+                      context,
+                      radar,
+                      d,
+                      'Back to ${dueInWords(change.from!, now)}',
+                      () => radar.undo(d, change),
+                    ),
+                  ),
+                if (isMail) OpenMail(d.groupId),
+                if (isMail)
+                  NeverTile(sender, onDone: () => Navigator.of(context).pop()),
+                if (isOpen)
+                  ListTile(
+                    leading: const Icon(Icons.close),
+                    iconColor: theme.colorScheme.error,
+                    textColor: theme.colorScheme.error,
+                    title: Text(
+                      isMail ? 'Not important' : 'This is not a deadline',
+                    ),
+                    onTap: () => _do(
+                      context,
+                      radar,
+                      d,
+                      'Removed from your list',
+                      () => radar.dismiss(d),
+                      closes: true,
+                    ),
+                  ),
+              ],
             ),
-          ],
-          if (isOpen && !d.ticked) ...[
-            const SizedBox(height: 16),
-            RemindersTile(d),
-          ],
-          const SizedBox(height: 32),
-          Semantics(
-            header: true,
-            child: Text(
-              isMail ? 'What the mail said' : 'What the group said',
-              style: text.titleLarge,
-            ),
+          PanelHeading(
+            isMail ? 'What the mail said' : 'What the group said',
+            inset: 16,
           ),
-          const SizedBox(height: 4),
-          for (final entry in d.history.reversed)
-            _Said(
-              entry: entry,
-              message: radar.message(d.groupId, entry.messageId),
-              now: now,
-            ),
-          if (isMail) ...[
-            const SizedBox(height: 16),
-            OpenMail(d.groupId),
-            const SizedBox(height: 8),
-            NeverButton(sender, onDone: () => Navigator.of(context).pop()),
-          ],
-          if (isOpen) ...[
-            const SizedBox(height: 24),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton(
-                onPressed: () => _do(
-                  context,
-                  radar,
-                  d,
-                  'Removed from your list',
-                  () => radar.dismiss(d),
-                  closes: true,
+          Panel(
+            margin: EdgeInsets.zero,
+            children: [
+              for (final entry in d.history.reversed)
+                _Said(
+                  entry: entry,
+                  message: radar.message(d.groupId, entry.messageId),
+                  now: now,
                 ),
-                style: TextButton.styleFrom(
-                  foregroundColor: theme.colorScheme.error,
-                ),
-                child: Text(
-                  isMail ? 'Not important' : 'This is not a deadline',
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ],
       ),
     );
@@ -220,7 +245,7 @@ class _Said extends StatelessWidget {
         'Moved from ${dueInWords(a, now)} to ${dueInWords(b, now)}',
     };
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

@@ -5,6 +5,7 @@ import '../core/reminders.dart';
 import '../core/wording.dart';
 import '../data/phone.dart';
 import '../data/radar_store.dart';
+import '../ui/panel.dart';
 import '../ui/scope.dart';
 import 'calendar_screen.dart';
 import 'groups_list.dart';
@@ -94,96 +95,127 @@ class SettingsScreen extends StatelessWidget {
           bottom: 32 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
-          const _Heading('Is everything working?'),
-          _Check(
-            title: 'Reading new messages',
-            isGood: radar.isReading,
-            good: 'Works',
-            bad: !(state?.canRead ?? false)
-                ? 'Off. Tap to turn on notification access.'
-                : 'Stopped. Tap, then turn Deadline Radar off and on again.',
-            onFix: () => radar.phone?.open(PhonePage.access),
-          ),
-          _Check(
-            title: 'Reminders',
-            isGood: radar.canRemind,
-            good: 'Allowed',
-            bad: 'Off. Tap to allow notifications.',
-            onFix: () => radar.phone?.open(PhonePage.notifications),
-          ),
-          _Check(
-            title: 'Battery',
-            isGood: state?.isBatteryFree ?? false,
-            good: 'Android lets the app run',
-            bad: 'Android may stop the app. Tap to change that.',
-            onFix: () => radar.phone?.open(PhonePage.battery),
-          ),
-          ListTile(
-            title: const Text('Go through the setup'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _open(context, const SetupScreen()),
-          ),
-          const _Heading('Groups'),
-          for (final group in radar.chats)
-            ListTile(
-              title: Text(group.name),
-              subtitle: Text(
-                radar.isRead(group)
-                    ? 'New messages are kept'
-                    : 'New messages are not kept',
+          const PanelHeading('Is everything working?'),
+          Panel(
+            indent: 56,
+            children: [
+              _Check(
+                title: 'Reading new messages',
+                isGood: radar.isReading,
+                good: 'Works',
+                bad: !(state?.canRead ?? false)
+                    ? 'Off. Tap to turn on notification access.'
+                    : 'Stopped. Tap, then turn Deadline Radar off and on again.',
+                onFix: () => radar.phone?.open(PhonePage.access),
               ),
-              trailing: IconButton(
-                onPressed: () => _remove(context, group),
-                tooltip: 'Remove ${group.name}',
-                icon: const Icon(Icons.delete_outline),
+              _Check(
+                title: 'Reminders',
+                isGood: radar.canRemind,
+                good: 'Allowed',
+                bad: 'Off. Tap to allow notifications.',
+                onFix: () => radar.phone?.open(PhonePage.notifications),
               ),
-            ),
-          ListTile(
-            title: const Text('Choose the groups to read'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _open(context, const _GroupsScreen()),
+              _Check(
+                title: 'Battery',
+                isGood: state?.isBatteryFree ?? false,
+                good: 'Android lets the app run',
+                bad: 'Android may stop the app. Tap to change that.',
+                onFix: () => radar.phone?.open(PhonePage.battery),
+              ),
+              ListTile(
+                leading: const Icon(Icons.checklist),
+                title: const Text('Go through the setup'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _open(context, const SetupScreen()),
+              ),
+            ],
           ),
-          ListTile(
-            title: const Text('Your subjects'),
-            subtitle: radar.subjects.isEmpty
-                ? const Text('None yet')
-                : Text(radar.subjects.map((s) => s.name).join(', ')),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _open(context, const SubjectsScreen()),
+          const PanelHeading('Groups'),
+          Panel(
+            indent: 56,
+            children: [
+              for (final group in radar.chats)
+                ListTile(
+                  leading: const Icon(Icons.chat_outlined),
+                  title: Text(group.name),
+                  subtitle: Text(
+                    radar.isRead(group)
+                        ? 'New messages are kept'
+                        : 'New messages are not kept',
+                  ),
+                  trailing: IconButton(
+                    onPressed: () => _remove(context, group),
+                    tooltip: 'Remove ${group.name}',
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+                ),
+              ListTile(
+                leading: const Icon(Icons.playlist_add_check),
+                title: const Text('Choose the groups to read'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _open(context, const _GroupsScreen()),
+              ),
+              ListTile(
+                leading: const Icon(Icons.menu_book_outlined),
+                title: const Text('Your subjects'),
+                subtitle: radar.subjects.isEmpty
+                    ? const Text('None yet')
+                    : Text(radar.subjects.map((s) => s.name).join(', ')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _open(context, const SubjectsScreen()),
+              ),
+            ],
           ),
-          const _Heading('Mail'),
-          ListTile(
-            title: const Text('Read important mails'),
-            subtitle: Text(
-              radar.mailApps.isEmpty
-                  ? 'Off'
-                  : radar.mailApps.map(mailAppName).join(', '),
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _open(context, const MailScreen()),
+          const PanelHeading('Mail'),
+          Panel(
+            indent: 56,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.mail_outline),
+                title: const Text('Read important mails'),
+                subtitle: Text(
+                  radar.mailApps.isEmpty
+                      ? 'Off'
+                      : radar.mailApps.map(mailAppName).join(', '),
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _open(context, const MailScreen()),
+              ),
+            ],
           ),
-          const _Heading('When to remind'),
-          const _Times(),
-          const _Heading('Calendar'),
-          ListTile(
-            title: const Text('Send the deadlines to a calendar'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _open(context, const CalendarScreen()),
+          const PanelHeading('When to remind'),
+          const Panel(children: [_Times()]),
+          const PanelHeading('Calendar'),
+          Panel(
+            indent: 56,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.calendar_month_outlined),
+                title: const Text('Send the deadlines to a calendar'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _open(context, const CalendarScreen()),
+              ),
+            ],
           ),
-          const _Heading('Your data'),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              'All of it is on this phone only. The app has no access to the '
-              'internet.',
-            ),
+          const PanelHeading('Your data'),
+          const PanelNote(
+            'All of it is on this phone only. The app has no access to the '
+            'internet.',
           ),
-          ListTile(
-            title: Text(
-              'Delete all data',
-              style: TextStyle(color: scheme.error),
-            ),
-            onTap: () => _deleteAll(context),
+          Panel(
+            children: [
+              ListTile(
+                leading: Icon(
+                  Icons.delete_forever_outlined,
+                  color: scheme.error,
+                ),
+                title: Text(
+                  'Delete all data',
+                  style: TextStyle(color: scheme.error),
+                ),
+                onTap: () => _deleteAll(context),
+              ),
+            ],
           ),
         ],
       ),
@@ -205,21 +237,6 @@ class _GroupsScreen extends StatelessWidget {
         32 + MediaQuery.paddingOf(context).bottom,
       ),
       children: const [GroupsList()],
-    ),
-  );
-}
-
-class _Heading extends StatelessWidget {
-  final String text;
-
-  const _Heading(this.text);
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 24, 16, 4),
-    child: Semantics(
-      header: true,
-      child: Text(text, style: Theme.of(context).textTheme.titleLarge),
     ),
   );
 }

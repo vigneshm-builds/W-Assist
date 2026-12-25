@@ -5,7 +5,10 @@ import 'dart:async';
 import 'dart:isolate';
 
 import 'package:deadline_engine/deadline_engine.dart';
-import 'package:flutter/foundation.dart';
+
+import 'category.dart';
+
+import 'package:flutter/foundation.dart' hide Category;
 
 import '../data/phone.dart';
 import '../data/radar_store.dart';
@@ -277,6 +280,16 @@ class Radar extends ChangeNotifier {
   /// The name of the group or account that [groupId] stands for.
   String sourceName(String groupId) =>
       _groups.where((g) => g.id == groupId).firstOrNull?.name ?? '';
+
+  Category categoryOfDeadline(Deadline d) => categoryOf(
+    d,
+    d.messageIds.isEmpty
+        ? ''
+        : message(d.groupId, d.messageIds.first)?.text ?? '',
+  );
+
+  Category categoryOfNews(Finding f) =>
+      categoryOfFinding(f, message(f.groupId, f.messageId)?.text ?? '');
 
   /// Whether there is more than one place that things come from.
   bool get hasSources => _groups.length > 2;

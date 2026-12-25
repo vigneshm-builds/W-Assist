@@ -1,19 +1,23 @@
 import 'package:deadline_engine/deadline_engine.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/category.dart';
 import '../core/home_list.dart';
 import '../core/radar.dart';
 import '../core/wording.dart';
 import '../data/radar_store.dart';
+import '../ui/category_look.dart';
+import '../ui/panel.dart';
 import '../ui/scope.dart';
+import '../ui/week_strip.dart';
 import 'deadline_row.dart';
 import 'due_screen.dart';
 import 'findings.dart';
 import 'import_screen.dart';
+import 'mail_screen.dart';
 import 'question_card.dart';
 import 'settings_screen.dart';
 import 'setup_screen.dart';
-import 'subjects_screen.dart';
 
 /// After how long a new export is suggested.
 const _freshDays = 7;
@@ -51,6 +55,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       Navigator.of(context)
           .push(MaterialPageRoute<void>(builder: (_) => screen));
 
+  var _tab = 0;
+
   @override
   Widget build(BuildContext context) {
     final radar = RadarScope.of(context);
@@ -59,206 +65,315 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         radar.deadlines.isEmpty &&
         radar.important.isEmpty &&
         radar.unsure.isEmpty;
-    final hasRoom =
-        MediaQuery.textScalerOf(context).scale(1) <= 1.15 &&
-        MediaQuery.sizeOf(context).width >= 400;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Deadlines'),
-        actions: [
-          IconButton(
-            onPressed: () => _open(const SubjectsScreen()),
-            tooltip: 'Your subjects',
-            icon: const Icon(Icons.menu_book_outlined),
-          ),
-          if (!isEmpty && !hasRoom)
-            IconButton(
-              onPressed: () => _open(const ImportScreen()),
-              tooltip: 'Import chat',
-              icon: const Icon(Icons.upload_file_outlined),
-            )
-          else if (!isEmpty)
-            TextButton.icon(
-              onPressed: () => _open(const ImportScreen()),
-              icon: const Icon(Icons.upload_file_outlined),
-              label: const Text('Import chat'),
-            ),
-          IconButton(
-            onPressed: () => _open(const SettingsScreen()),
-            tooltip: 'Settings',
-            icon: const Icon(Icons.settings_outlined),
-          ),
-        ],
-      ),
-      floatingActionButton: isEmpty
-          ? null
-          : FloatingActionButton.extended(
-              onPressed: () => _open(const DueScreen()),
-              icon: const Icon(Icons.add),
-              label: const Text('Add'),
-            ),
-      body: !radar.isReady
-          ? const _Loading()
-          : isEmpty && radar.questions.isEmpty
-          ? _Empty(
-              notes: _Notes(
-                radar: radar,
-                onSetup: () => _open(const SetupScreen()),
-                onSettings: () => _open(const SettingsScreen()),
+    final isFirst = isEmpty && radar.questions.isEmpty;
+    final tab = isFirst || !radar.isReady ? 0 : _tab;
+    final news = radar.important.length + radar.unsure.length;
+    return PopScope(
+      canPop: tab == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _tab = 0);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(const ['Deadlines', 'Important', 'Done'][tab]),
+          actions: [
+            if (!isEmpty)
+              IconButton(
+                onPressed: () => _open(const ImportScreen()),
+                tooltip: 'Import chat',
+                icon: const Icon(Icons.upload_file_outlined),
               ),
-              chats: radar.chats,
-              onImport: () => _open(const ImportScreen()),
-              onAdd: () => _open(const DueScreen()),
-              onSetup: radar.isReadingWanted
-                  ? null
-                  : () => _open(const SetupScreen()),
-            )
-          : _List(
-              radar: radar,
-              onUnsure: () => _open(const NotSureScreen()),
-              onQuestions: () => _open(const QuestionsScreen()),
-              onSetup: () => _open(const SetupScreen()),
-              onSettings: () => _open(const SettingsScreen()),
+            IconButton(
+              onPressed: () => _open(const SettingsScreen()),
+              tooltip: 'Settings',
+              icon: const Icon(Icons.settings_outlined),
             ),
+            const SizedBox(width: 4),
+          ],
+        ),
+        floatingActionButton: isEmpty || tab != 0
+            ? null
+            : FloatingActionButton.extended(
+                onPressed: () => _open(const DueScreen()),
+                icon: const Icon(Icons.add),
+                label: const Text('Add'),
+              ),
+        bottomNavigationBar: isFirst || !radar.isReady
+            ? null
+            : NavigationBar(
+                selectedIndex: tab,
+                onDestinationSelected: (i) => setState(() => _tab = i),
+                destinations: [
+                  const NavigationDestination(
+                    icon: Icon(Icons.calendar_today_outlined),
+                    selectedIcon: Icon(Icons.calendar_today),
+                    label: 'Deadlines',
+                  ),
+                  NavigationDestination(
+                    icon: Badge.count(
+                      count: news,
+                      isLabelVisible: news > 0,
+                      child: const Icon(Icons.campaign_outlined),
+                    ),
+                    selectedIcon: Badge.count(
+                      count: news,
+                      isLabelVisible: news > 0,
+                      child: const Icon(Icons.campaign),
+                    ),
+                    label: 'Important',
+                  ),
+                  const NavigationDestination(
+                    icon: Icon(Icons.check_circle_outline),
+                    selectedIcon: Icon(Icons.check_circle),
+                    label: 'Done',
+                  ),
+                ],
+              ),
+        body: !radar.isReady
+            ? const _Loading()
+            : isFirst
+            ? _Empty(
+                notes: _notes(radar),
+                chats: radar.chats,
+                onImport: () => _open(const ImportScreen()),
+                onAdd: () => _open(const DueScreen()),
+                onSetup: radar.isReadingWanted
+                    ? null
+                    : () => _open(const SetupScreen()),
+              )
+            : switch (tab) {
+                0 => _Due(
+                  key: const PageStorageKey('due'),
+                  notes: _notes(radar),
+                  onQuestions: () => _open(const QuestionsScreen()),
+                ),
+                1 => NewsList(
+                  key: const PageStorageKey('news'),
+                  onUnsure: () => _open(const NotSureScreen()),
+                  onMail: () => _open(const MailScreen()),
+                ),
+                _ => const _Past(key: PageStorageKey('past')),
+              },
+      ),
     );
   }
+
+  Widget _notes(Radar radar) => _Notes(
+    radar: radar,
+    onSetup: () => _open(const SetupScreen()),
+    onSettings: () => _open(const SettingsScreen()),
+  );
 }
 
-class _List extends StatelessWidget {
-  final Radar radar;
+/// The open deadlines: the week ahead on top, then a card for each day.
+class _Due extends StatefulWidget {
+  final Widget notes;
   final VoidCallback onQuestions;
-  final VoidCallback onSetup;
-  final VoidCallback onSettings;
-  final VoidCallback onUnsure;
 
-  const _List({
-    required this.onUnsure,
-    required this.radar,
-    required this.onQuestions,
-    required this.onSetup,
-    required this.onSettings,
-  });
+  const _Due({required this.notes, required this.onQuestions, super.key});
+
+  @override
+  State<_Due> createState() => _DueState();
+}
+
+class _DueState extends State<_Due> {
+  DateTime? _day;
+  Category? _category;
+
+  /// One card for each day of [deadlines], which are in order.
+  List<Widget> _cards(List<Deadline> deadlines, {required bool showsCategory}) {
+    final days = <DateTime, List<Deadline>>{};
+    for (final d in deadlines) {
+      (days[d.due.day] ??= []).add(d);
+    }
+    return [
+      for (final MapEntry(key: day, value: all) in days.entries)
+        DayCard(all, showsCategory: showsCategory, key: ValueKey(day)),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
+    final radar = RadarScope.of(context);
     final now = radar.now;
     final questions = radar.questions;
-    final sections = sectionsOf(radar.deadlines, now);
-    final isClear =
-        sections[Section.overdue]!.isEmpty &&
-        sections[Section.nextDays]!.isEmpty;
+    final open = [
+      for (final d in radar.deadlines)
+        if ((sectionOf(d, now) ?? Section.done).index <= Section.later.index) d,
+    ];
+    final categories = {for (final d in open) d: radar.categoryOfDeadline(d)};
+    final kinds = {
+      for (final c in Category.values)
+        if (categories.containsValue(c)) c,
+    };
+    final category = kinds.contains(_category) ? _category : null;
+    final shown = [
+      for (final d in open)
+        if (category == null || categories[d] == category) d,
+    ];
+    final counts = <DateTime, int>{};
+    for (final d in shown) {
+      if (d.flags.contains(DeadlineFlag.postponedNoDate)) continue;
+      counts[d.due.day] = (counts[d.due.day] ?? 0) + 1;
+    }
+    final day = _day == null || daysBetween(now, _day!) < 0 ? null : _day;
+    final sections = sectionsOf(shown, now);
+    final overdue = sections[Section.overdue]!;
+    final next = sections[Section.nextDays]!;
+    final later = sections[Section.later]!;
+    final onDay = [
+      for (final d in [...overdue, ...next, ...later])
+        if (d.due.day == day) d,
+    ];
     return ListView(
-      padding: EdgeInsets.only(
-        bottom: 96 + MediaQuery.paddingOf(context).bottom,
-      ),
+      padding: const EdgeInsets.only(bottom: 96),
       children: [
-        _Notes(radar: radar, onSetup: onSetup, onSettings: onSettings),
-        if (questions.isNotEmpty) ...[
-          _Heading('Needs your answer', count: questions.length),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: QuestionCard(
-              key: ValueKey((
-                questions.first.groupId,
-                questions.first.question.id,
-              )),
-              asked: questions.first,
-              onMore: onQuestions,
+        widget.notes,
+        WeekStrip(
+          today: DateTime(now.year, now.month, now.day),
+          selected: day,
+          counts: counts,
+          onSelect: (day) => setState(() => _day = day),
+        ),
+        if (kinds.length > 1)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            child: Row(
+              children: [
+                for (final c in [null, ...kinds])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(c?.label ?? 'All'),
+                      showCheckmark: false,
+                      avatar: c == null
+                          ? null
+                          : Icon(
+                              c.icon,
+                              color: c.inks(Theme.of(context).brightness).$1,
+                            ),
+                      selected: c == category,
+                      onSelected: (_) =>
+                          setState(() => _category = c == category ? null : c),
+                    ),
+                  ),
+              ],
             ),
           ),
-          if (questions.length > 1)
-            Padding(
-              padding: const EdgeInsets.only(left: 8, top: 4),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton(
-                  onPressed: onQuestions,
-                  child: Text('See all ${questions.length} questions'),
-                ),
+        if (day != null) ...[
+          PanelHeading('${howLong(day, now)}, ${dayInWords(day, now)}'),
+          if (onDay.isEmpty) const PanelNote('Nothing due.'),
+          ..._cards(onDay, showsCategory: kinds.length > 1),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: () => setState(() => _day = null),
+                child: const Text('Show all days'),
               ),
             ),
-        ],
-        if (sections[Section.overdue]!.isNotEmpty) ...[
-          _Heading('Overdue', count: sections[Section.overdue]!.length),
-          for (final d in sections[Section.overdue]!)
-            DeadlineRow(d, key: ValueKey(d.id)),
-        ],
-        const _Heading('Next 7 days'),
-        if (sections[Section.nextDays]!.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Text(
-              isClear ? 'Nothing due.' : 'Nothing else due.',
-              style: Theme.of(context).textTheme.bodyLarge,
+          ),
+        ] else ...[
+          if (questions.isNotEmpty) ...[
+            PanelHeading('Needs your answer', count: questions.length),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: QuestionCard(
+                key: ValueKey((
+                  questions.first.groupId,
+                  questions.first.question.id,
+                )),
+                asked: questions.first,
+                onMore: widget.onQuestions,
+              ),
             ),
-          ),
-        for (final d in sections[Section.nextDays]!)
-          DeadlineRow(d, key: ValueKey(d.id)),
-        if (sections[Section.later]!.isNotEmpty) ...[
-          const _Heading('Later'),
-          for (final d in sections[Section.later]!)
-            DeadlineRow(d, key: ValueKey(d.id)),
+            if (questions.length > 1)
+              Padding(
+                padding: const EdgeInsets.only(left: 8, top: 4),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: widget.onQuestions,
+                    child: Text('See all ${questions.length} questions'),
+                  ),
+                ),
+              ),
+          ],
+          if (overdue.isNotEmpty) ...[
+            PanelHeading(
+              'Overdue',
+              count: overdue.length,
+              color: Theme.of(context).colorScheme.error,
+            ),
+            ..._cards(overdue, showsCategory: kinds.length > 1),
+          ],
+          const PanelHeading('Next 7 days'),
+          if (next.isEmpty)
+            PanelNote(overdue.isEmpty ? 'Nothing due.' : 'Nothing else due.'),
+          ..._cards(next, showsCategory: kinds.length > 1),
+          if (later.isNotEmpty) ...[
+            const PanelHeading('Later'),
+            ..._cards(later, showsCategory: kinds.length > 1),
+          ],
+          if (radar.chats.isNotEmpty) ...[
+            const PanelHeading('What the app has read'),
+            Panel(
+              children: [
+                for (final group in radar.chats)
+                  _ChatStatus(
+                    group: group,
+                    now: now,
+                    isRead: radar.isReading && radar.isRead(group),
+                  ),
+              ],
+            ),
+          ],
         ],
-        if (radar.important.isNotEmpty) ...[
-          _Heading('Important', count: radar.important.length),
-          for (final f in radar.important) FindingRow(f, key: ValueKey(f.id)),
-        ],
-        const SizedBox(height: 16),
-        if (radar.unsure.isNotEmpty)
-          ListTile(
-            leading: const Icon(Icons.mark_email_unread_outlined),
-            title: Text('${count(radar.unsure.length, 'mail')} to check'),
-            subtitle: const Text('The app is not sure whether they matter.'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: onUnsure,
-          ),
-        for (final (section, name) in const [
-          (Section.done, 'Done'),
-          (Section.cancelled, 'Cancelled'),
-          (Section.earlier, 'More than a week ago'),
-        ])
-          if (sections[section]!.isNotEmpty)
-            _Folded(name: name, deadlines: sections[section]!),
       ],
     );
   }
 }
 
-class _Heading extends StatelessWidget {
-  final String text;
-  final int? count;
-
-  const _Heading(this.text, {this.count});
+/// What is done, cancelled or long over.
+class _Past extends StatelessWidget {
+  const _Past({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 28, 16, 8),
-      child: Semantics(
-        header: true,
-        child: Text(
-          count == null ? text : '$text ($count)',
-          style: theme.textTheme.titleLarge,
-        ),
-      ),
+    final radar = RadarScope.of(context);
+    final sections = sectionsOf(radar.deadlines, radar.now);
+    final parts = [
+      for (final (section, name) in const [
+        (Section.done, 'Done'),
+        (Section.cancelled, 'Cancelled'),
+        (Section.earlier, 'More than a week ago'),
+      ])
+        if (sections[section]!.isNotEmpty) (name, sections[section]!),
+    ];
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 32),
+      children: [
+        if (parts.isEmpty)
+          const Hint(
+            icon: Icons.check_circle_outline,
+            title: 'Nothing done yet',
+            text: 'Tap the circle of a deadline, or swipe it to the right.',
+          ),
+        for (final (name, all) in parts) ...[
+          PanelHeading(name, count: all.length),
+          Panel(
+            indent: 64,
+            children: [
+              for (final d in all)
+                DeadlineRow(d, isAlone: true, key: ValueKey(d.id)),
+            ],
+          ),
+        ],
+      ],
     );
   }
-}
-
-class _Folded extends StatelessWidget {
-  final String name;
-  final List<Deadline> deadlines;
-
-  const _Folded({required this.name, required this.deadlines});
-
-  @override
-  Widget build(BuildContext context) => ExpansionTile(
-    key: PageStorageKey(name),
-    shape: const Border(),
-    title: Text('$name (${deadlines.length})'),
-    children: [for (final d in deadlines) DeadlineRow(d, key: ValueKey(d.id))],
-  );
 }
 
 /// What is wrong, if anything, and how much of each chat the app has seen.
@@ -275,7 +390,6 @@ class _Notes extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = radar.now;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -316,12 +430,6 @@ class _Notes extends StatelessWidget {
             onAction: onSetup,
             onLater: radar.putOffSetup,
           ),
-        for (final group in radar.chats)
-          _ChatStatus(
-            group: group,
-            now: now,
-            isRead: radar.isReading && radar.isRead(group),
-          ),
       ],
     );
   }
@@ -349,7 +457,7 @@ class _ChatStatus extends StatelessWidget {
     final isOld = checked == null || daysBetween(checked, now) > _freshDays;
     final silent = seen == null ? 0 : daysBetween(seen, now);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -402,11 +510,8 @@ class _Banner extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(16, 4, 16, 12),
       padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
       decoration: BoxDecoration(
-        border: Border.all(
-          color: isBad ? scheme.error : scheme.outlineVariant,
-          width: isBad ? 2 : 1,
-        ),
-        borderRadius: BorderRadius.circular(12),
+        color: isBad ? scheme.errorContainer : scheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -423,7 +528,9 @@ class _Banner extends StatelessWidget {
                 TextButton(
                   onPressed: onAction,
                   style: isBad
-                      ? TextButton.styleFrom(foregroundColor: scheme.error)
+                      ? TextButton.styleFrom(
+                          foregroundColor: scheme.onErrorContainer,
+                        )
                       : null,
                   child: Text(action),
                 ),

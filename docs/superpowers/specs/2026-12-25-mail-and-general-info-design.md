@@ -2,7 +2,7 @@
 
 Adds to `2026-12-24-deadline-radar-design.md`. What is not named here stays as it is.
 
-Status: waiting for approval.
+Status: approved and built (2026-12-25)
 
 ## 1. What this is and why
 
