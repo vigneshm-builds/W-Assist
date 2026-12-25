@@ -122,9 +122,10 @@ class TrackedDeadline {
   }
 
   /// Counts what the student did as a change, so that calendars take it over.
-  void countEdit({int atLeast = 0}) => deadline = deadline.copyWith(
-    revision: max(deadline.revision + 1, atLeast),
-  );
+  void countEdit() => raiseRevision(deadline.revision + 1);
+
+  void raiseRevision(int atLeast) =>
+      deadline = deadline.copyWith(revision: max(deadline.revision, atLeast));
 
   /// Adds what the student did to the history.
   void recordEdit(DateTime madeAt, DueDate to, List<String> reasons) =>

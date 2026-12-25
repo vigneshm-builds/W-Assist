@@ -43,11 +43,14 @@ extension StudentAnswers on DeadlineBook {
           if (undone.edit != edit) continue;
           final known = find(undone.deadlineId);
           if (known == null) return false;
-          known.countEdit(atLeast: undone.revision + 1);
+          known.countEdit();
+          _keepRevisions(undone);
         }
       case AnswerDeadline() || AnswerDate():
         for (final at in answered[edit] ?? const <AnsweredAt>[]) {
-          at.known.countEdit(atLeast: at.revision + events - at.events + 1);
+          at.known
+            ..countEdit()
+            ..raiseRevision(at.revision + events - at.events + 1);
           // The student wants it after all.
           if (at.isChosen) at.known.isDismissed = false;
         }
@@ -162,8 +165,26 @@ extension StudentAnswers on DeadlineBook {
         for (final step in known.steps)
           if (!clauses.contains(step.clauseId)) step.clauseId: step.due,
       },
-      revision: known.deadline.revision,
+      before: {
+        for (final MapEntry(key: id, value: known) in tracked.entries)
+          id: known.deadline,
+      },
     );
+  }
+
+  /// Without the messages that [undone] took away the revisions start lower.
+  /// A calendar would take the deadlines as they are now for old ones.
+  void _keepRevisions(UndoneChange undone) {
+    for (final MapEntry(key: id, value: before) in undone.before.entries) {
+      final known = find(id);
+      if (known == null) continue;
+      final now = known.deadline;
+      final isChanged =
+          id == undone.deadlineId ||
+          now.due != before.due ||
+          now.status != before.status;
+      known.raiseRevision(before.revision + (isChanged ? 1 : 0));
+    }
   }
 
   /// Applies the student's answers to what [said] raised or repeated.

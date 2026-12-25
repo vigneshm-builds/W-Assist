@@ -21,7 +21,9 @@ extension StudentWord on DeadlineBook {
     if (!isUndone(known, said)) return false;
     final mentionedAt = known.mentionedAt;
     record(known, said, known.deadline.due, const ['undone by you']);
-    known.mentionedAt = mentionedAt;
+    known
+      ..mentionedAt = mentionedAt
+      ..datedBy = said.message.id;
     return true;
   }
 
@@ -65,14 +67,16 @@ extension StudentWord on DeadlineBook {
     return true;
   }
 
-  /// Whether [said] moves [known] to a later date than when the student saw it
-  /// and undid something else: it was in conflict with that, or counted from it.
+  /// Whether [said] moves [known] to a later date than it did, if at all, when
+  /// the student undid something else: it was in conflict with that, or counted
+  /// from it.
   bool isLaterByUndo(TrackedDeadline known, Said said, DueDate to) =>
       edits.undone.any((u) {
         final left = u.datesLeft[clauseIdOf(said)];
-        return left != null &&
-            to.compareTo(left) > 0 &&
-            identical(find(u.deadlineId), known);
+        final isLater = left == null
+            ? !said.message.sentAt.isAfter(u.edit.madeAt)
+            : to.compareTo(left) > 0;
+        return isLater && identical(find(u.deadlineId), known);
       });
 
   /// Leaves [known] as it is and asks about [date].

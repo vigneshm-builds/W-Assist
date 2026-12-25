@@ -22,8 +22,8 @@ class UndoneChange {
   /// change it must not become a later one unasked.
   final Map<String, DueDate> datesLeft;
 
-  /// The deadline's revision just before the undo.
-  final int revision;
+  /// Every deadline by id as it was just before the undo.
+  final Map<String, Deadline> before;
 
   const UndoneChange({
     required this.edit,
@@ -31,7 +31,7 @@ class UndoneChange {
     required this.clauseIds,
     required this.onlyAboutIt,
     required this.datesLeft,
-    required this.revision,
+    required this.before,
   });
 }
 

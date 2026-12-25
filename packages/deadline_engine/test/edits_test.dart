@@ -178,6 +178,33 @@ void main() {
       expect(result.deadlines.single.reminderDates, [jan(6), jan(8)]);
     });
 
+    test('of a repeat does not let the next line move the date', () {
+      const lines = 'OS assignment 2 due 12 Jan\nOS assignment 2 due 13 Jan';
+      final chat = [
+        say(lines, at(4), id: 'one'),
+        say(lines, at(5), by: 'Bala', id: 'two'),
+        say(lines, at(5, 19), by: 'Priya', id: 'three'),
+      ];
+      final result = run(chat, [undo('one#0', 'two')]);
+      expect(listed(result), ['OS assignment 2: 12']);
+      expect(result.deadlines.single.reminderDates, [jan(12), jan(13)]);
+    });
+
+    test('asks about work announced while it was cancelled', () {
+      final numbered = [
+        a2,
+        say('DBMS assignment 2 cancelled', at(4, 20), id: 'off'),
+        say('DBMS assignment 2 due 12 Jan', at(5), id: 'again'),
+      ];
+      expect(listed(run(numbered)), [
+        'DBMS assignment 2: 6 cancelled',
+        'DBMS assignment 2: 12',
+      ]);
+      final result = run(numbered, [undo('a2#0', 'off')]);
+      expect(listed(result), ['DBMS assignment 2: 6']);
+      expect(result.deadlines.single.reminderDates, [jan(6), jan(12)]);
+    });
+
     test('of a postponement does not undo the move before it', () {
       final result = run(
         [
@@ -623,6 +650,29 @@ void main() {
       expect(result.questions.single.proposed, jan(10));
     });
 
+    test('raises the revision above that of the messages it settles', () {
+      final record = [
+        say('OS record due next Friday', at(4), id: 'r'),
+        say('OS record postponed, date later', at(4, 19)),
+        say('OS record moved to next Friday', at(4, 20), by: 'Priya'),
+      ];
+      final before = run(record);
+      final result = run(record, [answer('r#0?', jan(15))]);
+      expect(listed(result), ['OS record: 15']);
+      expect(
+        result.deadlines.single.revision,
+        greaterThan(before.deadlines.single.revision),
+      );
+    });
+
+    test('keeps an earlier date when an older message ends the question', () {
+      final record = say('OS record due next Friday', at(4), id: 'r');
+      final older = say('OS record due 15 Jan', at(3), by: 'Bala');
+      expect(run([older, record]).questions, isEmpty);
+      final result = run([older, record], [answer('r#0?', jan(8))]);
+      expect(listed(result), ['OS record: 8']);
+    });
+
     test('lets a later change through', () {
       final later = say('DBMS assignment 2 moved to 12 Jan', at(7, 9));
       final result = run([...chat, later], [answer(question, jan(8))]);
@@ -663,6 +713,11 @@ void main() {
       expect(listed(result), ['DBMS quiz: 14']);
       expect(result.questions, isEmpty);
 
+      final repeat = say(cancelled.text, at(5, 19, 30), by: 'Chitra');
+      final again = run([...denied, repeat], [answer(id, jan(14))]);
+      expect(listed(again), ['DBMS quiz: 14']);
+      expect(again.questions, isEmpty);
+
       final still = run(denied, [choose(id)]);
       expect(listed(still), ['DBMS quiz: 14 cancelled']);
       expect(still.questions, isEmpty);
@@ -702,6 +757,12 @@ void main() {
       final result = run([older, list], [tick('list#1')]);
       expect(titled(result, 'OS record').ticked, isTrue);
       expect(titled(result, 'DBMS assignment 2').ticked, isFalse);
+    });
+
+    test('an edit stays when its message loses a line', () {
+      final edited = say('OS record due 7 Jan', at(4), id: 'list');
+      final result = run([edited], [tick('list#1')]);
+      expect(result.deadlines.single.ticked, isTrue);
     });
 
     test('an edited deadline stays when an older one makes it doubtful', () {
