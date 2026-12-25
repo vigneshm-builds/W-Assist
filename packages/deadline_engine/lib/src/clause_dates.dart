@@ -184,6 +184,15 @@ class DateChooser {
   DateReading? first(Piece piece) =>
       dates(piece).where((d) => !isDenied(piece, d)).firstOrNull;
 
+  /// The day that stays when a change is refused: Thursday in "not extended to
+  /// 14 Jan, Thursday only".
+  DateReading? kept(Piece piece) =>
+      dates(piece)
+          .skip(1)
+          .where((d) => _reader.isOnlyDay(piece.normalised, d.start, d.end))
+          .firstOrNull ??
+      first(piece);
+
   /// The date a change moves to and the one the task leaves. The new one is
   /// the date after "to" or "is now", else the last that is not the old one.
   ({DateReading? date, DueDate? old}) change(Piece piece, ClauseAction action) {
@@ -283,6 +292,31 @@ class DateChooser {
   ) => times
       .where((t) => _newCue.hasMatch(text.substring(0, t.start)))
       .firstOrNull;
+
+  /// Gives the refusals from [start] on in [clauses] the day in [piece], as in
+  /// "not extended to 14 Jan. Thursday only". False without such a refusal.
+  bool keepDay(List<Clause> clauses, int start, Piece piece) {
+    final date = first(piece);
+    if (date == null ||
+        !_reader.isOnlyDay(piece.normalised, date.start, date.end)) {
+      return false;
+    }
+    var found = false;
+    for (var i = start; i < clauses.length; i++) {
+      final clause = clauses[i];
+      if (clause.type != MessageClass.confirmation) continue;
+      found = true;
+      clauses[i] = Clause(
+        type: clause.type,
+        topic: clause.topic,
+        date: date,
+        oldDate: clause.oldDate,
+        extendByDays: null,
+        text: '${clause.text}. ${piece.text}',
+      );
+    }
+    return found;
+  }
 
   /// The task that [off] calls off or postpones, moved to the day in [piece].
   Clause moved(Clause off, Piece piece, String text, DateTime sentAt) {

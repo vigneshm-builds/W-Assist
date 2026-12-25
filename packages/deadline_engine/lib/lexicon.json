@@ -301,6 +301,7 @@
     "nope": ["nope", "nah"],
     "dateNoun": ["date", "day"],
     "itself": ["itself"],
+    "justWord": ["only", "itself", "mattum", "dhaan", "thaan"],
     "placeWord": ["in", "at", "after", "during", "before"],
     "reportWord": ["it", "said", "says", "told", "tells"],
     "classWord": ["class", "classes", "lecture", "lectures", "lab", "labs", "period", "periods", "hour", "hours", "session", "sessions", "meeting", "meetings"],

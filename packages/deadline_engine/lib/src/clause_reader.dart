@@ -16,7 +16,6 @@ import 'export_parser.dart';
 import 'lexicon.dart';
 import 'model.dart';
 
-final _numberFirst = unicodeRegExp(r'^(\d{1,2})[ \t]+(?=\p{L})');
 final _endsInColon = unicodeRegExp(r'[:\-–—][^\p{L}\p{N}]*$');
 
 /// Reads the clauses of a message.
@@ -189,10 +188,13 @@ class ClauseReader {
         headings.day = isOnlyDate(whole, _besideDate) ? whole : null;
         continue;
       }
+      if (_isNewDay(whole) && _chooser.keepDay(clauses, latest, whole)) {
+        continue;
+      }
 
       final own = [for (final part in parts) _topics.topic(part)];
       for (var i = 1; i < parts.length; i++) {
-        final number = _loneNumber(parts[i]);
+        final number = loneNumber(parts[i], _besideDate);
         if (number == null || own[i - 1].number == null) continue;
         own[i] = joinTopic(
           subject: noTopic,
@@ -495,15 +497,6 @@ class ClauseReader {
         _chooser.first(whole) != null;
   }
 
-  /// The 2 of "2 monday", or null.
-  int? _loneNumber(Piece piece) {
-    final match = _numberFirst.firstMatch(piece.normalised);
-    final day = piece.dates.firstOrNull;
-    if (match == null || day == null || day.start < match.end) return null;
-    final rest = piece.normalised.substring(match.end, day.start);
-    return _besideDate.hasMatch(rest) ? int.parse(match[1]!) : null;
-  }
-
   /// Whether [part], read as [type], moves a task to another time and names
   /// no day.
   bool _movesTime(Piece part, MessageClass type) =>
@@ -545,7 +538,7 @@ class ClauseReader {
       onlyDate: isOnlyDate(piece, _besideDate),
       complete:
           doubt == null && _classify(piece, topic) != MessageClass.unrelated,
-      numberAndDate: _loneNumber(piece) != null,
+      numberAndDate: loneNumber(piece, _besideDate) != null,
       onlySubject: hasSubject(topic) && !anyLetter.hasMatch(rest),
     );
   }
@@ -634,6 +627,10 @@ class ClauseReader {
       MessageClass.change || MessageClass.postponedNoDate => _chooser.change(
         piece,
         _actions.read(piece),
+      ),
+      MessageClass.confirmation => (
+        date: _chooser.kept(piece) ?? any,
+        old: null,
       ),
       _ => (date: disowned ?? _chooser.first(piece) ?? any, old: null),
     };

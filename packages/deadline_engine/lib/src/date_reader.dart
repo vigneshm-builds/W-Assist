@@ -185,6 +185,7 @@ class DateReader {
   final RegExp _ordinalNounAfter, _dayCueBefore, _clauseEnd;
   final RegExp _weekday, _time, _endOfDay, _notDateBefore, _scoreAfter;
   final RegExp _link, _sameDateLink, _punctuation, _partBefore, _partAfter;
+  final RegExp _refusedDay, _justBefore, _justAfter;
   final RegExp _extension, _earlierBy, _countAfter, _dateCueBefore;
   final RegExp _rangeAfter, _rangeGap, _fromBefore;
   final RegExp _timeAside,
@@ -364,6 +365,20 @@ class DateReader {
         '[ \\t]+${_dayCount(_lexicon)}(?![\\p{L}\\p{N}])'
         '|${_dayCount(_lexicon)}(?:[ \\t]+${_any(_lexicon, ['extendFiller'])})*'
         '[ \\t]+${_any(_lexicon, ['extend'])}(?![\\p{L}\\p{N}])',
+      ),
+      _refusedDay = _regExp(
+        '(?<![\\p{L}\\p{N}])${_any(_lexicon, ['negation'])}[ \\t]+'
+        '(?:\\p{L}+[ \\t]+){0,3}?'
+        '${_any(_lexicon, ['refusable', 'change', 'postponed', 'extend'])}[ \\t]+'
+        '${_any(_lexicon, ['rangeWord', 'upTo'])}[ \\t]+'
+        '(?:${_any(_lexicon, ['article', 'beforeDay'])}[ \\t]+)*\$',
+      ),
+      _justBefore = _regExp(
+        '(?<![\\p{L}\\p{N}])${_any(_lexicon, ['justWord'])}[ \\t]+'
+        '(?:${_any(_lexicon, ['dateLink', 'article'])}[ \\t]+)*\$',
+      ),
+      _justAfter = _regExp(
+        '^[ \\t]+${_any(_lexicon, ['justWord'])}(?![\\p{L}\\p{N}])',
       ),
       _earlierBy = _regExp(
         '(?<![\\p{L}\\p{N}])(?:${_any(_lexicon, ['daysEarlier'])}'
@@ -909,6 +924,9 @@ class DateReader {
       final last = joined.lastOrNull;
       if (last != null &&
           last.canJoin(date) &&
+          // "Not extended to 14 Jan, Thursday only" names two days.
+          !(isOnlyDay(text, date.start, date.end) &&
+              _refusedDay.hasMatch(text.substring(0, last.start))) &&
           _joined(text, last.end, date.start, _sameDateLink)) {
         joined.last = last.join(date);
       } else {
@@ -917,6 +935,11 @@ class DateReader {
     }
     return joined;
   }
+
+  /// Whether the day from [start] to [end] is the only one: "Thursday only".
+  bool isOnlyDay(String text, int start, int end) =>
+      _justAfter.hasMatch(text.substring(end)) ||
+      _justBefore.hasMatch(text.substring(0, start));
 
   /// Whether only the words of [links] and punctuation lie between [from] and
   /// [to].

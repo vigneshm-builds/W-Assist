@@ -228,3 +228,14 @@ bool isOnlyDate(Piece piece, RegExp beside) {
   }
   return beside.hasMatch(rest);
 }
+
+final _numberFirst = unicodeRegExp(r'^(\d{1,2})[ \t]+(?=\p{L})');
+
+/// The 2 of "2 monday", or null.
+int? loneNumber(Piece piece, RegExp beside) {
+  final match = _numberFirst.firstMatch(piece.normalised);
+  final day = piece.dates.firstOrNull;
+  if (match == null || day == null || day.start < match.end) return null;
+  final rest = piece.normalised.substring(match.end, day.start);
+  return beside.hasMatch(rest) ? int.parse(match[1]!) : null;
+}

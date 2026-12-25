@@ -612,6 +612,47 @@ New date: 15 Jan
     questions: ['whichDeadline: DBMS quiz or OS quiz'],
   );
 
+  for (final said in [
+    'DBMS assignment 2 not extended to 14 Jan, Thursday only',
+    'DBMS assignment 2 extended to 14 Jan illa, Thursday only',
+  ]) {
+    chat(
+      'a refused move leaves the day that is due: $said',
+      '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 7 Jan
+05/01/27, 9:00 am - Priya: $said
+''',
+      list: ['DBMS assignment 2: 7'],
+    );
+    chat(
+      'a refused move that is in the list asks: $said',
+      '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 7 Jan
+05/01/27, 9:00 am - Bala: DBMS assignment 2 extended to 14 Jan
+05/01/27, 9:05 am - Priya: $said
+''',
+      list: ['DBMS assignment 2: 14, remind 7 and 14'],
+      questions: ['conflict: DBMS assignment 2, 7, 14'],
+    );
+    chat(
+      'a refused move of a deadline announced for later asks: $said',
+      '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 14 Jan
+05/01/27, 9:00 am - Priya: $said
+''',
+      list: ['DBMS assignment 2: 14, remind 7 and 14'],
+      questions: ['conflict: DBMS assignment 2, 7, 14'],
+    );
+    chat(
+      'a refused move of work nobody knows asks: $said',
+      '''
+05/01/27, 9:00 am - Priya: $said
+''',
+      list: [],
+      questions: ['newOrChange: , 7'],
+    );
+  }
+
   // "Tuesday" is the 5th.
   for (final (name, stored, said, day) in [
     (

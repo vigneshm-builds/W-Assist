@@ -564,6 +564,13 @@ class GroupReplay {
       final date = reading.due;
       final open = winner != null ? [winner] : _named(said);
       if (open.any((t) => _names(reading, t.deadline.due))) return;
+      if (open.isEmpty &&
+          cancelled.isEmpty &&
+          !_namesNothing(said) &&
+          _has('justWord', said)) {
+        // "Thursday only" of work that nobody announced.
+        return _book.askAbout(said, QuestionKind.newOrChange, open, reading);
+      }
       final later = [
         for (final t in open)
           if (t.deadline.due.compareTo(date) > 0) t,

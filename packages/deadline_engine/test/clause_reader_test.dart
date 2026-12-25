@@ -2875,4 +2875,68 @@ void main() {
       });
     }
   });
+
+  table('the day that stays when another is refused', {
+    'DBMS assignment 2 not extended to 14 Jan, Thursday only': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 is not extended to 14 Jan. Thursday only': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 not extended to 14 Jan, only Thursday': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 not extended to 14 Jan, its Thursday only': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 not extended to 14 Jan, Thursday itself': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 extended to 14 Jan illa, Thursday only': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 14 Jan ku extend pannala, Thursday only': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 not extended to 13 Jan, Thursday only': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 not extended to 14 Jan, 7 Jan only': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 extended to monday illa, Friday only': [
+      'confirmation DBMS assignment 2 8 -',
+    ],
+    'DBMS assignment 2 no extension to 14 Jan, Thursday only': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 no extension, Thursday only': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 not extended to 14 Jan, Thursday': [
+      'confirmation DBMS assignment 2 14 -',
+    ],
+    'DBMS assignment 2 not extended to 14 Jan': [
+      'confirmation DBMS assignment 2 14 -',
+    ],
+    'DBMS assignment 2 not extended, 14 Jan, Thursday only': [
+      'confirmation DBMS assignment 2 14 -',
+    ],
+    'DBMS assignment 2 not extended from 7 Jan to 14 Jan': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 no extension. Thursday only': [
+      'confirmation DBMS assignment 2 7 -',
+    ],
+    'DBMS assignment 2 due 14 Jan. Thursday only': [
+      'newDeadline DBMS assignment 2 14 -',
+    ],
+    'Not extended to 14 Jan, Thursday only': ['confirmation - - - 7 -'],
+    'DBMS assignment 2 due 14 Jan, Thursday only': [
+      'newDeadline DBMS assignment 2 14 -',
+    ],
+    'DBMS assignment 2 extended to 14 Jan, Thursday only': [
+      'change DBMS assignment 2 14 -',
+    ],
+  });
 }
