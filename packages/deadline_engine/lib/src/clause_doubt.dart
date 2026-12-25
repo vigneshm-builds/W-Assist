@@ -178,6 +178,21 @@ class DoubtReader {
   late final _changed = wholeWord(
     wordsOf(_lexicon, ['change', 'postponed', 'cancel', 'extend']),
   );
+  late final _teacherSays = unicodeRegExp(
+    '($notAfterWord${anyOf(_lexicon.words('authority'))}$notBeforeWord.*?)'
+    '$notAfterWord${anyOf(_lexicon.words('theySay'))}$notBeforeWord',
+  );
+  late final _seems = unicodeRegExp(
+    '$notAfterWord${anyOf(_lexicon.words('seemsWord'))}[ \\t]+'
+    '(?:${anyOf(_lexicon.words('seemsLink'))}[ \\t]+)*',
+  );
+
+  /// "Maathitanga pola", but not "last year pola".
+  late final _seemsAfter = unicodeRegExp(
+    '$notAfterWord${anyOf(_lexicon.words('seemsAfter'))}$notBeforeWord'
+    '(?:[^\\p{L}\\p{N}]|${anyOf(_lexicon.words('vocative'))}$notBeforeWord)*\$',
+  );
+  late final _itIs = wholeWord(_lexicon.words('itIs'));
   late final _lastDay = unicodeRegExp(
     '$notAfterWord(?!${anyOf(_lexicon.words('reasonWord'))}$notBeforeWord)'
     '${anyOf(_lexicon.words('lastDay'))}$notBeforeWord',
@@ -208,17 +223,31 @@ class DoubtReader {
     if (_isCondition(text) || isWish(text) || disowns(piece)) {
       return (kind: DoubtKind.hearsay, reach: DoubtReach.itself);
     }
-    if (!_lexicon.has('hearsay', text) && !_isHedged(piece)) return null;
+    final isRumour = this.isRumour(text);
+    if (!isRumour && !_isHedged(piece)) return null;
     // "OS quiz not confirmed, DBMS quiz friday": only the first is in doubt.
     final onlyItself =
-        piece.dates.isEmpty &&
-        !_lexicon.has('hearsay', text) &&
-        !isEmptyTopic(_topics.topic(piece));
+        piece.dates.isEmpty && !isRumour && !isEmptyTopic(_topics.topic(piece));
     return (
       kind: DoubtKind.hearsay,
       reach: onlyItself ? DoubtReach.itself : DoubtReach.sentence,
     );
   }
+
+  /// Whether [text] only passes on what others say. "Mam soldranga" is news, as
+  /// is "seems tough, quiz on friday".
+  bool isRumour(String text) =>
+      _lexicon.has(
+        'hearsay',
+        text.replaceAllMapped(_teacherSays, (m) => m[1]!),
+      ) ||
+      _changed.hasMatch(text) && _seemsAfter.hasMatch(text) ||
+      _seems.allMatches(text).any((m) {
+        final rest = text.substring(m.end);
+        return _topics.startsWithTopic(' $rest') ||
+            _changed.matchAsPrefix(rest) != null ||
+            _itIs.matchAsPrefix(rest) != null;
+      });
 
   /// "Not confirmed, quiz on friday", "quiz moved to friday, not confirmed":
   /// what stands before, between or after the task, its day and its change only

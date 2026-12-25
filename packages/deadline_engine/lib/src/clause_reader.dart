@@ -88,9 +88,8 @@ class ClauseReader {
     ];
   }
 
-  /// "Quiz time changed to 3 pm", sent at 6 pm. That time is over today, so it
-  /// is for the day the deadline already has. Only changes, unless this [isAll]
-  /// the message says.
+  /// "Quiz time changed to 3 pm", sent at 6 pm: for the day that the deadline
+  /// already has. Only changes, unless this [isAll] the message says.
   List<Clause> _ofPassedTimes(ChatMessage message, {required bool isAll}) {
     final sent = message.sentAt;
     final text = _lexicon.normalise(straightApostrophes(message.text));
@@ -98,15 +97,15 @@ class ClauseReader {
       return const [];
     }
     final today = DateTime(sent.year, sent.month, sent.day);
+    bool counts(Clause c) => switch (c.type) {
+      MessageClass.change => !c.isCorrection,
+      MessageClass.newDeadline => isAll && !isEmptyTopic(c.topic),
+      _ => false,
+    };
     return [
-      for (final clause in _readAt(message.text, today))
-        if (clause.type == MessageClass.change ||
-            isAll &&
-                clause.type == MessageClass.newDeadline &&
-                !isEmptyTopic(clause.topic))
-          if (clause.date case final date?
-              when date.dayAssumed && !clause.isCorrection)
-            if (date.due.minuteOfDay! <= minuteSent(sent)) clause,
+      for (final clause in _readAt(message.text, today).where(counts))
+        if (clause.date case final date? when date.dayAssumed)
+          if (date.due.minuteOfDay! <= minuteSent(sent)) clause,
     ];
   }
 
@@ -533,7 +532,7 @@ class ClauseReader {
       refuses: action.refuses,
       asks: doubt?.kind == DoubtKind.question && piece.dates.isEmpty,
       doubted: doubt != null,
-      remarks: _lexicon.has('hearsay', text) && !_doubts.isHedge(piece),
+      remarks: _doubts.isRumour(text) && !_doubts.isHedge(piece),
       disowns: _doubts.disowns(piece),
       wishes: _doubts.isWish(text),
       orders: _doubts.isOrder(piece),

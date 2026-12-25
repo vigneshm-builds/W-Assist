@@ -462,6 +462,22 @@ New date: 15 Jan
     questions: ['newOrChange: , 7'],
   );
 
+  for (final said in [
+    'Apparently OS record is moved to Monday',
+    'Looks like OS record is moved to Monday',
+    'OS record Monday ku maathitanga nu soldranga',
+    'My friend said OS record is extended to Monday',
+  ]) {
+    chat(
+      'a rumour changes nothing: $said',
+      '''
+04/01/27, 9:00 am - Arun: OS record due Friday
+05/01/27, 9:00 am - Bala: $said
+''',
+      list: ['OS record: 8'],
+    );
+  }
+
   // "Tuesday" is the 5th.
   for (final (name, stored, said, day) in [
     (

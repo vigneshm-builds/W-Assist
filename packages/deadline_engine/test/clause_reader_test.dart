@@ -2703,4 +2703,58 @@ void main() {
       ]);
     });
   });
+
+  group('a rumour is no news', () {
+    for (final text in [
+      'Apparently OS record is moved to Monday',
+      'OS record is apparently moved to Monday',
+      'OS record moved to Monday apparently',
+      'Seems OS record is moved to Monday',
+      'Seems like OS record is moved to Monday',
+      'Seems its moved to Monday',
+      'Looks like OS record is moved to Monday',
+      'Looks like the OS record is moved to Monday',
+      'Someone told OS record is moved to Monday',
+      'Somebody told me OS record is moved to Monday',
+      'People are saying OS record is moved to Monday',
+      'B section people are saying OS record is moved to Monday',
+      'They are saying OS record is moved to Monday',
+      'Hearing that OS record is moved to Monday',
+      'Hearing OS record is moved to Monday',
+      'OS record is possibly moved to Monday',
+      'Possibly OS record moved to Monday',
+      'OS record moved to Monday nu kelvi patten',
+      'OS record Monday ku maathitanga nu soldranga',
+      'OS record Monday ku maathitanga pola',
+      'OS record Monday ku maathitanga pola iruku',
+      'OS record cancelled pola da',
+      'My friend said OS record is extended to Monday',
+      'My friend told OS record is extended to Monday',
+      'A friend said OS record is extended to Monday',
+      'OS record extended to Monday, my friend said',
+    ]) {
+      test(text, () => expect(types(text), [MessageClass.hearsay]));
+    }
+  });
+
+  group('news that sounds like a rumour', () {
+    for (final MapEntry(key: text, value: type) in {
+      'Sir said OS record is extended to Monday': MessageClass.change,
+      'CR said OS record is extended to Monday': MessageClass.change,
+      'HOD told OS record is extended to Monday': MessageClass.change,
+      'Mam said OS record is moved to Monday': MessageClass.change,
+      'OS record Monday ku maathitanga nu sir soldranga': MessageClass.change,
+      'Mam OS record Monday ku submit panna soldranga':
+          MessageClass.newDeadline,
+      'HOD solranga OS record moved to Monday': MessageClass.change,
+      'Seems tough guys DBMS quiz tomorrow': MessageClass.newDeadline,
+      'Looks like a tough one, DBMS quiz tomorrow': MessageClass.newDeadline,
+      'DBMS quiz tomorrow, looks tough': MessageClass.newDeadline,
+      'DBMS quiz tomorrow, last year pola mcq': MessageClass.newDeadline,
+      'My friends, OS record is due Monday': MessageClass.newDeadline,
+      'DBMS quiz friday, tell your friends': MessageClass.newDeadline,
+    }.entries) {
+      test(text, () => expect(types(text), [type]));
+    }
+  });
 }
