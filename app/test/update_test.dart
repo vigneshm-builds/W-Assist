@@ -177,6 +177,7 @@ void main() {
       subjects: await store.subjects(),
       lexicon: lexiconJson,
       senders: const <String, SenderRule>{},
+      learned: Learned.nothing,
     );
     expect(
       (await replayInIsolate(input)).deadlines,

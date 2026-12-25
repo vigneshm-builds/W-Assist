@@ -205,7 +205,8 @@ class Radar extends ChangeNotifier {
   Future<void> _tellMail() async =>
       phone?.setMail(apps: _mailApps, off: _mailOff);
 
-  /// Keeps a mail unless it is a promotion. True when it is kept.
+  /// Counts what becomes of a mail. True when it is kept, if only for the days
+  /// it can be brought back. A code never is.
   Future<bool> _sortMail(Heard h) async {
     final id = h.groupId;
     if (!_mailApps.contains(mailAccount(id).app) || _mailOff.contains(id)) {
@@ -215,14 +216,18 @@ class Radar extends ChangeNotifier {
     final fate = h.text == codeMark
         ? MailFate.code
         : MailFate.of(
-            service.sorter.sort(_messageOf(h), rule: _senders[h.sender]),
+            service.sorter.sort(
+              _messageOf(h),
+              rule: _senders[h.sender],
+              learned: await service.learned(id),
+            ),
           );
     final seen = _mailSeen[id];
     _mailSeen = {
       ..._mailSeen,
       id: seen?.and(h.sentAt, fate) ?? MailSeen.first(h.sentAt, fate),
     };
-    return fate == MailFate.important || fate == MailFate.unsure;
+    return fate != MailFate.code && _senders[h.sender] != SenderRule.never;
   }
 
   ChatMessage _messageOf(Heard h) => ChatMessage(
@@ -253,9 +258,33 @@ class Radar extends ChangeNotifier {
   /// Mails the student has to look at.
   List<Finding> get unsure => _findings((r) => r.unsure);
 
+  /// What was not shown in the last days, so that it can be brought back.
+  List<Finding> get leftOut => [
+    for (final f in _findings((r) => r.leftOut))
+      if (now.difference(f.at) < const Duration(days: keptLeftOutDays)) f,
+  ];
+
+  /// What the app learned from the student, the latest first.
+  Future<List<LearnedRule>> learnedRules() async =>
+      (await service.learned()).rules;
+
+  Future<void> forget(LearnedRule rule) => _inTurn(() async {
+    await store.setSetting('forgotten', {
+      for (final e in (await store.forgotten()).entries)
+        e.key: e.value.microsecondsSinceEpoch,
+      rule.key: _editTime().microsecondsSinceEpoch,
+    });
+    for (final group in _groups) {
+      await _update(group.id);
+    }
+    notifyListeners();
+    _syncReminders();
+  });
+
   Finding? finding(String id) => [
     ..._findings((r) => r.notices),
     ...unsure,
+    ...leftOut,
   ].where((f) => f.id == id).firstOrNull;
 
   Future<void> tickFinding(Finding f) => _edit(
@@ -717,6 +746,7 @@ class Radar extends ChangeNotifier {
         questions: update.result.questions,
         notices: update.result.notices,
         unsure: update.result.unsure,
+        leftOut: update.result.leftOut,
       ),
       messages: update.messages,
       changes: update.changes,

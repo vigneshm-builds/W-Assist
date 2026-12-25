@@ -9,6 +9,9 @@ const codeMark = '\u0000code';
 /// How long what has no date stays in sight.
 const keptFindingDays = 14;
 
+/// How long what was left out can still be brought back.
+const keptLeftOutDays = 7;
+
 const _names = {
   'com.google.android.gm': 'Gmail',
   'com.microsoft.office.outlook': 'Outlook',
@@ -33,7 +36,7 @@ String mailGroupName(String groupId) {
 enum MailFate {
   important('listed as important'),
   unsure('put in Not sure'),
-  promotion('left out as a promotion'),
+  promotion('left out'),
   code('dropped, it was a code or a sign-in alert');
 
   final String words;

@@ -209,6 +209,13 @@ class RadarStore {
       key as String: SenderRule.values.byName(value as String),
   };
 
+  /// The rules the student took away, and when.
+  Future<Map<String, DateTime>> forgotten() async => {
+    for (final MapEntry(:key, :value)
+        in (await setting('forgotten') as Map? ?? const {}).entries)
+      key as String: DateTime.fromMicrosecondsSinceEpoch(value as int),
+  };
+
   Future<void> setSetting(String name, Object? value) => _db.insert('setting', {
     'name': name,
     'value': jsonEncode(value),

@@ -31,6 +31,51 @@ void main() {
       int minute = 0,
     }) => rig.phone.hear(text, at(4, 9, minute), by: by, group: to ?? _college);
 
+    test('teach the app what the student wants', () async {
+      final radar = rig.radar;
+      mail('Your parcel 11 is on its way\nTrack it', by: 'Store');
+      await rig.refresh();
+      rig.now = at(4, 12);
+      await radar.dismissFinding(radar.unsure.single);
+      // The next one, also to another account.
+      rig.now = at(6, 10);
+      rig.phone.hear(
+        'Your parcel 27 is on its way\nTrack it',
+        at(6, 9),
+        by: 'Store',
+        group: _own,
+      );
+      await rig.refresh();
+      expect(radar.unsure, isEmpty);
+      expect(radar.leftOut.single.title, 'Your parcel 27 is on its way');
+      final own = radar.mailAccounts.last;
+      expect(radar.mailSeen(own)!.fate, MailFate.promotion);
+
+      // Brought back, it teaches the other way.
+      rig.now = at(6, 12);
+      await radar.keepFinding(radar.leftOut.single);
+      expect(radar.leftOut, isEmpty);
+      expect(radar.important, hasLength(1));
+      final rule = (await radar.learnedRules()).single;
+      expect(rule.isWanted, isTrue);
+      await radar.forget(rule);
+      expect(await radar.learnedRules(), isEmpty);
+    });
+
+    test('that were left out are deleted after a week', () async {
+      mail('Flat 50% off\nShop now', by: 'Shop');
+      mail('Flat 60% off\nShop now', by: 'Pest', minute: 1);
+      await rig.refresh();
+      expect(rig.radar.leftOut, hasLength(2));
+      await rig.radar.setSender('Pest', SenderRule.never);
+      expect(rig.radar.leftOut, hasLength(1));
+      rig.now = at(12, 10);
+      await rig.load();
+      expect(rig.radar.leftOut, isEmpty);
+      final kept = await rig.store.messages(_college);
+      expect(kept.where((m) => m.sender == 'Shop'), isEmpty);
+    });
+
     test('are sorted, listed with reminders and told', () async {
       mail('Exam fee\nPay before 8 Jan');
       mail('Results published\nSee the portal', minute: 1);
@@ -55,13 +100,14 @@ void main() {
       final [college, own] = radar.mailAccounts;
       expect(radar.mailSeen(college)!.fate, MailFate.promotion);
       expect(radar.mailSeen(own)!.fate, MailFate.code);
-      // Neither the promotion nor the code is kept.
+      // The promotion is kept for a week, the code never.
+      expect(radar.leftOut.single.title, 'Flat 50% off');
       final kept = [
         for (final id in [_college, _own])
           for (final m in await rig.store.messages(id)) m.text,
       ];
-      expect(kept, hasLength(3));
-      expect(kept.join(), isNot(contains('off')));
+      expect(kept, hasLength(4));
+      expect(kept.join(), isNot(contains('code')));
       // They are no chats.
       expect(radar.chats.map((g) => g.id), ['cse']);
       expect(rig.phone.groups.keys, ['cse']);
@@ -210,6 +256,31 @@ void main() {
       await tapText(tester, 'Never from this sender');
       expect(radar.unsure, isEmpty);
       expect(find.text('No mails to check'), findsOneWidget);
+      await tester.pageBack();
+      await settle(tester);
+      phone.hear(
+        'Mega sale\nFlat 50% off, shop now',
+        at(5, 9, 30),
+        by: 'Shop',
+        group: _own,
+      );
+      await radar.refresh();
+      await tester.pump(const Duration(seconds: 10));
+      await settle(tester);
+      await tapText(tester, '1 left out');
+      await shoot(tester, '$name-46-left-out');
+      await tapText(tester, 'Important');
+      expect(find.text('Nothing left out'), findsOneWidget);
+      await tester.pageBack();
+      await settle(tester);
+      expect(radar.important.single.title, 'Mega sale');
+      await tester.tap(find.byTooltip('Settings'));
+      await settle(tester);
+      await tapText(tester, 'What the app learned');
+      await shoot(tester, '$name-47-learned');
+      expect(find.textContaining('Mega sale'), findsOneWidget);
+      await tester.pageBack();
+      await settle(tester);
       await tester.pageBack();
       await settle(tester);
       await openTab(tester, 'Deadlines');

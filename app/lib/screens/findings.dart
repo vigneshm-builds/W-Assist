@@ -20,8 +20,14 @@ String _when(DateTime at, DateTime now) => dueInWords(
 class NewsList extends StatelessWidget {
   final VoidCallback onUnsure;
   final VoidCallback onMail;
+  final VoidCallback onLeftOut;
 
-  const NewsList({required this.onUnsure, required this.onMail, super.key});
+  const NewsList({
+    required this.onUnsure,
+    required this.onMail,
+    required this.onLeftOut,
+    super.key,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -78,6 +84,20 @@ class NewsList extends StatelessWidget {
             indent: 64,
             children: [
               for (final f in found) FindingRow(f, key: ValueKey(f.id)),
+            ],
+          ),
+        ],
+        if (radar.leftOut.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          Panel(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.filter_alt_outlined),
+                title: Text('${radar.leftOut.length} left out'),
+                subtitle: const Text('Look here when you miss something.'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: onLeftOut,
+              ),
             ],
           ),
         ],

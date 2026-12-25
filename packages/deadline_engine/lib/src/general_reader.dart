@@ -5,6 +5,7 @@ library;
 import 'announcement.dart';
 import 'date_reader.dart';
 import 'general_words.dart';
+import 'learner.dart';
 import 'lexicon.dart';
 import 'mail_sorter.dart';
 import 'model.dart';
@@ -127,6 +128,7 @@ ReplayResult replayAll({
   required List<Subject> subjects,
   required Lexicon lexicon,
   Map<String, SenderRule> senders = const {},
+  Learned learned = Learned.nothing,
 }) {
   final (mails, chats) = (<ChatMessage>[], <ChatMessage>[]);
   for (final m in messages) {
@@ -138,7 +140,7 @@ ReplayResult replayAll({
     subjects: subjects,
     lexicon: lexicon,
   );
-  final reader = _GeneralReader(lexicon, edits, senders);
+  final reader = _GeneralReader(lexicon, edits, senders, learned);
   mails.forEach(reader.addMail);
   final titled = reader.addChats(chats, work);
   return reader.result(titled, work.questions);
@@ -148,31 +150,44 @@ ReplayResult replayAll({
 class MailSorter {
   final _GeneralReader _reader;
 
-  MailSorter(Lexicon lexicon) : _reader = _GeneralReader(lexicon, [], {});
+  MailSorter(Lexicon lexicon)
+    : _reader = _GeneralReader(lexicon, [], {}, Learned.nothing);
 
-  MailSort sort(ChatMessage mail, {SenderRule? rule}) => sortMail(
-    mail.text,
-    hasDate: _reader
-        ._sentences(mail.text)
-        .any((s) => _reader._days(s, mail.sentAt).isNotEmpty),
-    rule: rule,
-  );
+  MailSort sort(
+    ChatMessage mail, {
+    SenderRule? rule,
+    Learned learned = Learned.nothing,
+  }) {
+    final sort = sortMail(
+      mail.text,
+      hasDate: _reader
+          ._sentences(mail.text)
+          .any((s) => _reader._days(s, mail.sentAt).isNotEmpty),
+      rule: rule,
+    );
+    return rule == null ? learned.sortMail(mail, sort) : sort;
+  }
 }
 
 class _GeneralReader {
   final Lexicon lexicon;
   final DateReader dates;
   final Map<String, SenderRule> senders;
+  final Learned learned;
   final Map<String, List<StudentEdit>> _edits = {};
   final _undone = <(String, String)>{};
   final _seen = <(String, String)>{};
   final _known = <String, List<_Known>>{};
-  final _notices = <Finding>[], _unsure = <Finding>[];
+  final _notices = <Finding>[], _unsure = <Finding>[], _leftOut = <Finding>[];
   final _items = <_Item>[];
   final _answered = <(String, DateTime?)>{};
 
-  _GeneralReader(this.lexicon, List<StudentEdit> edits, this.senders)
-    : dates = DateReader(lexicon) {
+  _GeneralReader(
+    this.lexicon,
+    List<StudentEdit> edits,
+    this.senders,
+    this.learned,
+  ) : dates = DateReader(lexicon) {
     for (final edit in edits) {
       final id = switch (edit) {
         Tick(:final deadlineId) ||
@@ -286,14 +301,19 @@ class _GeneralReader {
     ];
     final id = _idOf(mail);
     final rule = senders[mail.sender];
-    final isPicked = (_edits[id] ?? const []).any(
-      (e) => e is AnswerDeadline && e.isNew,
-    );
-    final sort = isPicked
+    // The student's own choice, then the rule for the sender, then what was
+    // learned, then the words.
+    var sort = _isPicked(id)
         ? MailSort.important
         : sortMail(mail.text, hasDate: days.isNotEmpty, rule: rule);
-    if (sort == MailSort.promotion) return;
+    if (!_isPicked(id) && rule == null) sort = learned.sortMail(mail, sort);
     final title = _mailTitle(subject, sentences);
+    if (sort == MailSort.promotion) {
+      if (rule == null && !_isDismissed(id)) {
+        _leftOut.add(_finding(mail, id, title));
+      }
+      return;
+    }
     if (sort == MailSort.unsure) {
       if (!_isDismissed(id)) _keep(_unsure, _finding(mail, id, title));
       return;
@@ -547,6 +567,10 @@ class _GeneralReader {
     list.add(found);
   }
 
+  /// The student said that it matters.
+  bool _isPicked(String id) =>
+      (_edits[id] ?? const []).any((e) => e is AnswerDeadline && e.isNew);
+
   bool _isDismissed(String id) =>
       (_edits[id] ?? const []).any((e) => e is Dismiss);
 
@@ -632,6 +656,14 @@ class _GeneralReader {
       };
       if (known == null && !isNew) return;
       _answered.add((m.id, item.due?.day));
+    }
+    if (known == null &&
+        !isMailGroup(m.groupId) &&
+        !_isPicked(id) &&
+        (_edits[id] ?? const []).isEmpty &&
+        learned.isUnwanted(m)) {
+      _leftOut.add(_finding(m, id, item.title));
+      return;
     }
     if (known == null) {
       final due = item.due;
@@ -774,6 +806,7 @@ class _GeneralReader {
       ],
       notices: _notices..sort(byTime),
       unsure: _unsure..sort(byTime),
+      leftOut: _leftOut..sort(byTime),
     );
   }
 }

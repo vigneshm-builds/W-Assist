@@ -9,6 +9,7 @@ import '../ui/panel.dart';
 import '../ui/scope.dart';
 import 'calendar_screen.dart';
 import 'groups_list.dart';
+import 'learned_screen.dart';
 import 'mail_screen.dart';
 import 'setup_screen.dart';
 import 'subjects_screen.dart';
@@ -180,6 +181,12 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _open(context, const MailScreen()),
+              ),
+              ListTile(
+                leading: const Icon(Icons.school_outlined),
+                title: const Text('What the app learned'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _open(context, const LearnedScreen()),
               ),
             ],
           ),

@@ -34,6 +34,10 @@ bool isMailGroup(String groupId) => groupId.startsWith(_mail);
         );
 }
 
+/// Whether a mail may be about an exam, a fee, an interview or a form: too much
+/// to lose to leave it out.
+bool isDearMail(String text) => _dear.any((k) => kindWords[k]!.hasMatch(text));
+
 /// Sorts a mail by what it says. One word alone never decides: a mail that
 /// both sells and asks for something is unsure, as is one that does neither.
 /// [hasDate] says whether it names a day.
@@ -51,11 +55,9 @@ MailSort sortMail(String text, {required bool hasDate, SenderRule? rule}) {
       isAbout && (hasDate || actionWords.hasMatch(text)) ||
       hasDate && askWords.hasMatch(text);
   final sells = advertWords.hasMatch(text);
-  // Too much to lose to leave it out because of an advert word.
-  final isDear = _dear.any((k) => kindWords[k]!.hasMatch(text));
   return switch ((matters, sells)) {
     (true, false) => MailSort.important,
-    (false, true) when !isDear => MailSort.promotion,
+    (false, true) when !isDearMail(text) => MailSort.promotion,
     _ => MailSort.unsure,
   };
 }

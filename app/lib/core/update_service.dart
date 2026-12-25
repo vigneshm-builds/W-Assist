@@ -15,6 +15,7 @@ typedef ReplayInput = ({
   List<Subject> subjects,
   String lexicon,
   Map<String, SenderRule> senders,
+  Learned learned,
 });
 
 typedef Replayer = Future<ReplayResult> Function(ReplayInput input);
@@ -25,6 +26,7 @@ ReplayResult replayNow(ReplayInput input) => replayAll(
   subjects: input.subjects,
   lexicon: Lexicon.fromJson(input.lexicon),
   senders: input.senders,
+  learned: input.learned,
 );
 
 /// Off the thread that draws the screen: a long chat takes seconds.
@@ -67,6 +69,21 @@ class UpdateService {
     this.clock = DateTime.now,
   });
 
+  /// What the student's choices teach: those about every mail account, and
+  /// those about [groupId] when it is a chat.
+  Future<Learned> learned([String? groupId]) async {
+    final lessons = <Lesson>[];
+    for (final group in await store.groups()) {
+      if (!isMailGroup(group.id) && groupId != null && group.id != groupId) {
+        continue;
+      }
+      final edits = await store.edits(group.id);
+      if (edits.isEmpty) continue;
+      lessons.addAll(lessonsFrom(await store.messages(group.id), edits));
+    }
+    return Learned(lessons, forgotten: await store.forgotten());
+  }
+
   /// Reads what is waiting, then [imported], and works out the list again.
   /// Updates run one after another.
   Future<Update> update(String groupId, {List<ChatMessage>? imported}) {
@@ -89,12 +106,19 @@ class UpdateService {
       subjects: await store.subjects(),
       lexicon: lexicon,
       senders: await store.senders(),
+      learned: await learned(groupId),
     ));
     // A mail nobody decided on is not kept for ever.
     final limit = clock().subtract(const Duration(days: keptFindingDays));
+    final leftOutLimit = clock().subtract(
+      const Duration(days: keptLeftOutDays),
+    );
     final old = {
       for (final f in result.unsure)
         if (f.at.isBefore(limit)) f.messageId,
+      // What was said in a chat stays: the chat is read again from the start.
+      for (final f in result.leftOut)
+        if (isMailGroup(f.groupId) && f.at.isBefore(leftOutLimit)) f.messageId,
     };
     if (old.isNotEmpty) {
       messages = [

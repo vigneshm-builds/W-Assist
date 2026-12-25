@@ -14,6 +14,7 @@ import 'deadline_row.dart';
 import 'due_screen.dart';
 import 'findings.dart';
 import 'import_screen.dart';
+import 'learned_screen.dart';
 import 'mail_screen.dart';
 import 'question_card.dart';
 import 'settings_screen.dart';
@@ -151,6 +152,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   key: const PageStorageKey('news'),
                   onUnsure: () => _open(const NotSureScreen()),
                   onMail: () => _open(const MailScreen()),
+                  onLeftOut: () => _open(const LeftOutScreen()),
                 ),
                 _ => const _Past(key: PageStorageKey('past')),
               },

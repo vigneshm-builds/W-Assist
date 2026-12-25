@@ -528,11 +528,15 @@ class ReplayResult {
   /// Mails that may matter or not, oldest first.
   final List<Finding> unsure;
 
+  /// What is not shown: promotions, and what the student does not want.
+  final List<Finding> leftOut;
+
   const ReplayResult({
     required this.deadlines,
     required this.questions,
     this.notices = const [],
     this.unsure = const [],
+    this.leftOut = const [],
   });
 
   @override
@@ -541,7 +545,8 @@ class ReplayResult {
       _sameList(other.deadlines, deadlines) &&
       _sameList(other.questions, questions) &&
       _sameList(other.notices, notices) &&
-      _sameList(other.unsure, unsure);
+      _sameList(other.unsure, unsure) &&
+      _sameList(other.leftOut, leftOut);
 
   @override
   int get hashCode => Object.hash(
@@ -549,6 +554,7 @@ class ReplayResult {
     Object.hashAll(questions),
     Object.hashAll(notices),
     Object.hashAll(unsure),
+    Object.hashAll(leftOut),
   );
 
   @override
