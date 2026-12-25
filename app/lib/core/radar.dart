@@ -10,6 +10,7 @@ import '../data/radar_store.dart';
 import 'changes.dart';
 import 'choices.dart';
 import 'update_service.dart';
+import 'wording.dart';
 
 /// Runs work that takes long off the thread that draws the screen.
 typedef Runner = Future<T> Function<T>(T Function() work);
@@ -71,6 +72,7 @@ class Radar extends ChangeNotifier {
   });
 
   List<Group> _groups = const [];
+  List<Subject> _subjects = const [];
   final _updates = <String, Update>{};
   final _messages = <String, Map<String, ChatMessage>>{};
   bool _isReady = false;
@@ -96,6 +98,29 @@ class Radar extends ChangeNotifier {
     for (final g in _groups)
       if (g.id != ownGroup.id) g,
   ];
+
+  List<Subject> get subjects => _subjects;
+
+  /// Words in the chats that may be subjects the student has not entered.
+  List<String> get foundSubjects {
+    final names = <String, String>{};
+    for (final d in deadlines) {
+      final word = d.topic.unknownSubject;
+      if (word != null && d.status != DeadlineStatus.dismissed) {
+        names.putIfAbsent(word.toLowerCase(), () => titleInWords(word));
+      }
+    }
+    return names.values.toList()..sort();
+  }
+
+  Future<void> setSubjects(List<Subject> subjects) async {
+    await store.setSubjects(subjects);
+    _subjects = await store.subjects();
+    for (final group in _groups) {
+      await _update(group.id);
+    }
+    if (_isReady) notifyListeners();
+  }
 
   List<Deadline> get deadlines => [
     for (final u in _updates.values) ...u.result.deadlines,
@@ -138,6 +163,7 @@ class Radar extends ChangeNotifier {
   /// Reads what came in and works out the list of every group.
   Future<void> load() async {
     _groups = await store.groups();
+    _subjects = await store.subjects();
     for (final group in _groups) {
       await _update(group.id);
     }
@@ -222,14 +248,7 @@ class Radar extends ChangeNotifier {
   /// kept, so the question stays as it was.
   Future<bool> answer(Asked asked, Choice choice) async {
     if (choice.newSubject case final word?) {
-      final known = await store.subjects();
-      await store.setSubjects([
-        ...known,
-        Subject(name: word, aliases: const []),
-      ]);
-      for (final group in _groups) {
-        await _update(group.id);
-      }
+      await setSubjects([..._subjects, Subject(name: word, aliases: const [])]);
       return true;
     }
     await store.addEdit(asked.groupId, choice.edit!(_editTime()));

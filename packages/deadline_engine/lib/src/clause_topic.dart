@@ -4,8 +4,17 @@ library;
 import 'dart:math';
 
 import 'clause_words.dart';
+import 'everyday_words.dart';
 import 'lexicon.dart';
 import 'model.dart';
+
+/// A word with what is joined to it, such as "sir's".
+final _wordInLine = unicodeRegExp(r"[\p{L}\p{M}\p{N}]+(?:['’][\p{L}]+)?");
+final _onlyLetters = unicodeRegExp(r'^\p{L}{3,}$');
+const _ofWhat = {'for', 'of', 'in'};
+final _digits = unicodeRegExp(r'^\d+$');
+final _capitalised = unicodeRegExp(r'^\p{Lu}');
+final _betweenNames = unicodeRegExp(r'^[ \t*_]+(?:[\-–—:][ \t*_]*)?$');
 
 final _capitals = unicodeRegExp('$notAfterWord[A-Z]{2,6}$notBeforeWord');
 final _ordinal = unicodeRegExp(r'^\d+(?:st|nd|rd|th)$');
@@ -328,7 +337,9 @@ class TopicReader {
       kind: kind,
       number: number,
       unknownSubject: subject == null
-          ? _unknownSubject(piece.text) ?? _labelSubject(piece)
+          ? _unknownSubject(piece.text) ??
+                _labelSubject(piece) ??
+                _plainSubject(piece.text)
           : null,
     );
   }
@@ -377,6 +388,80 @@ class TopicReader {
     }
     return null;
   }
+
+  /// The words directly before a kind of work that may well be a subject, as in
+  /// "Maths assignment" and "data structures lab record". Taking an everyday
+  /// word for one costs a question; not seeing a subject would mix up two.
+  String? _plainSubject(String text) {
+    final words = _wordInLine.allMatches(text).toList();
+    final plain = [for (final w in words) _lexicon.normalise(w[0]!)];
+    bool isJoined(int i) => _betweenNames.hasMatch(
+      text.substring(words[i].end, words[i + 1].start),
+    );
+    for (var i = 1; i < words.length; i++) {
+      final isKind =
+          _lexicon.kindOf(plain[i]) != null ||
+          i + 1 < words.length &&
+              _lexicon.kindOf('${plain[i]} ${plain[i + 1]}') != null;
+      if (!isKind) continue;
+      var last = i - 1;
+      while (last >= 0 &&
+          isJoined(last) &&
+          describingWords.contains(plain[last])) {
+        last--;
+      }
+      if (last < 0 || !isJoined(last)) continue;
+      final isName = _capitalised.hasMatch(words[last][0]!);
+      var first = last + 1;
+      while (first > 0 &&
+          last - first + 1 < (isName ? 3 : 2) &&
+          (first > last || isJoined(first - 1)) &&
+          _mayBeSubject(words[first - 1][0]!, plain[first - 1]) &&
+          (!isName || _capitalised.hasMatch(words[first - 1][0]!))) {
+        first--;
+      }
+      if (first <= last) {
+        return text.substring(words[first].start, words[last].end);
+      }
+    }
+    return _subjectAfter(text, words, plain);
+  }
+
+  /// "Assignment 2 for physics", "record of Engineering Graphics".
+  String? _subjectAfter(
+    String text,
+    List<RegExpMatch> words,
+    List<String> plain,
+  ) {
+    for (var i = 0; i + 2 < words.length; i++) {
+      if (_lexicon.kindOf(plain[i]) == null) continue;
+      var at = i + 1;
+      if (_digits.hasMatch(plain[at])) at++;
+      if (at + 1 >= words.length || !_ofWhat.contains(plain[at])) continue;
+      final first = at + 1;
+      if (!_mayBeSubject(words[first][0]!, plain[first])) continue;
+      var last = first;
+      while (last + 1 < words.length &&
+          last - first < 2 &&
+          _betweenNames.hasMatch(
+            text.substring(words[last].end, words[last + 1].start),
+          ) &&
+          _capitalised.hasMatch(words[first][0]!) &&
+          _capitalised.hasMatch(words[last + 1][0]!) &&
+          _mayBeSubject(words[last + 1][0]!, plain[last + 1])) {
+        last++;
+      }
+      return text.substring(words[first].start, words[last].end);
+    }
+    return null;
+  }
+
+  bool _mayBeSubject(String written, String plain) =>
+      _onlyLetters.hasMatch(written) &&
+      (!_lexicon.knows(plain) || surelySubjects.contains(plain)) &&
+      _lexicon.kindOf(plain) == null &&
+      !describingWords.contains(plain) &&
+      !everydayWords.contains(plain);
 
   /// The unknown subject of a line such as "DSA - Friday".
   String? _labelSubject(Piece piece) {

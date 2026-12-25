@@ -76,7 +76,10 @@ class DetailScreen extends StatelessWidget {
                   children: [
                     Semantics(
                       header: true,
-                      child: Text(d.title, style: text.headlineSmall),
+                      child: Text(
+                        titleInWords(d.title),
+                        style: text.headlineSmall,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     if (!isOpen) Text('Cancelled', style: text.titleMedium),

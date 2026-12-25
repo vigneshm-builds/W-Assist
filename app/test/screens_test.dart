@@ -180,6 +180,38 @@ void main() {
     expect(find.text('Which group is this?'), findsOneWidget);
   });
 
+  testWidgets('subjects: add, take one that was found, remove', (tester) async {
+    final radar = await openApp(tester, [
+      ('Physics assignment due 9 Jan', at(4, 9), 'Arun'),
+      ('DS quiz on 8 Jan', at(4, 10), 'Arun'),
+    ]);
+    await tester.tap(find.byTooltip('Your subjects'));
+    await settle(tester);
+    final [name, short] = find.byType(TextField).evaluate().toList();
+    await tester.enterText(find.byWidget(name.widget), 'Data Structures');
+    await tester.enterText(find.byWidget(short.widget), 'DS, os');
+    await tapText(tester, 'Add subject');
+    expect(find.text('os is already used for OS'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'DS, DSA');
+    await tapText(tester, 'Add subject');
+    expect(
+      radar.deadlines.map((d) => d.title),
+      contains('Data Structures quiz'),
+    );
+    await tapText(tester, 'Physics');
+    expect(radar.subjects.map((s) => s.name), contains('Physics'));
+    expect(find.text('Found in your chats'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.byTooltip('Remove DBMS'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.byTooltip('Remove DBMS'));
+    await settle(tester);
+    expect(radar.subjects.map((s) => s.name), isNot(contains('DBMS')));
+    await shoot(tester, 'light-9-subjects');
+  });
+
   testWidgets('something else than a chat changes nothing', (tester) async {
     final files = FakeFiles();
     await openApp(tester, week, files: files);
@@ -203,6 +235,8 @@ void main() {
     expect(tester.widget<FilledButton>(button).onPressed, isNull);
     expect(find.text('Mon 1 Feb'), findsOneWidget);
     await tapText(tester, 'Sat 2 Jan');
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
     await tester.tap(button);
     await settle(tester);
     expect(radar.deadlines.firstWhere((d) => d.title == 'OS quiz').due, jan(8));
@@ -258,6 +292,11 @@ void main() {
       await tester.tap(find.byType(FloatingActionButton));
       await settle(tester);
       await shoot(tester, '$name-5-add');
+      await tester.pageBack();
+      await settle(tester);
+      await tester.tap(find.byTooltip('Your subjects'));
+      await settle(tester);
+      await shoot(tester, '$name-9-subjects');
       await tester.pageBack();
       await settle(tester);
       await tester.tap(find.byIcon(Icons.upload_file_outlined));

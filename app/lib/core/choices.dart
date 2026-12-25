@@ -67,13 +67,14 @@ String questionInWords(Asked asked, DateTime now) {
   final d = asked.about.firstOrNull;
   final isCancelled = d?.status == DeadlineStatus.cancelled;
   final word = asked.question.subjectWord;
+  final title = titleInWords(d?.title ?? '');
   return switch (asked.question.kind) {
-    QuestionKind.whichDate => 'Which date is right for ${d?.title}?',
-    QuestionKind.conflict when isCancelled => 'Is ${d?.title} still on?',
+    QuestionKind.whichDate => 'Which date is right for $title?',
+    QuestionKind.conflict when isCancelled => 'Is $title still on?',
     QuestionKind.conflict =>
-      'The group gave different dates for ${d?.title}. Which is right?',
+      'The group gave different dates for $title. Which is right?',
     QuestionKind.ownDateChanged when d != null =>
-      'You set ${d.title} to ${dueInWords(d.due, now)}. '
+      'You set $title to ${dueInWords(d.due, now)}. '
           'This message says otherwise.',
     QuestionKind.ownDateChanged => 'This message says something else.',
     QuestionKind.newOrChange when asked.about.isEmpty =>
@@ -127,7 +128,7 @@ List<Choice> choicesFor(Asked asked, DateTime now) {
   return [
     for (final d in asked.about)
       pick(
-        d.title,
+        titleInWords(d.title),
         d.id,
         detail: proposed == null || proposed == d.due
             ? 'Due ${dueInWords(d.due, now)}'

@@ -58,5 +58,9 @@ String momentInWords(DateTime time, DateTime now) {
   };
 }
 
+/// A title as the start of a line: "Maths quiz" for "maths quiz".
+String titleInWords(String title) =>
+    title.isEmpty ? title : title[0].toUpperCase() + title.substring(1);
+
 String count(int n, String one, [String? many]) =>
     '$n ${n == 1 ? one : many ?? '${one}s'}';

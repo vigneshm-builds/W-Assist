@@ -8,6 +8,7 @@ import '../core/wording.dart';
 import '../data/chat_files.dart';
 import '../ui/date_leaf.dart';
 import '../ui/scope.dart';
+import 'subjects_screen.dart';
 
 /// Pick an export, say which group it is, then see what it changed.
 class ImportScreen extends StatefulWidget {
@@ -257,6 +258,26 @@ class _ImportScreenState extends State<ImportScreen> {
         ),
       ],
       const SizedBox(height: 24),
+      Text('Your subjects', style: theme.textTheme.titleLarge),
+      const SizedBox(height: 4),
+      Text(
+        radar.subjects.isEmpty
+            ? 'Enter them first, so that the deadlines of two subjects are not '
+                  'mixed up.'
+            : radar.subjects.map((s) => s.name).join(', '),
+        style: theme.textTheme.bodyLarge,
+      ),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        onPressed: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: (_) => const SubjectsScreen())),
+        icon: const Icon(Icons.menu_book_outlined),
+        label: Text(
+          radar.subjects.isEmpty ? 'Enter my subjects' : 'Change my subjects',
+        ),
+      ),
+      const SizedBox(height: 32),
       FilledButton(
         onPressed: canImport ? () => _import(file) : null,
         child: Text(
@@ -290,7 +311,7 @@ class _ImportScreenState extends State<ImportScreen> {
       const SizedBox(height: 16),
       for (final m in result.missed)
         _ChangeRow(
-          title: m.deadline.title,
+          title: titleInWords(m.deadline.title),
           day: m.said.day,
           isUrgent: true,
           text:
@@ -299,7 +320,7 @@ class _ImportScreenState extends State<ImportScreen> {
         ),
       for (final c in result.changes)
         _ChangeRow(
-          title: c.title,
+          title: titleInWords(c.title),
           day: (c.after ?? c.before!).day,
           isUrgent: c.kind == ChangeKind.earlier,
           isOver:

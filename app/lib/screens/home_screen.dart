@@ -10,6 +10,7 @@ import 'deadline_row.dart';
 import 'due_screen.dart';
 import 'import_screen.dart';
 import 'question_card.dart';
+import 'subjects_screen.dart';
 
 /// After how long a new export is suggested.
 const _freshDays = 7;
@@ -52,6 +53,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       appBar: AppBar(
         title: const Text('Deadlines'),
         actions: [
+          IconButton(
+            onPressed: () => _open(const SubjectsScreen()),
+            tooltip: 'Your subjects',
+            icon: const Icon(Icons.menu_book_outlined),
+          ),
           if (!isEmpty && MediaQuery.textScalerOf(context).scale(1) > 1.3)
             IconButton(
               onPressed: () => _open(const ImportScreen()),
