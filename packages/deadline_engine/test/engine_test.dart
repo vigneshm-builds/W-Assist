@@ -889,6 +889,21 @@ New date: 15 Jan
     questions: ['newOrChange: , 7'],
   );
 
+  chat(
+    'a correction after a cancellation does not move other work',
+    '''
+04/01/27, 9:00 am - Arun: OS record due 11 Jan
+04/01/27, 10:00 am - Arun: DBMS quiz on 8 Jan
+04/01/27, 11:00 am - Arun: DBMS quiz cancelled
+04/01/27, 12:00 pm - Arun: Sorry its 7 Jan
+''',
+    list: [
+      'DBMS quiz: 8, cancelled',
+      'OS record: 11, remind 7 and 11',
+    ],
+    questions: ['whichDate: OS record, 7, 11'],
+  );
+
   // "Tuesday" is the 5th.
   for (final (name, stored, said, day) in [
     (

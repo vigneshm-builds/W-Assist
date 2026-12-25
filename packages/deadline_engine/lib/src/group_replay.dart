@@ -191,6 +191,8 @@ class GroupReplay {
     final Clause(date: reading!, oldDate: wrong) = said.clause;
     final current = _currentOrDismissed(said, (_) => true);
     var (:about, :isOwn) = correctedBy(said.message, current, questions);
+    // It may be about the quiz that the sender has just cancelled.
+    if (_closedSince(said.message, about, current)) isOwn = false;
     if (wrong != null && about.length > 1) {
       final named = about.where((t) => agree(wrong, t.deadline.due)).toList();
       if (named.length == 1) about = named;
@@ -253,6 +255,26 @@ class GroupReplay {
       ]);
     }
     _book.askInstead(known, said, dates);
+  }
+
+  /// Whether the sender of [message] spoke of work that is not [current] any
+  /// more, after all they said about [about].
+  bool _closedSince(
+    ChatMessage message,
+    List<TrackedDeadline> about,
+    List<TrackedDeadline> current,
+  ) {
+    Iterable<DateTime> spokeOf(TrackedDeadline t) => [
+      for (final entry in t.deadline.history)
+        if (entry.sender == message.sender) entry.at,
+    ];
+    return _book.tracked.values.any(
+      (closed) =>
+          !current.contains(closed) &&
+          spokeOf(closed).any(
+            (at) => about.expand(spokeOf).every((other) => !at.isBefore(other)),
+          ),
+    );
   }
 
   /// Whether a correction says that a date before was wrong. "Its on friday" may
