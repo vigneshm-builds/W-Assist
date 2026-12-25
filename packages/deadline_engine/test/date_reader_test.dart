@@ -1,6 +1,8 @@
 import 'dart:io';
 
-import 'package:deadline_engine/deadline_engine.dart';
+import 'package:deadline_engine/src/date_reader.dart';
+import 'package:deadline_engine/src/lexicon.dart';
+import 'package:deadline_engine/src/model.dart';
 import 'package:test/test.dart';
 
 void main() {
