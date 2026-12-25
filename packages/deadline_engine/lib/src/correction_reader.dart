@@ -67,6 +67,30 @@ class CorrectionReader {
 
   static const _sorryWords = ['correctionWord', 'retraction', 'wrongWord'];
 
+  /// What [sentence] of [message] puts right in the [clauses] before it. After
+  /// "DBMS quiz friday. That is wrong." the date is for the quiz.
+  List<Clause> after(
+    List<Clause> clauses,
+    String sentence,
+    String message,
+    DateTime sentAt,
+  ) {
+    if (clauses.isEmpty) return const [];
+    final isTakenBack = clauses.last.disownsDay;
+    final correction = read(
+      sentence,
+      sentAt,
+      message: message,
+      isPart: !isTakenBack,
+    );
+    if (correction == null) return const [];
+    if (!isTakenBack || isEmptyTopic(clauses.last.topic)) return [correction];
+    return [
+      for (final clause in clauses.reversed.takeWhile((c) => c.disownsDay))
+        correction.copyWith(topic: clause.topic, isCorrection: false),
+    ];
+  }
+
   /// The correction that [text], some or all of [message], is, or null. With
   /// [isPart] it stands beside other news, and then "its friday" may be about
   /// that.

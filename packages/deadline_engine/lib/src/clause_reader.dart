@@ -134,17 +134,10 @@ class ClauseReader {
         if (!takesBack) continue;
       }
       // "DBMS quiz friday. Sorry, thursday."
-      final correction = clauses.isEmpty
-          ? null
-          : _corrections.read(
-              sentence,
-              sentAt,
-              message: message,
-              isPart: !clauses.last.disownsDay,
-            );
-      if (correction != null) {
+      final right = _corrections.after(clauses, sentence, message, sentAt);
+      if (right.isNotEmpty) {
         latest = clauses.length;
-        clauses.add(correction);
+        clauses.addAll(right);
         continue;
       }
 

@@ -198,7 +198,9 @@ class GroupReplay {
     // "When is OS viva?" "Its on friday."
     final asked = _askedLast;
     var isAnswer = false;
-    if (asked != null && about.every((t) => asked.position > t.mentionedAt)) {
+    if (asked != null &&
+        !_putsRight(said) &&
+        about.every((t) => asked.position > t.mentionedAt)) {
       final fits = _currentOrDismissed(
         said,
         (d) => couldName(asked.clause.topic, d.topic),
@@ -214,7 +216,11 @@ class GroupReplay {
       if (about.isEmpty) return;
     }
     if (about.length != 1) {
-      if (about.isEmpty && !isAnswer && !_has('submit', said)) return;
+      // What it corrects can be over or cancelled.
+      final isNews =
+          _has('submit', said) ||
+          _book.tracked.isNotEmpty && _putsRight(said) && !reading.dayAssumed;
+      if (about.isEmpty && !isAnswer && !isNews) return;
       final kind = about.isEmpty
           ? QuestionKind.newOrChange
           : QuestionKind.whichDeadline;
@@ -248,6 +254,19 @@ class GroupReplay {
     }
     _book.askInstead(known, said, dates);
   }
+
+  /// Whether a correction says that a date before was wrong. "Its on friday" may
+  /// only answer a question.
+  bool _putsRight(Said said) =>
+      said.clause.oldDate != null ||
+      said.clause.text.contains('*') ||
+      const [
+        'correctionWord',
+        'retraction',
+        'wrongWord',
+        'noWord',
+        'nope',
+      ].any((category) => _has(category, said));
 
   /// Asks what the student has answered already, so that the answer decides and
   /// not what [said] seems to be about now.

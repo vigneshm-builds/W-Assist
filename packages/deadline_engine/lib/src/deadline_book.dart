@@ -276,14 +276,14 @@ class DeadlineBook {
     known.deadline = after.copyWith(due: to);
   }
 
-  /// Whether a question still offers a day for [known] before that of [date].
+  /// Whether a question still offers a date for [known] before [date].
   bool hasEarlierAsked(TrackedDeadline known, DueDate date) =>
       questions.possibleDates[known.deadline.id]?.any(
-        (d) => d.day.isBefore(date.day),
+        (d) => d.compareTo(date) < 0,
       ) ??
       false;
 
-  /// Sets [date], unless that would settle a question about an earlier day.
+  /// Sets [date], unless that would settle a question about an earlier one.
   void setOrAsk(
     TrackedDeadline known,
     Said said,
