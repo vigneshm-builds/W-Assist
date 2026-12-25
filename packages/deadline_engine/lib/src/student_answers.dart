@@ -27,18 +27,23 @@ extension StudentAnswers on DeadlineBook {
       case AddByHand():
         _addByHand(edit, position);
       case Tick(:final deadlineId, :final ticked):
-        final known = find(deadlineId);
+        final known = findJoined(deadlineId);
         if (known == null) return false;
         known
           ..deadline = known.deadline.copyWith(ticked: ticked)
           ..isDismissed = false
           ..countEdit();
       case SetDate(:final deadlineId):
-        final known = find(deadlineId);
+        final known = findJoined(deadlineId) ?? find(deadlineId);
         if (known == null) return false;
+        // Not surely the same deadline, so its date can only become earlier.
+        if (findJoined(deadlineId) == null &&
+            edit.due.compareTo(known.deadline.due) >= 0) {
+          return false;
+        }
         _setOwnDate(known, edit);
       case Dismiss(:final deadlineId):
-        final known = find(deadlineId);
+        final known = findJoined(deadlineId);
         if (known == null) return false;
         known.isDismissed = true;
         questions.withdraw(known.deadline.id);

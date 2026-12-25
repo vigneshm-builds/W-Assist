@@ -72,6 +72,9 @@ class TrackedDeadline {
 
   final _stated = <StatedDate>[];
 
+  /// What each announcement of this deadline called it.
+  final announcedAs = <({Topic topic, String title})>{};
+
   final steps = <Step>[];
 
   /// "Not a deadline". It is kept to recognise what repeats it.

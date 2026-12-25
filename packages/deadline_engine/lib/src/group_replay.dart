@@ -127,11 +127,15 @@ class GroupReplay {
 
     var repeated = fits.where((t) => _reads(reading, t.deadline.due)).toList();
     if (fits.isEmpty) repeated = _lessNamed(said, reading);
-    if (repeated.length > 1 && _book.edits.haveEdited(clauseIdOf(said))) {
-      return _book.create(said, reading);
+    final isEdited = _book.edits.haveEdited(clauseIdOf(said));
+    if (isEdited) {
+      final same = repeated.isEmpty ? fits : repeated;
+      if (same.length != 1 || !_isSurelySame(same.single, said, reading)) {
+        return _book.create(said, reading);
+      }
     }
     if (repeated.isNotEmpty) return _repeat(repeated, said, reading);
-    if (!_book.edits.haveEdited(clauseIdOf(said)) &&
+    if (!isEdited &&
         _repeatsDismissed(said, reading, exactly: fits.isNotEmpty)) {
       return;
     }
@@ -144,6 +148,25 @@ class GroupReplay {
       return _book.askAbout(said, QuestionKind.whichDeadline, fits, reading);
     }
     _redate(fits.single, said, reading);
+  }
+
+  /// Whether [said], which the student edited as a deadline of its own, is just
+  /// a later announcement of [known]. If an older message only makes that
+  /// likely, the edit must not reach what else [known] stands for: the student
+  /// may have kept that, or never seen it.
+  bool _isSurelySame(TrackedDeadline known, Said said, DateReading reading) {
+    final Clause(:topic, :text) = said.clause;
+    final title = _lexicon.normalise(titleOf(topic, text));
+    final isCalledTheSame = known.announcedAs.every(
+      (a) => a.topic == topic && _lexicon.normalise(a.title) == title,
+    );
+    if (!isCalledTheSame) return false;
+    if (_reads(reading, known.deadline.due)) return true;
+    return topic.number != null &&
+        reading.alternative == null &&
+        known.deadline.history.first.at != said.message.sentAt &&
+        !known.isOldNews(said.message, reading.due) &&
+        known.disagreeing(said.message, reading.due).isEmpty;
   }
 
   /// Only what the student does has no message.

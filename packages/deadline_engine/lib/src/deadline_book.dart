@@ -70,6 +70,11 @@ class DeadlineBook {
   /// else the only one that this clause was about.
   TrackedDeadline? find(String id) => tracked[id] ?? tracked[links.only(id)];
 
+  /// The deadline that the student sees as the one with [id]. A deadline that
+  /// this clause only raised a question about is not, for it can be other work.
+  TrackedDeadline? findJoined(String id) =>
+      tracked[id] ?? tracked[links.joined(id)];
+
   /// Adds [said] to the history of [known] as having left it at [to].
   void record(
     TrackedDeadline known,
@@ -77,8 +82,14 @@ class DeadlineBook {
     DueDate? to,
     List<String> reasons,
   ) {
-    links.add(said, known.deadline.id);
+    links.add(said, known.deadline.id, isJoined: true);
+    if (said.clause.type == MessageClass.newDeadline) _callAs(known, said);
     known.record(said.message, said.position, to, reasons);
+  }
+
+  void _callAs(TrackedDeadline known, Said said) {
+    final Clause(:topic, :text) = said.clause;
+    known.announcedAs.add((topic: topic, title: titleOf(topic, text)));
   }
 
   void addStep(
@@ -130,7 +141,8 @@ class DeadlineBook {
       position,
       datedBy: message.id,
     );
-    links.add(said, id);
+    links.add(said, id, isJoined: true);
+    _callAs(tracked[id]!, said);
     addStep(tracked[id]!, said, ChangeKind.date, reading.due, applied: true);
     settleDenials(clause.topic, reading.due);
     if (alternative == null) {
@@ -403,7 +415,7 @@ class DeadlineBook {
     Set<DueDate> dates,
   ) {
     if (known.isDismissed || isUndone(known, said)) return;
-    links.add(said, known.deadline.id);
+    links.add(said, known.deadline.id, isJoined: false);
     if (isAnswered(known, said, dates)) return;
     final id = known.deadline.id;
     final open = questions.datesOf(id, kind);

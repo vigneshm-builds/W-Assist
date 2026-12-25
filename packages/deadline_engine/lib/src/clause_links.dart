@@ -11,6 +11,9 @@ String clauseIdOf(Said said) => '${said.message.id}#${said.index}';
 
 class ClauseLinks {
   final _deadlines = <String, Set<String>>{};
+
+  /// Without those that a clause only raised a question about.
+  final _joined = <String, Set<String>>{};
   final _clauseCounts = <String, int>{};
   var _count = 0;
 
@@ -21,15 +24,25 @@ class ClauseLinks {
   void open(String messageId, int clauses) =>
       _clauseCounts[messageId] = clauses;
 
-  void add(Said said, String deadlineId) {
-    final about = _deadlines.putIfAbsent(clauseIdOf(said), () => {});
-    if (about.add(deadlineId)) _count++;
+  /// [said] is about the deadline with [deadlineId]. Unless it [isJoined] to
+  /// its history, that is only a question.
+  void add(Said said, String deadlineId, {required bool isJoined}) {
+    for (final links in [_deadlines, if (isJoined) _joined]) {
+      final about = links.putIfAbsent(clauseIdOf(said), () => {});
+      if (about.add(deadlineId)) _count++;
+    }
   }
 
   /// The id of the only deadline that the clause with [clauseId] was about, or
   /// null when there is not exactly one.
   String? only(String clauseId) {
     final about = _deadlines[clauseId] ?? _aboutMessageOf(clauseId);
+    return about.length == 1 ? about.single : null;
+  }
+
+  /// The id of the only deadline that the clause with [clauseId] is part of.
+  String? joined(String clauseId) {
+    final about = _joined[clauseId] ?? const {};
     return about.length == 1 ? about.single : null;
   }
 
