@@ -4,6 +4,7 @@ library;
 import 'clause_action.dart';
 import 'clause_topic.dart';
 import 'clause_words.dart';
+import 'date_reader.dart';
 import 'lexicon.dart';
 
 enum DoubtKind { question, hearsay }
@@ -204,7 +205,7 @@ class DoubtReader {
 
   /// What may stand before "wrong" when it is about the day, as in "that is".
   static String _pointing(Lexicon lexicon) =>
-      '(?:[^\\p{L}\\p{N}]|\\d|${anyOf(wordsOf(lexicon, ['linkingWord', 'taskPronoun', 'itIs', 'article', 'oneWord', 'dayFor', 'onlyWord', 'teacher', 'toldWord']))}'
+      '(?:[^\\p{L}\\p{N}]|\\d|${anyOf(wordsOf(lexicon, ['linkingWord', 'taskPronoun', 'pointWord', 'itIs', 'article', 'oneWord', 'dayFor', 'onlyWord', 'teacher', 'toldWord']))}'
       '$notBeforeWord)*';
 
   /// Whether [text] ends in a question mark.
@@ -340,10 +341,20 @@ class DoubtReader {
 
   /// "8 Jan is wrong", "due 8 Jan is fake". In "sorry wrong date, it is due 8
   /// Jan" the day is the right one.
-  bool disowns(Piece piece) {
-    if (piece.dates.isEmpty) return false;
-    if (_fakeNews.hasMatch(piece.normalised)) return true;
-    var rest = piece.normalised.substring(piece.dates.first.end);
+  bool disowns(Piece piece) => disowned(piece) != null;
+
+  /// The day that [piece] calls wrong: 8 Jan in "from 6 Jan to 8 Jan is fake".
+  DateReading? disowned(Piece piece) {
+    final text = piece.normalised;
+    final day = piece.dates
+        .skip(1)
+        .fold(
+          piece.dates.firstOrNull,
+          (day, next) =>
+              text.substring(day!.end, next.start).trim() == 'to' ? next : day,
+        );
+    if (day == null || _fakeNews.hasMatch(text)) return day;
+    var rest = text.substring(day.end);
     // "8 Jan for DBMS assignment 2 is wrong" is about 8 Jan too.
     for (final kind in _topics.kindWords(rest).toList().reversed) {
       rest = rest.replaceRange(kind.start, kind.end, ' ');
@@ -351,8 +362,12 @@ class DoubtReader {
     for (final name in _topics.subjectsIn(piece)) {
       rest = rest.replaceAll(name, ' ');
     }
-    return _wrong.hasMatch(rest);
+    return _wrong.hasMatch(rest) ? day : null;
   }
+
+  /// "That is fake", "its wrong": what the sentence before says does not hold.
+  bool takesBack(Piece piece) =>
+      piece.dates.isEmpty && _wrong.hasMatch(piece.normalised) && !_asks(piece);
 
   /// "Hope the quiz is postponed", "sir is thinking of postponing it": the
   /// change is wished for or tried. "Hope you all know" tells the class.

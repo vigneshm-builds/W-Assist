@@ -218,3 +218,13 @@ typedef PartTraits = ({
   /// Nothing but the name of a subject.
   bool onlySubject,
 });
+
+/// Whether [piece] holds nothing but dates and what may stand [beside] them.
+bool isOnlyDate(Piece piece, RegExp beside) {
+  if (piece.dates.isEmpty) return false;
+  var rest = piece.normalised;
+  for (final date in piece.dates.reversed) {
+    rest = rest.replaceRange(date.start, date.end, ' ');
+  }
+  return beside.hasMatch(rest);
+}

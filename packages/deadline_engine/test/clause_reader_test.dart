@@ -2785,4 +2785,60 @@ void main() {
     'OS IA 1 postponed to monday': ['change OS exam 1 4 -'],
     'OS IA 1 cancelled': ['cancellation OS exam 1 - -'],
   });
+
+  group('news called fake or wrong', () {
+    List<String> brief(String text) => [
+      for (final c in read(text))
+        '${c.type.name} ${c.date?.due.day.day ?? '-'}'
+            '${c.disownsDay ? ' disowned' : ''}',
+    ];
+    for (final MapEntry(key: text, value: expected) in {
+      'DBMS assignment 2 moved from 6 Jan to 8 Jan is fake': [
+        'hearsay 8 disowned',
+      ],
+      'DBMS assignment 2 changed from 6 Jan to 8 Jan is wrong da': [
+        'hearsay 8 disowned',
+      ],
+      'DBMS assignment 2 extended to 8 Jan. That is fake': [
+        'hearsay 8 disowned',
+      ],
+      'DBMS assignment 2 extended to 8 Jan. Its wrong': ['hearsay 8 disowned'],
+      "DBMS assignment 2 extended to 8 Jan. It's wrong guys": [
+        'hearsay 8 disowned',
+      ],
+      'DBMS assignment 2 extended to 8 Jan. Thats fake news': [
+        'hearsay 8 disowned',
+      ],
+      'DBMS assignment 2 extended to 8 Jan. Fake news': ['hearsay 8 disowned'],
+      'DBMS assignment 2 extended to 8 Jan\nThis is fake': [
+        'hearsay 8 disowned',
+      ],
+      'DBMS assignment 2 extended to 8 Jan, that is fake': [
+        'hearsay 8 disowned',
+      ],
+      'DBMS assignment 2 moved from 6 Jan to 8 Jan. That is fake': [
+        'hearsay 8 disowned',
+      ],
+      'DBMS assignment 2 8 Jan thappu da': ['hearsay 8 disowned'],
+      'DBMS assignment 2 extended to 8 Jan thappu': ['hearsay 8 disowned'],
+      'DBMS assignment 2 extended to 8 Jan. Adhu thappu da': [
+        'hearsay 8 disowned',
+      ],
+      'DBMS assignment 2 due 8 Jan. 6 Jan is wrong': ['newDeadline 8'],
+      'DBMS assignment 2 due 8 Jan. The date in classroom is wrong': [
+        'newDeadline 8',
+      ],
+      'DBMS assignment 2 due 8 Jan. Question 3 is wrong': ['newDeadline 8'],
+      'Wrong. DBMS assignment 2 due 8 Jan': ['newDeadline 8'],
+      'OS record due 7 Jan. DBMS assignment 2 extended to 8 Jan. That is fake':
+          ['newDeadline 7', 'hearsay 8 disowned'],
+      'DBMS quiz friday. That is wrong. Its on thursday': [
+        'hearsay 8 disowned',
+        'change 7',
+      ],
+      'DBMS quiz cancelled. That is fake': ['hearsay - disowned'],
+    }.entries) {
+      test(text.replaceAll('\n', ' / '), () => expect(brief(text), expected));
+    }
+  });
 }

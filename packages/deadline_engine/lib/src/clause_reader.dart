@@ -126,16 +126,22 @@ class ClauseReader {
       // A list number or an emoji says nothing, so the topic carries past it.
       if (!anyLetter.hasMatch(bare) && whole.dates.isEmpty) continue;
       // "Quiz moved to friday. Not sure though."
-      if (_doubts.isHedge(whole)) {
+      final takesBack = _doubts.takesBack(whole);
+      if (takesBack || _doubts.isHedge(whole)) {
         for (var i = latest; i < clauses.length; i++) {
-          clauses[i] = clauses[i].asHearsay();
+          clauses[i] = clauses[i].asHearsay(disowns: takesBack);
         }
         continue;
       }
       // "DBMS quiz friday. Sorry, thursday."
       final correction = clauses.isEmpty
           ? null
-          : _corrections.read(sentence, sentAt, message: message, isPart: true);
+          : _corrections.read(
+              sentence,
+              sentAt,
+              message: message,
+              isPart: !clauses.last.disownsDay,
+            );
       if (correction != null) {
         latest = clauses.length;
         clauses.add(correction);
@@ -179,7 +185,7 @@ class ClauseReader {
           clauses.add(_chooser.moved(clause, whole, sentence, sentAt));
         }
         // A line with only a day may also be one for the lines below.
-        headings.day = _isOnlyDate(whole) ? whole : null;
+        headings.day = isOnlyDate(whole, _besideDate) ? whole : null;
         continue;
       }
 
@@ -445,7 +451,7 @@ class ClauseReader {
   bool _states(Piece part) =>
       !_actions.mentionsChange(part.normalised) &&
       _chooser.first(part) != null &&
-      !_isOnlyDate(part, _besideGuess);
+      !isOnlyDate(part, _besideGuess);
 
   /// A final "?" asks about the whole sentence, unless the last part opens a
   /// question of its own.
@@ -465,7 +471,7 @@ class ClauseReader {
       !_endsInColon.hasMatch(whole.text) &&
       _doubts.read(whole) == null &&
       _chooser.first(whole) != null &&
-      _isOnlyDate(whole, _besideNewDay);
+      isOnlyDate(whole, _besideNewDay);
 
   /// "Due to holiday tomorrow", "instead of OS quiz friday": no task is due on
   /// that day. "Due to OS exam on friday" still announces the exam.
@@ -480,7 +486,7 @@ class ClauseReader {
   /// "Friday:", "Due tomorrow:": a day for the lines below.
   bool _isDayLine(Piece whole, List<Topic> topics) {
     if (whole.dates.length != 1 || !topics.every(isEmptyTopic)) return false;
-    if (_isOnlyDate(whole)) return true;
+    if (isOnlyDate(whole, _besideDate)) return true;
     return _endsInColon.hasMatch(whole.text) &&
         !_traits(whole).changes &&
         _doubts.read(whole) == null &&
@@ -495,15 +501,6 @@ class ClauseReader {
     if (match == null || day == null || day.start < match.end) return null;
     final rest = piece.normalised.substring(match.end, day.start);
     return _besideDate.hasMatch(rest) ? int.parse(match[1]!) : null;
-  }
-
-  bool _isOnlyDate(Piece piece, [RegExp? beside]) {
-    if (piece.dates.isEmpty) return false;
-    var rest = piece.normalised;
-    for (final date in piece.dates.reversed) {
-      rest = rest.replaceRange(date.start, date.end, ' ');
-    }
-    return (beside ?? _besideDate).hasMatch(rest);
   }
 
   /// Whether [part], read as [type], moves a task to another time and names
@@ -544,7 +541,7 @@ class ClauseReader {
       deniesDay:
           piece.dates.isNotEmpty && _chooser.first(piece) == null && !changes,
       hasDate: piece.dates.isNotEmpty,
-      onlyDate: _isOnlyDate(piece),
+      onlyDate: isOnlyDate(piece, _besideDate),
       complete:
           doubt == null && _classify(piece, topic) != MessageClass.unrelated,
       numberAndDate: _loneNumber(piece) != null,
@@ -629,13 +626,15 @@ class ClauseReader {
     DateTime sentAt,
   ) {
     final any = _chooser.dates(piece).firstOrNull;
+    final hearsay = type == MessageClass.hearsay;
+    final disowned = hearsay ? _doubts.disowned(piece) : null;
     final (:date, old: oldDate) = switch (type) {
       MessageClass.cancellation => (date: null, old: any?.due),
       MessageClass.change || MessageClass.postponedNoDate => _chooser.change(
         piece,
         _actions.read(piece),
       ),
-      _ => (date: _chooser.first(piece) ?? any, old: null),
+      _ => (date: disowned ?? _chooser.first(piece) ?? any, old: null),
     };
     final change = type == MessageClass.change;
     return Clause(
@@ -645,7 +644,7 @@ class ClauseReader {
       oldDate: oldDate,
       extendByDays: change ? _dates.extendByDays(piece.normalised) : null,
       text: text,
-      disownsDay: type == MessageClass.hearsay && _doubts.disowns(piece),
+      disownsDay: disowned != null,
     );
   }
 }

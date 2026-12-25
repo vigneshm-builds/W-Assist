@@ -526,6 +526,32 @@ New date: 15 Jan
     list: ['OS exam 1: 8', 'OS exam 2: 22'],
   );
 
+  for (final said in [
+    'DBMS assignment 2 moved from 6 Jan to 8 Jan is fake',
+    'DBMS assignment 2 extended to 8 Jan. That is fake',
+    'DBMS assignment 2 extended to 8 Jan. Its wrong',
+    'DBMS assignment 2 8 Jan thappu da',
+  ]) {
+    chat(
+      'news called wrong changes nothing: $said',
+      '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 6 Jan
+04/01/27, 9:05 am - Bala: $said
+''',
+      list: ['DBMS assignment 2: 6'],
+    );
+    chat(
+      'news called wrong asks after the move: $said',
+      '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 6 Jan
+04/01/27, 9:02 am - Priya: DBMS assignment 2 extended to 8 Jan
+04/01/27, 9:05 am - Bala: $said
+''',
+      list: ['DBMS assignment 2: 8, remind 6 and 8'],
+      questions: ['conflict: DBMS assignment 2, 6, 8'],
+    );
+  }
+
   // "Tuesday" is the 5th.
   for (final (name, stored, said, day) in [
     (

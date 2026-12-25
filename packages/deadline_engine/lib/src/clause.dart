@@ -64,8 +64,9 @@ class Clause {
     isCorrection: isCorrection,
   );
 
-  /// The same without its date counting, for "Not sure though" after it.
-  Clause asHearsay() => switch (type) {
+  /// The same without its date counting, for "Not sure though" after it, or for
+  /// "That is fake", which [disowns] it.
+  Clause asHearsay({bool disowns = false}) => switch (type) {
     MessageClass.newDeadline ||
     MessageClass.change ||
     MessageClass.cancellation ||
@@ -76,6 +77,7 @@ class Clause {
       oldDate: null,
       extendByDays: null,
       text: text,
+      disownsDay: disowns,
     ),
     _ => this,
   };
