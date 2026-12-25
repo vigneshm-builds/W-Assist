@@ -3,14 +3,31 @@ library;
 
 import 'announcement.dart';
 import 'clause.dart';
+import 'clause_links.dart';
 import 'date_reader.dart';
 import 'matcher.dart';
 import 'model.dart';
 import 'open_questions.dart';
+import 'student_edits.dart';
+import 'student_word.dart';
 import 'tracked_deadline.dart';
 
-/// One clause at its place in the chat.
-typedef Said = ({ChatMessage message, Clause clause, int index, int position});
+/// A question the student answered, and the deadline that came of it.
+typedef AnsweredChoice = ({
+  Said said,
+  Question question,
+  DateTime until,
+  TrackedDeadline? chosen,
+});
+
+/// A deadline as an answer found it: its revision, and how many clauses and
+/// edits had come until then.
+typedef AnsweredAt = ({
+  TrackedDeadline known,
+  int revision,
+  int events,
+  bool isChosen,
+});
 
 /// The deadlines and open questions of one group. It carries out what
 /// `GroupReplay` decides, and keeps dates, history and questions in step.
@@ -18,22 +35,93 @@ class DeadlineBook {
   /// By deadline id, in the order they were announced.
   final tracked = <String, TrackedDeadline>{};
   final questions = OpenQuestions();
+  final StudentEdits edits;
+
+  /// Reads what a title given by the student is about.
+  final Topic Function(String title) topicOf;
+
+  final links = ClauseLinks();
+
+  /// The questions about which work was meant that the student answered.
+  final answeredChoices = <AnsweredChoice>[];
+
+  /// The answers that changed something, with the deadlines they were about.
+  final answered = <StudentEdit, List<AnsweredAt>>{};
+
+  /// How many clauses and edits came so far.
+  var events = 0;
+
+  DeadlineBook(this.edits, {required this.topicOf});
 
   /// The deadlines so far, each with its [Deadline.reminderDates].
   List<Deadline> get deadlines {
     final possible = questions.possibleDates;
     return [
       for (final MapEntry(key: id, value: known) in tracked.entries)
-        known.deadline.copyWith(
-          reminderDates: {known.deadline.due, ...?possible[id]}.toList()
-            ..sort(),
-        ),
+        if (!known.isDismissed)
+          known.deadline.copyWith(
+            reminderDates: {known.deadline.due, ...?possible[id]}.toList()
+              ..sort(),
+          ),
     ];
   }
 
+  /// The deadline that an edit naming [id] belongs to: the one with this id, or
+  /// else the only one that this clause was about.
+  TrackedDeadline? find(String id) => tracked[id] ?? tracked[links.only(id)];
+
+  /// The deadline that the student sees as the one with [id]. A deadline that
+  /// this clause only raised a question about is not, for it can be other work.
+  TrackedDeadline? findJoined(String id) =>
+      tracked[id] ?? tracked[links.joined(id)];
+
+  /// Adds [said] to the history of [known] as having left it at [to].
+  void record(
+    TrackedDeadline known,
+    Said said,
+    DueDate? to,
+    List<String> reasons,
+  ) {
+    links.add(said, known.deadline.id, isJoined: true);
+    if (said.clause case Clause(
+      type: MessageClass.newDeadline,
+      date: final reading?,
+    )) {
+      _addAnnouncement(known, said, reading);
+    }
+    known.record(said.message, said.position, to, reasons);
+  }
+
+  void _addAnnouncement(TrackedDeadline known, Said said, DateReading reading) {
+    final Clause(:topic, :text) = said.clause;
+    known.announcements.add((
+      clauseId: clauseIdOf(said),
+      topic: topic,
+      title: titleOf(topic, text),
+      due: reading.due,
+      alternative: reading.alternative,
+      at: said.message.sentAt,
+    ));
+  }
+
+  void addStep(
+    TrackedDeadline known,
+    Said said,
+    ChangeKind kind,
+    DueDate? date, {
+    required bool applied,
+  }) => known.steps.add((
+    messageId: said.message.id,
+    clauseId: clauseIdOf(said),
+    kind: kind,
+    date: date,
+    due: applied && kind == ChangeKind.date ? date! : known.deadline.due,
+    applied: applied,
+  ));
+
   void create(Said said, DateReading reading) {
-    final (:message, :clause, :index, :position) = said;
-    final id = '${message.id}#$index';
+    final (:message, :clause, index: _, :position) = said;
+    final id = clauseIdOf(said);
     final alternative = reading.alternative;
     tracked[id] = TrackedDeadline(
       Deadline(
@@ -65,6 +153,9 @@ class DeadlineBook {
       position,
       datedBy: message.id,
     );
+    links.add(said, id, isJoined: true);
+    _addAnnouncement(tracked[id]!, said, reading);
+    addStep(tracked[id]!, said, ChangeKind.date, reading.due, applied: true);
     // A day said of another task answers no question about this one.
     final answers = !clause.dayBorrowed;
     if (answers) settleDenials(clause.topic, reading.due);
@@ -107,18 +198,24 @@ class DeadlineBook {
     List<String> reasons, {
     bool counted = false,
   }) {
-    final (:message, :clause, index: _, :position) = said;
+    if (leaveOut(known, said)) return;
+    final (:message, :clause, index: _, position: _) = said;
     final before = known.deadline;
     final to = keepingTime(date, before.due);
     known.datedBy = message.id;
+    if (keepsStudentsDate(known, said, to, reasons, counted: counted)) return;
     final others = known.disagreeing(message, to);
     if (others.isNotEmpty) return _conflict(known, said, to, others, reasons);
+    if (to.compareTo(before.due) > 0 && isLaterByUndo(known, said, to)) {
+      return keepDate(known, said, to, reasons, QuestionKind.conflict);
+    }
     if (clause.type == MessageClass.newDeadline) {
       settleDenials(before.topic, to);
     }
 
     final isChange = to != before.due || clause.type == MessageClass.change;
-    known.record(message, position, to, reasons);
+    record(known, said, to, reasons);
+    addStep(known, said, ChangeKind.date, to, applied: to != before.due);
     if (!isChange) {
       known
         ..confirmDate(message)
@@ -133,6 +230,9 @@ class DeadlineBook {
       known.moveTo(stated);
     } else {
       known.confirmDate(message);
+    }
+    if (before.flags.contains(DeadlineFlag.postponedNoDate)) {
+      addStep(known, said, ChangeKind.postponement, to, applied: true);
     }
     var after = _without(known.deadline, DeadlineFlag.postponedNoDate);
     // Two days after an unsure date is still unsure.
@@ -155,6 +255,47 @@ class DeadlineBook {
     known.deadline = after.copyWith(due: to);
   }
 
+  /// Applies a change with a new date or a number of days, unless its date is
+  /// unsure.
+  void move(TrackedDeadline known, Said said, List<String> reasons) {
+    if (leaveOut(known, said)) return;
+    final deadline = known.deadline;
+    final reading = said.clause.date;
+    final days = said.clause.extendByDays;
+    if (reading != null) {
+      final alternative = reading.alternative;
+      if (alternative == null) {
+        return setDate(known, said, reading.due, reasons);
+      }
+      known.countChange(said.message);
+      askDates(known, said, QuestionKind.whichDate, {reading.due, alternative});
+    } else if (days != null) {
+      if (known.absorbRepeat(said.message, days)) {
+        mention(known, said, reasons);
+        addStep(known, said, ChangeKind.date, deadline.due, applied: false);
+        return known.countChange(said.message);
+      }
+      final extended = addDays(deadline.due, days);
+      // Already in doubt, so one more copy does not decide it.
+      final isAsked =
+          known.lastMove != null &&
+          known.lastMove!.message.sender != said.message.sender &&
+          questions.offers(
+            deadline.id,
+            extended,
+            kinds: const {QuestionKind.whichDate},
+          );
+      if (!isAsked && !known.isEcho(said.message, days)) {
+        return setDate(known, said, extended, reasons, counted: true);
+      }
+      known
+        ..countChange(said.message)
+        ..confirmDate(said.message);
+      addStep(known, said, ChangeKind.date, deadline.due, applied: false);
+      askDates(known, said, QuestionKind.whichDate, {deadline.due, extended});
+    }
+  }
+
   /// Goes back to the date from before both messages and asks.
   void _conflict(
     TrackedDeadline known,
@@ -164,11 +305,11 @@ class DeadlineBook {
     List<String> reasons,
   ) {
     final before = known.beforeRecent(said.message);
+    record(known, said, before.due, [
+      ...reasons,
+      'disagrees with another recent change',
+    ]);
     known
-      ..record(said.message, said.position, before.due, [
-        ...reasons,
-        'disagrees with another recent change',
-      ])
       ..countChange(said.message)
       ..lastMove = null;
     known.deadline = known.deadline.copyWith(
@@ -179,6 +320,7 @@ class DeadlineBook {
           DeadlineFlag.sourceDeleted,
       },
     );
+    addStep(known, said, ChangeKind.date, date, applied: false);
     known.addStated((
       message: said.message,
       before: known.deadline,
@@ -193,12 +335,14 @@ class DeadlineBook {
   /// Announced with another date in the minute it was first announced. Nobody
   /// knows which came last, so the earlier date counts.
   void setEarlier(TrackedDeadline known, Said said, DueDate date) {
-    final (:message, :clause, index: _, :position) = said;
+    if (leaveOut(known, said)) return;
+    final (:message, :clause, index: _, position: _) = said;
     final due = known.deadline.due;
     final dates = [due, keepingTime(date, due)]..sort();
     if (dates.first != due) {
+      record(known, said, dates.first, announcedAgain);
+      addStep(known, said, ChangeKind.date, dates.first, applied: true);
       known
-        ..record(message, position, dates.first, announcedAgain)
         ..countChange(message)
         ..datedBy = message.id;
       known.deadline = known.deadline.copyWith(due: dates.first);
@@ -214,8 +358,21 @@ class DeadlineBook {
   }
 
   void cancel(TrackedDeadline known, Said said, List<String> reasons) {
+    if (leaveOut(known, said)) return;
+    if (isCancelledByUndo(known, said)) return mention(known, said, reasons);
+    if (known.answered case final answered?
+        when answered.reopened &&
+            !said.message.sentAt.isAfter(answered.until)) {
+      return mention(known, said, reasons);
+    }
+    if (known.hasOwnDate) {
+      mention(known, said, [...reasons, 'your own date stays']);
+      known.countChange(said.message);
+      return askDates(known, said, QuestionKind.ownDateChanged, const {});
+    }
+    record(known, said, null, reasons);
+    addStep(known, said, ChangeKind.cancellation, null, applied: true);
     known
-      ..record(said.message, said.position, null, reasons)
       ..countChange(said.message)
       ..forgetStated();
     known.deadline = known.deadline.copyWith(status: DeadlineStatus.cancelled);
@@ -223,15 +380,22 @@ class DeadlineBook {
   }
 
   /// [known] is cancelled already, and [said] says so again.
-  void cancelAgain(TrackedDeadline known, Said said) => known.record(
-    said.message,
-    said.position,
-    null,
-    const ['cancelled again'],
-  );
+  void cancelAgain(TrackedDeadline known, Said said) {
+    if (leaveOut(known, said)) return;
+    record(known, said, null, const ['cancelled again']);
+    addStep(known, said, ChangeKind.cancellation, null, applied: false);
+  }
 
   void postpone(TrackedDeadline known, Said said, List<String> reasons) {
+    if (leaveOut(known, said)) return;
     mention(known, said, reasons);
+    addStep(
+      known,
+      said,
+      ChangeKind.postponement,
+      null,
+      applied: !known.deadline.flags.contains(DeadlineFlag.postponedNoDate),
+    );
     known
       ..countChange(said.message)
       ..forgetStated();
@@ -241,11 +405,14 @@ class DeadlineBook {
   }
 
   /// Adds to the history without changing anything.
-  void mention(TrackedDeadline known, Said said, List<String> reasons) =>
-      known.record(said.message, said.position, known.deadline.due, reasons);
+  void mention(TrackedDeadline known, Said said, List<String> reasons) {
+    if (leaveOut(known, said)) return;
+    record(known, said, known.deadline.due, reasons);
+  }
 
   /// Gives [known] the number that came with a later announcement.
-  void addNumber(TrackedDeadline known, int number) {
+  void addNumber(TrackedDeadline known, Said said, int number) {
+    if (isUndone(known, said)) return;
     final deadline = known.deadline;
     final topic = withNumber(deadline.topic, number);
     known.deadline = deadline.copyWith(
@@ -262,6 +429,14 @@ class DeadlineBook {
     QuestionKind kind,
     Set<DueDate> dates,
   ) {
+    if (known.isDismissed || isUndone(known, said)) return;
+    // The student said that it is other work, and it becomes that.
+    if (said.clause.type == MessageClass.newDeadline &&
+        edits.isAnsweredNew(clauseIdOf(said))) {
+      return;
+    }
+    links.add(said, known.deadline.id, isJoined: false);
+    if (isAnswered(known, said, dates)) return;
     final id = known.deadline.id;
     final open = questions.datesOf(id, kind);
     final standing = {
@@ -307,18 +482,29 @@ class DeadlineBook {
     DueDate? proposed,
     DueDate? alternative,
     String? subjectWord,
-  }) => questions.add(
-    _question(
-      said,
-      kind,
-      deadlineIds,
-      proposed: proposed,
-      alternative: alternative,
-      subjectWord: subjectWord,
-    ),
-    said.message,
-    said.clause,
-  );
+  }) {
+    final ids = [
+      for (final id in deadlineIds)
+        if (tracked[id] case final known?
+            when !known.isDismissed && !isUndone(known, said))
+          id,
+    ];
+    if (ids.isEmpty && deadlineIds.isNotEmpty && !mayBeNew.contains(kind)) {
+      return;
+    }
+    questions.add(
+      _question(
+        said,
+        kind,
+        ids,
+        proposed: proposed,
+        alternative: alternative,
+        subjectWord: subjectWord,
+      ),
+      said.message,
+      said.clause,
+    );
+  }
 }
 
 const announcedAgain = ['same subject, kind and number as announced'];
@@ -331,7 +517,7 @@ Question _question(
   DueDate? alternative,
   String? subjectWord,
 }) => Question(
-  id: '${said.message.id}#${said.index}?',
+  id: questionId(clauseIdOf(said)),
   kind: kind,
   messageId: said.message.id,
   deadlineIds: deadlineIds,

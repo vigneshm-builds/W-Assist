@@ -149,8 +149,9 @@ enum DeadlineStatus { open, cancelled, dismissed }
 
 enum DeadlineFlag { checkDate, postponedNoDate, sourceDeleted }
 
-/// One thing a message did to a deadline.
+/// One thing a message or the student did to a deadline.
 class HistoryEntry {
+  /// Both empty for what the student did.
   final String messageId;
   final String sender;
   final DateTime at;
@@ -325,10 +326,141 @@ class Question {
 
 /// Something the student did to the list. Kept apart from the messages, so
 /// importing again never loses it.
+///
+/// A deadline is named by the id it had when the student made the edit. The
+/// edit still belongs to it when an older message is imported later and gives
+/// the deadline another id. An edit that fits nothing has no effect.
 sealed class StudentEdit {
   final DateTime madeAt;
 
   const StudentEdit({required this.madeAt});
+
+  /// What tells this edit from another of its kind made at the same time.
+  List<Object?> get _content;
+
+  @override
+  bool operator ==(Object other) =>
+      other is StudentEdit &&
+      other.runtimeType == runtimeType &&
+      other.madeAt == madeAt &&
+      _sameList(other._content, _content);
+
+  @override
+  int get hashCode =>
+      Object.hash(runtimeType, madeAt, Object.hashAll(_content));
+
+  @override
+  String toString() => '$runtimeType($madeAt, ${_content.join(', ')})';
+}
+
+/// The student marked a deadline as done, or not done after all.
+class Tick extends StudentEdit {
+  final String deadlineId;
+  final bool ticked;
+
+  const Tick({
+    required super.madeAt,
+    required this.deadlineId,
+    required this.ticked,
+  });
+
+  @override
+  List<Object?> get _content => [deadlineId, ticked];
+}
+
+/// The student gave a deadline a date. It stays until the student changes it;
+/// a message with another one only raises a question.
+class SetDate extends StudentEdit {
+  final String deadlineId;
+  final DueDate due;
+
+  const SetDate({
+    required super.madeAt,
+    required this.deadlineId,
+    required this.due,
+  });
+
+  @override
+  List<Object?> get _content => [deadlineId, due];
+}
+
+/// "Not a deadline". It leaves the list and does not come back.
+class Dismiss extends StudentEdit {
+  final String deadlineId;
+
+  const Dismiss({required super.madeAt, required this.deadlineId});
+
+  @override
+  List<Object?> get _content => [deadlineId];
+}
+
+/// The student undid what a message, and those that repeated it, did to a
+/// deadline.
+class UndoChange extends StudentEdit {
+  final String deadlineId;
+  final String messageId;
+
+  const UndoChange({
+    required super.madeAt,
+    required this.deadlineId,
+    required this.messageId,
+  });
+
+  @override
+  List<Object?> get _content => [deadlineId, messageId];
+}
+
+/// The student said which deadline a message is about: [deadlineId], a new one
+/// when [isNew], or none when neither is given.
+class AnswerDeadline extends StudentEdit {
+  final String questionId;
+  final String? deadlineId;
+  final bool isNew;
+
+  const AnswerDeadline({
+    required super.madeAt,
+    required this.questionId,
+    required this.deadlineId,
+    required this.isNew,
+  });
+
+  @override
+  List<Object?> get _content => [questionId, deadlineId, isNew];
+}
+
+/// The student said which date is right for the deadline of a question.
+class AnswerDate extends StudentEdit {
+  final String questionId;
+  final DueDate due;
+
+  const AnswerDate({
+    required super.madeAt,
+    required this.questionId,
+    required this.due,
+  });
+
+  @override
+  List<Object?> get _content => [questionId, due];
+}
+
+/// A deadline the student added. Messages can change it like any other.
+class AddByHand extends StudentEdit {
+  /// The id of the new deadline, chosen by the app.
+  final String id;
+  final String groupId;
+  final String title;
+  final DueDate due;
+
+  const AddByHand({
+    required super.madeAt,
+    required this.id,
+    required this.groupId,
+    required this.title,
+    required this.due,
+  });
+
+  @override
+  List<Object?> get _content => [id, groupId, title, due];
 }
 
 /// Everything the engine knows after reading the messages.
