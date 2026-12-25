@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:deadline_engine/src/announcement.dart';
 import 'package:deadline_engine/src/model.dart';
 import 'package:test/test.dart';
 
@@ -27,6 +28,22 @@ void main() {
         final shuffled = [...messages, ...part]..shuffle(random);
         expect(run(shuffled, [edit, edit]), result, reason: story);
         _expectHeld(edit, before, result, story);
+        _expectOthersKept(edit, before, run(messages), result, story);
+      }
+    }
+  });
+
+  test('an older message never takes an edit to what was kept', () {
+    for (var seed = 0; seed < 60; seed++) {
+      final random = Random(seed);
+      final chat = _similar(random);
+      final part = chat.sublist(1 + random.nextInt(2));
+      final before = run(part);
+      for (final edit in _edits(before, chat.last.sentAt, random)) {
+        final story = [for (final m in chat) '$m', '$edit'].join('\n');
+        final result = run(chat, [edit]);
+        _expectHeld(edit, before, result, story);
+        _expectOthersKept(edit, before, run(chat), result, story);
       }
     }
   });
@@ -69,6 +86,8 @@ List<ChatMessage> _chat(Random random) {
           'DBMS assignment',
           'DBMS quiz',
           'OS record',
+          'Assignment 2',
+          'Quiz',
         ]);
         final day = 5 + random.nextInt(11);
         final text = pick([
@@ -85,6 +104,24 @@ List<ChatMessage> _chat(Random random) {
         ]);
         return say(text, time, by: pick(['Arun', 'Bala', 'Priya']), id: 'm$i');
       }(),
+  ];
+}
+
+/// Announcements that can all be of the same work or not.
+List<ChatMessage> _similar(Random random) {
+  T pick<T>(List<T> from) => from[random.nextInt(from.length)];
+  final works = pick([
+    ['Quiz', 'DBMS quiz'],
+    ['Assignment 2', 'DBMS assignment 2', 'DBMS assignment'],
+  ]);
+  return [
+    for (var i = 0; i < 4; i++)
+      say(
+        '${pick(works)} due ${pick(['9 Jan', '9 Jan', '12 Jan', 'next Friday'])}',
+        at(3 + i),
+        by: pick(['Arun', 'Bala', 'Priya']),
+        id: 'm$i',
+      ),
   ];
 }
 
@@ -115,6 +152,42 @@ List<StudentEdit> _edits(ReplayResult shown, DateTime seen, Random random) {
             isNew: false,
           ),
   ];
+}
+
+/// What was listed [before] and not edited must still be covered in [result],
+/// unless the import [alone] already changed it.
+void _expectOthersKept(
+  StudentEdit edit,
+  ReplayResult before,
+  ReplayResult alone,
+  ReplayResult result,
+  String story,
+) {
+  List<String> askedBy(String questionId) =>
+      before.questions.singleWhere((q) => q.id == questionId).deadlineIds;
+  final edited = switch (edit) {
+    Tick(:final deadlineId) ||
+    SetDate(:final deadlineId) ||
+    Dismiss(:final deadlineId) ||
+    UndoChange(:final deadlineId) => [deadlineId],
+    AnswerDeadline(:final questionId, :final deadlineId) =>
+      deadlineId == null ? askedBy(questionId) : [deadlineId],
+    AnswerDate(:final questionId) => askedBy(questionId),
+    AddByHand() => const <String>[],
+  };
+  bool isCovered(Deadline kept, ReplayResult by) => by.deadlines.any(
+    (d) =>
+        (d.id == kept.id ||
+            d.messageIds.any(kept.messageIds.contains) ||
+            sameWork(d.topic, kept.topic)) &&
+        !d.ticked &&
+        (d.status == kept.status || d.status == DeadlineStatus.open) &&
+        d.reminderDates.contains(kept.due),
+  );
+  for (final kept in before.deadlines) {
+    if (edited.contains(kept.id) || !isCovered(kept, alone)) continue;
+    expect(isCovered(kept, result), isTrue, reason: 'lost $kept\n$story');
+  }
 }
 
 void _expectHeld(

@@ -128,11 +128,8 @@ class GroupReplay {
     var repeated = fits.where((t) => _reads(reading, t.deadline.due)).toList();
     if (fits.isEmpty) repeated = _lessNamed(said, reading);
     final isEdited = _book.edits.haveEdited(clauseIdOf(said));
-    if (isEdited) {
-      final same = repeated.isEmpty ? fits : repeated;
-      if (same.length != 1 || !_isSurelySame(same.single, said, reading)) {
-        return _book.create(said, reading);
-      }
+    if (_standsApart(said, reading, repeated.isEmpty ? fits : repeated)) {
+      return _book.create(said, reading);
     }
     if (repeated.isNotEmpty) return _repeat(repeated, said, reading);
     if (!isEdited &&
@@ -150,21 +147,53 @@ class GroupReplay {
     _redate(fits.single, said, reading);
   }
 
-  /// Whether [said], which the student edited as a deadline of its own, is just
-  /// a later announcement of [known]. If an older message only makes that
-  /// likely, the edit must not reach what else [known] stands for: the student
-  /// may have kept that, or never seen it.
-  bool _isSurelySame(TrackedDeadline known, Said said, DateReading reading) {
+  /// Whether [said] stays a deadline of its own although [others] seem to be
+  /// the same work, as the student saw it on its own when making an edit.
+  ///
+  /// An older message, or an answer, can join the two later. Unless they are
+  /// surely the same the edit must not reach what else the other stands for:
+  /// the student may have kept that, or never seen it.
+  bool _standsApart(
+    Said said,
+    DateReading reading,
+    List<TrackedDeadline> others,
+  ) {
+    final id = clauseIdOf(said);
+    if (_book.edits.haveEdited(id)) {
+      return others.length != 1 || !_isSurelySame(others.single, said, reading);
+    }
+    // Only with two dates does it ask for its own date, and could it lose one
+    // to a deadline that has the other.
+    if (reading.alternative == null || others.isEmpty) return false;
+    // With a single name the other is the deadline that was asked about. With
+    // more, one of them may have been listed on its own.
+    if (_book.edits.dateFor(id) != null &&
+        (others.length > 1 || others.single.announcedAs.length > 1)) {
+      return true;
+    }
+    return others.every((t) => _book.wasMadeAfter(t, said));
+  }
+
+  bool _isCalled(Said said, ({Topic topic, String title}) name) {
     final Clause(:topic, :text) = said.clause;
-    final title = _lexicon.normalise(titleOf(topic, text));
-    final isCalledTheSame = known.announcedAs.every(
-      (a) => a.topic == topic && _lexicon.normalise(a.title) == title,
-    );
-    if (!isCalledTheSame) return false;
+    return name.topic == topic &&
+        _lexicon.normalise(name.title) ==
+            _lexicon.normalise(titleOf(topic, text));
+  }
+
+  /// Whether [said] is just a later announcement of [known] and of nothing
+  /// else.
+  bool _isSurelySame(TrackedDeadline known, Said said, DateReading reading) {
+    final topic = said.clause.topic;
+    final Deadline(:id, :history) = known.deadline;
+    if (!known.announcedAs.every((a) => _isCalled(said, a)) ||
+        _book.questions.hasDoubtful(id, founderId: history.first.messageId)) {
+      return false;
+    }
     if (_reads(reading, known.deadline.due)) return true;
     return topic.number != null &&
         reading.alternative == null &&
-        known.deadline.history.first.at != said.message.sentAt &&
+        history.first.at != said.message.sentAt &&
         !known.isOldNews(said.message, reading.due) &&
         known.disagreeing(said.message, reading.due).isEmpty;
   }

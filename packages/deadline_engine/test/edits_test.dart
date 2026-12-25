@@ -459,8 +459,11 @@ void main() {
       final older = say('DBMS assignment 1 due 14 Jan', at(3), id: 'older');
       final edits = [dismiss('second#0'), tick('first#0', when: at(5, 21))];
       final result = run([older, first, second], edits);
-      expect(result.deadlines.single.id, 'older#0');
-      expect(run([older, first, second], [edits.first]).deadlines, isEmpty);
+      expect(titled(result, 'DBMS assignment').ticked, isTrue);
+      // Never edited, so it stays, now under the name of the older one.
+      expect(listed(run([older, first, second], [edits.first])), [
+        'DBMS assignment 1: 14',
+      ]);
     });
 
     test('takes the questions about it away', () {
@@ -624,6 +627,19 @@ void main() {
         expect(result.questions, isEmpty);
       });
 
+      test('wins over dates set before and after its message', () {
+        final result = run(
+          [a1, due10, vague],
+          [
+            setDate('a2#0', jan(9), when: at(4, 20)),
+            setDate('a2#0', jan(12), when: at(5, 19)),
+            choose(question, deadline: 'a2#0', when: at(5, 21)),
+          ],
+        );
+        expect(titled(result, 'DBMS assignment 2').due, jan(8));
+        expect(result.questions, isEmpty);
+      });
+
       test('cancels', () {
         final off = say('DBMS assignment cancelled', at(5), id: 'off');
         for (final setAt in [at(4, 20), at(5, 19)]) {
@@ -657,6 +673,23 @@ void main() {
         expect(titled(result, 'DBMS assignment 2').due, jan(8));
         expect(result.questions, isEmpty);
       });
+    });
+
+    test('as new leaves what else was listed', () {
+      for (final other in ['OS assignment', 'OS assignment 2']) {
+        final chat = [
+          say('OS assignment 2 moved to 15 Jan', at(4), id: 'new'),
+          say('$other due next Friday', at(4, 19), by: 'Bala', id: 'kept'),
+          say('$other due next Friday', at(4, 20), by: 'Priya'),
+        ];
+        expect(run(chat).deadlines.single.reminderDates, [jan(8), jan(15)]);
+        final result = run(chat, [choose('new#0?', isNew: true)]);
+        expect(
+          {for (final d in result.deadlines) d.id: d.due},
+          {'new#0': jan(15), 'kept#0': jan(8)},
+          reason: other,
+        );
+      }
     });
 
     test('settles whether an announcement is new', () {
@@ -763,6 +796,32 @@ void main() {
       expect(listed(result), ['DBMS assignment 2: 12']);
     });
 
+    test('moves the deadline although the message named less', () {
+      final chat = [
+        say('DBMS assignment 2 due 9 Jan', at(4), id: 'two'),
+        say('DBMS assignment due next Friday', at(5), by: 'Bala', id: 'next'),
+      ];
+      expect(run(chat).questions.single.deadlineIds, ['two#0']);
+      final result = run(chat, [answer('next#0?', jan(15))]);
+      expect(listed(result), ['DBMS assignment 2: 15']);
+      expect(result.questions, isEmpty);
+    });
+
+    test('of one entry leaves another that an older message joins', () {
+      final chat = [
+        say('DBMS assignment due 9 Jan', at(4), id: 'kept'),
+        say('DBMS assignment 2 due next Friday', at(5), by: 'Bala', id: 'two'),
+      ];
+      final older = say('DBMS assignment 2 due 9 Jan', at(3), id: 'older');
+      expect(run(chat).deadlines, hasLength(2));
+      final result = run([older, ...chat], [answer('two#0?', jan(15))]);
+      expect(
+        {for (final d in result.deadlines) d.id: d.due},
+        {'older#0': jan(9), 'two#0': jan(15)},
+      );
+      expect(result.questions, isEmpty);
+    });
+
     test('says which Friday was meant', () {
       final record = [say('OS record due next Friday', at(4), id: 'r')];
       final id = run(record).questions.single.id;
@@ -849,10 +908,13 @@ void main() {
       expect(titled(result, 'DBMS assignment 2').ticked, isFalse);
     });
 
-    test('an edit stays when its message loses a line', () {
-      final edited = say('OS record due 7 Jan', at(4), id: 'list');
-      final result = run([edited], [tick('list#1')]);
-      expect(result.deadlines.single.ticked, isTrue);
+    test('an edit of a line that is gone never hides another line', () {
+      final left = [say('OS record due 7 Jan', at(4), id: 'list')];
+      expect(run(left, [tick('list#1')]), run(left));
+      expect(run(left, [dismiss('list#1')]), run(left));
+      // Which line it was cannot be told, so only an earlier date counts.
+      expect(run(left, [setDate('list#1', jan(9))]), run(left));
+      expect(listed(run(left, [setDate('list#1', jan(5))])), ['OS record: 5']);
     });
 
     test('an edited deadline stays when an older one makes it doubtful', () {
@@ -865,6 +927,239 @@ void main() {
       final again = run([a2, older, later], [setDate('later#0', jan(12))]);
       expect(listed(again), listed(result));
     });
+  });
+
+  group('an older message that joins two entries', () {
+    for (final (short, full) in [
+      ('Quiz on 9 Jan', 'DBMS quiz on 9 Jan'),
+      ('Assignment 2 due 9 Jan', 'DBMS assignment 2 due 9 Jan'),
+    ]) {
+      final chat = [
+        say(short, at(4), id: 'n'),
+        say(full, at(5), by: 'Priya', id: 'd'),
+      ];
+      final all = [say(full, at(3), by: 'Bala', id: 'o'), ...chat];
+      final title = full.split(RegExp(' (on|due) ')).first;
+
+      test('leaves the one that the student kept: $full', () {
+        expect(run(chat).deadlines, hasLength(2));
+        for (final id in ['n#0', 'd#0']) {
+          final result = run(all, [dismiss(id)]);
+          expect(listed(result), ['$title: 9'], reason: id);
+
+          final moved = say('$title moved to 8 Jan', at(6), by: 'Chitra');
+          // Taken over, or asked about.
+          final later = run([...all, moved], [dismiss(id)]);
+          expect(
+            later.deadlines.single.reminderDates,
+            contains(jan(8)),
+            reason: id,
+          );
+        }
+        expect(run(all, [dismiss('n#0'), dismiss('d#0')]).deadlines, isEmpty);
+      });
+
+      test('ticks and dates only the edited one: $full', () {
+        for (final id in ['n#0', 'd#0']) {
+          final ticked = run(all, [tick(id)]).deadlines;
+          expect(ticked.where((d) => d.ticked), hasLength(1), reason: id);
+          expect(ticked.where((d) => !d.ticked), hasLength(1), reason: id);
+
+          final dated = run(all, [setDate(id, jan(12))]);
+          expect(
+            [for (final d in dated.deadlines) d.due],
+            unorderedEquals([jan(9), jan(12)]),
+            reason: id,
+          );
+        }
+      });
+
+      test('an edit after the import is about both: $full', () {
+        expect(run(all).deadlines.single.id, 'o#0');
+        expect(run(all, [dismiss('o#0')]).deadlines, isEmpty);
+        expect(run(all, [tick('o#0')]).deadlines.single.ticked, isTrue);
+        expect(listed(run(all, [setDate('o#0', jan(12))])), ['$title: 12']);
+      });
+    }
+
+    test('does not take a kept one along that it makes a question', () {
+      final chat = [
+        say('OS assignment due 11 Jan', at(4), id: 'kept'),
+        say('OS assignment 2 due 14 Jan', at(5), by: 'Bala', id: 'two'),
+      ];
+      expect(run(chat).deadlines, hasLength(2));
+      final older = say('OS assignment 2 due 9 Jan', at(3), id: 'older');
+      final result = run([older, ...chat], [dismiss('two#0')]);
+      expect(listed(result), ['OS assignment 2: 9']);
+      expect(result.deadlines.single.reminderDates, [jan(9), jan(11)]);
+    });
+
+    test('is itself not hidden with work that names nothing', () {
+      final fee = say('Submit the form by 9 Jan', at(4), id: 'fee');
+      final older = say('Submit the photo by 9 Jan', at(3), id: 'photo');
+      expect(listed(run([older, fee], [dismiss('fee#0')])), [
+        'Submit the photo by 9 Jan: 9',
+      ]);
+    });
+  });
+
+  group('an older message that makes an edited one a question', () {
+    final next = say('DBMS quiz due next Friday', at(5), id: 'w');
+
+    test('is not edited itself', () {
+      for (final older in ['DBMS quiz due 12 Jan', 'DBMS quiz 1 due 12 Jan']) {
+        final all = [say(older, at(3), id: 'o'), next];
+        final hidden = run(all, [dismiss('w#0')]);
+        expect(hidden.deadlines.single.id, 'o#0', reason: older);
+        expect(hidden.deadlines.single.due, jan(12), reason: older);
+
+        final ticked = run(all, [tick('w#0')]).deadlines;
+        expect(
+          {for (final d in ticked) d.id: d.ticked},
+          {'o#0': false, 'w#0': true},
+          reason: older,
+        );
+
+        final dated = run(all, [setDate('w#0', jan(7))]).deadlines;
+        expect(
+          {for (final d in dated) d.id: d.due},
+          {'o#0': jan(12), 'w#0': jan(7)},
+          reason: older,
+        );
+      }
+    });
+
+    test('can be edited after the import', () {
+      final all = [say('DBMS quiz due 12 Jan', at(3), id: 'o'), next];
+      expect(run(all, [dismiss('o#0')]).deadlines, isEmpty);
+      expect(listed(run(all, [setDate('o#0', jan(11))])), ['DBMS quiz: 11']);
+    });
+
+    test('is not hidden when both dates were just given', () {
+      final all = [
+        say('DBMS quiz due 12 Jan', at(4), id: 'o'),
+        say('DBMS quiz due 10 Jan', at(4, 20), by: 'Priya', id: 'w'),
+      ];
+      expect(listed(run(all, [dismiss('w#0')])), ['DBMS quiz: 12']);
+    });
+  });
+
+  group('an older message that joins an answered question', () {
+    test('does not ask again which Friday was meant', () {
+      final record = say('OS record due next Friday', at(5), id: 'r');
+      final older = say('OS record due 8 Jan', at(4), id: 'old');
+      for (final chat in [
+        [record],
+        [older, record],
+      ]) {
+        final result = run(chat, [answer('r#0?', jan(8))]);
+        expect(listed(result), ['OS record: 8']);
+        expect(result.questions, isEmpty);
+        expect(result.deadlines.single.reminderDates, [jan(8)]);
+      }
+      // The later one may be other work.
+      final later = run([older, record], [answer('r#0?', jan(15))]);
+      expect(listed(later), ['OS record: 8']);
+      expect(later.deadlines.single.reminderDates, [jan(8), jan(15)]);
+      // Asked with both imported already.
+      expect(kinds(run([older, record])), [QuestionKind.newOrChange]);
+      final whole = run([older, record], [choose('r#0?')]);
+      expect(whole.questions, isEmpty);
+    });
+
+    final works = [
+      say('DBMS assignment 1 due 12 Jan', at(3), id: 'a1'),
+      say('DBMS assignment 2 due 13 Jan', at(3), id: 'a2'),
+    ];
+
+    test('keeps the picked cancellation', () {
+      final off = say('Assignment cancelled', at(5), id: 'off');
+      final older = say('Assignment postponed', at(4), by: 'Bala', id: 'old');
+      final edits = [choose('off#0?', deadline: 'a2#0')];
+      for (final chat in [
+        [...works, off],
+        [...works, older, off],
+      ]) {
+        final result = run(chat, edits);
+        expect(
+          titled(result, 'DBMS assignment 2').status,
+          DeadlineStatus.cancelled,
+        );
+        expect(titled(result, 'DBMS assignment 1').status, DeadlineStatus.open);
+        expect(result.questions, isEmpty);
+      }
+      // Asked with both imported already: one question, one answer.
+      final whole = [...works, older, off];
+      expect(run(whole).questions.single.id, 'old#0?');
+      final result = run(whole, [choose('old#0?', deadline: 'a2#0')]);
+      expect(result.questions, isEmpty);
+    });
+
+    test('keeps the picked extension', () {
+      final two = say('Assignment extended by 2 days', at(5), id: 'two');
+      final one = say(
+        'Assignment extended by 1 day',
+        at(4),
+        by: 'Bala',
+        id: 'one',
+      );
+      final edits = [choose('two#0?', deadline: 'a2#0')];
+      for (final chat in [
+        [...works, two],
+        [...works, one, two],
+      ]) {
+        final result = run(chat, edits);
+        expect(titled(result, 'DBMS assignment 2').due, jan(15));
+        expect(titled(result, 'DBMS assignment 1').due, jan(12));
+        expect(result.questions, isEmpty);
+      }
+    });
+
+    test('settles a late extension with another date', () {
+      final late = say('DBMS assignment 2 moved to 15 Jan', at(14), id: 'late');
+      final older = say('DBMS assignment 2 due 13 Jan', at(2), id: 'old');
+      expect(kinds(run([works.last, late])), [QuestionKind.lateExtension]);
+      for (final (chat, id) in [
+        ([works.last, late], 'a2#0'),
+        ([older, works.last, late], 'a2#0'),
+        ([older, works.last, late], 'old#0'),
+      ]) {
+        for (final edit in [
+          answer('late#0?', jan(16), when: at(14, 20)),
+          setDate(id, jan(16), when: at(14, 20)),
+        ]) {
+          final result = run(chat, [edit]);
+          expect(listed(result), ['DBMS assignment 2: 16'], reason: '$edit');
+          expect(result.questions, isEmpty, reason: '$edit');
+          expect(result.deadlines.single.reminderDates, [jan(16)]);
+        }
+      }
+      // A date that had passed already says nothing about the extension.
+      final old = run(
+        [works.last, late],
+        [setDate('a2#0', jan(12), when: at(14, 20))],
+      );
+      expect(kinds(old), [QuestionKind.lateExtension]);
+    });
+  });
+
+  test('an edit that is ignored counts for no other deadline', () {
+    final record = say('OS record due next Friday', at(4), id: 'r');
+    final edits = [answer('r#0?', jan(15), when: at(5, 21))];
+    for (final ignored in [
+      tick('gone#0'),
+      setDate('gone#0', jan(9)),
+      dismiss('gone#0'),
+      undo('gone#0', 'gone'),
+      choose('gone#0?'),
+      answer('gone#0?', jan(9)),
+    ]) {
+      expect(
+        run([record], [ignored, ...edits]),
+        run([record], edits),
+        reason: '$ignored',
+      );
+    }
   });
 
   group('a deadline added by hand', () {
