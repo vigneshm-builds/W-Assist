@@ -228,6 +228,9 @@ class GroupReplay {
       }
       return;
     }
+    if (_justMovedTo(said) case final known?) {
+      return _book.mention(known, said, const ['gives the date it moved to']);
+    }
     final reading = said.clause.date;
     switch (_match(said)) {
       case Winner(:final candidate):
@@ -247,6 +250,25 @@ class GroupReplay {
         if (reading == null) return;
         _book.askAbout(said, QuestionKind.newOrChange, const [], reading);
     }
+  }
+
+  /// The one deadline whose recent move "Yes extended to Friday" repeats, or
+  /// null. "Preponed" does not repeat a move to a later date.
+  TrackedDeadline? _justMovedTo(Said said) {
+    final Clause(:type, date: reading, :oldDate) = said.clause;
+    if (type != MessageClass.change ||
+        reading == null ||
+        reading.alternative != null ||
+        oldDate != null ||
+        !_namesNothing(said)) {
+      return null;
+    }
+    final preponed = _has('movedEarlier', said);
+    final moved = [
+      for (final t in _current(said, (d) => _reads(reading, d.due)))
+        if (t.justMoved(said.message) && !(preponed && t.movedLater)) t,
+    ];
+    return moved.length == 1 ? moved.single : null;
   }
 
   /// What a second "quiz cancelled" repeats. A cancelled deadline can no longer

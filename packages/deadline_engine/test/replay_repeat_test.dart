@@ -5,6 +5,95 @@ import 'replay_helpers.dart';
 
 /// News that comes twice, and news that only looks like it.
 void main() {
+  group('a change that names no work', () {
+    final a2 = say('DBMS assignment 2 due 6 Jan', at(4, 9));
+    final moved = say(
+      'DBMS assignment 2 extended to Friday',
+      at(4, 12),
+      by: 'Priya',
+    );
+    ReplayResult after(
+      String text, {
+      List<ChatMessage> others = const [],
+      int hour = 13,
+      int day = 4,
+    }) => run([a2, ...others, moved, say(text, at(day, hour), by: 'Bala')]);
+
+    test('confirms a recent move to its date', () {
+      for (final text in [
+        'Yes extended to Friday',
+        'Yes moved to 8 Jan',
+        'Yes postponed to Friday',
+        'Yeah its on friday',
+        'Friday ku maathitanga',
+      ]) {
+        final result = after(text);
+        expect(result.questions, isEmpty, reason: text);
+        expect(listed(result), ['DBMS assignment 2: 8'], reason: text);
+      }
+    });
+
+    test('means the one of two that just moved there', () {
+      for (final day in [7, 8, 14]) {
+        final result = after(
+          'Yes extended to Friday',
+          others: [say('OS record due $day Jan', at(4, 10))],
+        );
+        expect(result.questions, isEmpty, reason: '$day Jan');
+        expect(titled(result, 'OS record').due, jan(day));
+      }
+    });
+
+    test('asks when two just moved there', () {
+      final result = after(
+        'Yes extended to Friday',
+        others: [
+          say('OS record due 7 Jan', at(4, 10)),
+          say('OS record extended to Friday', at(4, 11)),
+        ],
+      );
+      expect(kinds(result), [QuestionKind.whichDeadline]);
+    });
+
+    test('asks when it says something else', () {
+      for (final text in [
+        'Yes extended to Monday',
+        'Yes extended to 9 Jan',
+        'Yes extended to Friday 5 pm',
+        'Yes preponed to Friday',
+      ]) {
+        expect(kinds(after(text)), [QuestionKind.whichDeadline], reason: text);
+      }
+    });
+
+    test('asks when the move is no longer recent', () {
+      expect(kinds(after('Extended to Friday', day: 6)), [
+        QuestionKind.whichDeadline,
+      ]);
+    });
+
+    test('settles no dispute', () {
+      final result = run([
+        a2,
+        moved,
+        say('No extension for DBMS assignment 2', at(4, 13), by: 'Bala'),
+        say('Yes extended to Friday', at(4, 14), by: 'Chitra'),
+      ]);
+      expect(kinds(result), [QuestionKind.conflict]);
+      expect(result.deadlines.single.reminderDates, [jan(6), jan(8)]);
+    });
+
+    test('leaves its sender free to deny the move', () {
+      final result = run([
+        a2,
+        moved,
+        say('Yes extended to Friday', at(4, 13), by: 'Bala'),
+        say('DBMS assignment 2 not extended', at(4, 14), by: 'Bala'),
+      ]);
+      expect(kinds(result), [QuestionKind.conflict]);
+    });
+  });
+
   final a2 = say('DBMS assignment 2 due 6 Jan', at(4));
 
   group('one message that changes and announces', () {

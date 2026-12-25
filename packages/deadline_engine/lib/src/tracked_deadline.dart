@@ -99,6 +99,18 @@ class TrackedDeadline {
   bool wasJustDue(ChatMessage message, DueDate date) =>
       _stated.any((s) => _isSoonAfter(s, message) && agree(date, s.before.due));
 
+  /// Whether the current date comes from a move shortly before [message].
+  bool justMoved(ChatMessage message) => switch (lastMove) {
+    final move? => _isSoonAfter(move, message),
+    null => false,
+  };
+
+  /// Whether the last move was to a later date.
+  bool get movedLater => switch (lastMove) {
+    final move? => move.date.compareTo(move.before.due) > 0,
+    null => false,
+  };
+
   /// The date [message] goes back to by denying a recent move to a later date
   /// without naming one. Null when nothing was moved.
   ///
