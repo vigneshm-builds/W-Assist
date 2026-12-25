@@ -3,15 +3,14 @@ library;
 
 import 'announcement.dart';
 import 'clause.dart';
+import 'clause_links.dart';
 import 'date_reader.dart';
 import 'matcher.dart';
 import 'model.dart';
 import 'open_questions.dart';
 import 'student_edits.dart';
+import 'student_word.dart';
 import 'tracked_deadline.dart';
-
-/// One clause at its place in the chat.
-typedef Said = ({ChatMessage message, Clause clause, int index, int position});
 
 /// A question the student answered, and the deadline that came of it.
 typedef AnsweredChoice = ({
@@ -21,7 +20,14 @@ typedef AnsweredChoice = ({
   TrackedDeadline? chosen,
 });
 
-String clauseIdOf(Said said) => '${said.message.id}#${said.index}';
+/// A deadline as an answer found it: its revision, and how many clauses and
+/// edits had come until then.
+typedef AnsweredAt = ({
+  TrackedDeadline known,
+  int revision,
+  int events,
+  bool isChosen,
+});
 
 /// The deadlines and open questions of one group. It carries out what
 /// `GroupReplay` decides, and keeps dates, history and questions in step.
@@ -34,14 +40,16 @@ class DeadlineBook {
   /// Reads what a title given by the student is about.
   final Topic Function(String title) topicOf;
 
-  /// The ids of the deadlines that each clause was about.
-  final _aboutClause = <String, Set<String>>{};
+  final links = ClauseLinks();
 
   /// The questions about which work was meant that the student answered.
   final answeredChoices = <AnsweredChoice>[];
 
-  /// How many clauses each message has.
-  final _clauseCounts = <String, int>{};
+  /// The answers that changed something, with the deadlines they were about.
+  final answered = <StudentEdit, List<AnsweredAt>>{};
+
+  /// How many clauses and edits came so far.
+  var events = 0;
 
   DeadlineBook(this.edits, {required this.topicOf});
 
@@ -58,48 +66,9 @@ class DeadlineBook {
     ];
   }
 
-  void open(ChatMessage message, int clauses) =>
-      _clauseCounts[message.id] = clauses;
-
   /// The deadline that an edit naming [id] belongs to: the one with this id, or
   /// else the only one that this clause was about.
-  TrackedDeadline? find(String id) {
-    if (tracked[id] case final known?) return known;
-    var about = _aboutClause[id];
-    final at = id.lastIndexOf('#');
-    if (about == null && at >= 0) {
-      final messageId = id.substring(0, at);
-      final index = int.tryParse(id.substring(at + 1));
-      final count = _clauseCounts[messageId];
-      // An edited message can have fewer clauses than it had.
-      if (index != null && count != null && index >= count) {
-        about = {
-          for (var i = 0; i < count; i++) ...?_aboutClause['$messageId#$i'],
-        };
-      }
-    }
-    return about?.length == 1 ? tracked[about!.single] : null;
-  }
-
-  /// How many links between clauses and deadlines there are.
-  int get links =>
-      _aboutClause.values.fold(0, (sum, about) => sum + about.length);
-
-  void _link(TrackedDeadline known, Said said) => _aboutClause
-      .putIfAbsent(clauseIdOf(said), () => {})
-      .add(known.deadline.id);
-
-  /// The clauses of the message with id [inMessage] that were about the
-  /// deadline with id [deadlineId].
-  Set<String> clausesAbout(String deadlineId, {required String inMessage}) => {
-    for (var i = 0; i < (_clauseCounts[inMessage] ?? 0); i++)
-      if (_aboutClause['$inMessage#$i']?.contains(deadlineId) ?? false)
-        '$inMessage#$i',
-  };
-
-  bool isOnlyAbout(String clauseId, String deadlineId) =>
-      _aboutClause[clauseId]?.length == 1 &&
-      _aboutClause[clauseId]!.single == deadlineId;
+  TrackedDeadline? find(String id) => tracked[id] ?? tracked[links.only(id)];
 
   /// Adds [said] to the history of [known] as having left it at [to].
   void record(
@@ -108,7 +77,7 @@ class DeadlineBook {
     DueDate? to,
     List<String> reasons,
   ) {
-    _link(known, said);
+    links.add(said, known.deadline.id);
     known.record(said.message, said.position, to, reasons);
   }
 
@@ -123,35 +92,9 @@ class DeadlineBook {
     clauseId: clauseIdOf(said),
     kind: kind,
     date: date,
+    due: applied && kind == ChangeKind.date ? date! : known.deadline.due,
     applied: applied,
   ));
-
-  /// Whether the student undid what [said] does to [known].
-  bool isUndone(TrackedDeadline known, Said said) => edits.undone.any(
-    (u) =>
-        (u.edit.messageId == said.message.id ||
-            u.clauseIds.contains(clauseIdOf(said))) &&
-        identical(find(u.deadlineId), known),
-  );
-
-  /// As [isUndone], and shows it in the history.
-  bool _leaveOut(TrackedDeadline known, Said said) {
-    if (!isUndone(known, said)) return false;
-    final mentionedAt = known.mentionedAt;
-    record(known, said, known.deadline.due, const ['undone by you']);
-    known.mentionedAt = mentionedAt;
-    return true;
-  }
-
-  /// Whether [said] is about nothing but a change that the student undid.
-  bool leaveOutClause(Said said) {
-    for (final u in edits.undone) {
-      if (!u.onlyAboutIt.contains(clauseIdOf(said))) continue;
-      final known = find(u.deadlineId);
-      if (known != null) return _leaveOut(known, said);
-    }
-    return false;
-  }
 
   void create(Said said, DateReading reading) {
     final (:message, :clause, index: _, :position) = said;
@@ -187,7 +130,7 @@ class DeadlineBook {
       position,
       datedBy: message.id,
     );
-    _link(tracked[id]!, said);
+    links.add(said, id);
     addStep(tracked[id]!, said, ChangeKind.date, reading.due, applied: true);
     settleDenials(clause.topic, reading.due);
     if (alternative == null) {
@@ -201,43 +144,6 @@ class DeadlineBook {
         alternative: alternative,
       );
     }
-  }
-
-  /// Adds a deadline as the student wrote it, unless its id is taken.
-  void addByHand(AddByHand edit, int position) {
-    final AddByHand(:id, :due) = edit;
-    if (tracked.containsKey(id)) return;
-    final topic = topicOf(edit.title);
-    tracked[id] = TrackedDeadline(
-      Deadline(
-        id: id,
-        groupId: edit.groupId,
-        topic: topic,
-        title: edit.title,
-        due: due,
-        status: DeadlineStatus.open,
-        ticked: false,
-        flags: const {},
-        reminderDates: [due],
-        history: [
-          HistoryEntry(
-            messageId: '',
-            sender: '',
-            at: edit.madeAt,
-            from: null,
-            to: due,
-            reasons: const ['added by you'],
-          ),
-        ],
-        messageIds: const {},
-        revision: 0,
-      ),
-      position,
-      datedBy: '',
-    );
-    if (!namesSubject(topic) && topic.kind == null) return;
-    settleDenials(topic, due);
-    questions.settleNew(topic, due);
   }
 
   /// Work about [topic] was announced for [date], which ends any doubt whether
@@ -266,16 +172,16 @@ class DeadlineBook {
     List<String> reasons, {
     bool counted = false,
   }) {
-    if (_leaveOut(known, said)) return;
+    if (leaveOut(known, said)) return;
     final (:message, :clause, index: _, position: _) = said;
     final before = known.deadline;
     final to = keepingTime(date, before.due);
     known.datedBy = message.id;
-    if (_keepsStudentsDate(known, said, to, reasons, counted: counted)) return;
+    if (keepsStudentsDate(known, said, to, reasons, counted: counted)) return;
     final others = known.disagreeing(message, to);
     if (others.isNotEmpty) return _conflict(known, said, to, others, reasons);
-    if (to.compareTo(before.due) > 0 && _wasDisputed(known, said)) {
-      return _keepDate(known, said, to, reasons, QuestionKind.conflict);
+    if (to.compareTo(before.due) > 0 && isLaterByUndo(known, said, to)) {
+      return keepDate(known, said, to, reasons, QuestionKind.conflict);
     }
     if (clause.type == MessageClass.newDeadline) {
       settleDenials(before.topic, to);
@@ -326,7 +232,7 @@ class DeadlineBook {
   /// Applies a change with a new date or a number of days, unless its date is
   /// unsure.
   void move(TrackedDeadline known, Said said, List<String> reasons) {
-    if (_leaveOut(known, said)) return;
+    if (leaveOut(known, said)) return;
     final deadline = known.deadline;
     final reading = said.clause.date;
     final days = said.clause.extendByDays;
@@ -364,72 +270,6 @@ class DeadlineBook {
     }
   }
 
-  /// Whether the student's own date, or answer, stands against [date]. If that
-  /// is news to the student, it becomes a question.
-  bool _keepsStudentsDate(
-    TrackedDeadline known,
-    Said said,
-    DueDate date,
-    List<String> reasons, {
-    required bool counted,
-  }) {
-    if (date == known.deadline.due) return false;
-    final sentAt = said.message.sentAt;
-    if (known.answered case final answered?) {
-      // The student has seen these dates. A plain date is news, though, when
-      // the question was only how to read one.
-      if (!sentAt.isAfter(answered.until) &&
-          (counted || answered.kind != QuestionKind.whichDate) &&
-          answered.dates.any((d) => agree(d, date))) {
-        mention(known, said, reasons);
-        return true;
-      }
-      if (!sentAt.isAfter(answered.until.add(conflictWindow))) {
-        _keepDate(known, said, date, reasons, QuestionKind.ownDateChanged);
-        return true;
-      }
-    }
-    if (!known.hasOwnDate) return false;
-    _keepDate(known, said, date, reasons, QuestionKind.ownDateChanged);
-    return true;
-  }
-
-  /// Whether the date in [said] was in a conflict that ended only because the
-  /// student undid the other side.
-  bool _wasDisputed(TrackedDeadline known, Said said) => edits.undone.any(
-    (u) =>
-        u.disputed.contains(clauseIdOf(said)) &&
-        identical(find(u.deadlineId), known),
-  );
-
-  /// Leaves [known] as it is and asks about [date].
-  void _keepDate(
-    TrackedDeadline known,
-    Said said,
-    DueDate date,
-    List<String> reasons,
-    QuestionKind kind,
-  ) {
-    final due = known.deadline.due;
-    final others = known.disagreeing(said.message, date);
-    record(known, said, due, [
-      ...reasons,
-      kind == QuestionKind.conflict
-          ? 'disagrees with a change you undid'
-          : 'your own date stays',
-    ]);
-    addStep(known, said, ChangeKind.date, date, applied: false);
-    known
-      ..countChange(said.message)
-      ..addStated((message: said.message, before: known.deadline, date: date));
-    askDates(known, said, kind, {
-      if (kind == QuestionKind.conflict) due,
-      date,
-      for (final o in others)
-        if (!agree(o.date, due)) o.date,
-    });
-  }
-
   /// Goes back to the date from before both messages and asks.
   void _conflict(
     TrackedDeadline known,
@@ -443,7 +283,6 @@ class DeadlineBook {
       ...reasons,
       'disagrees with another recent change',
     ]);
-    addStep(known, said, ChangeKind.date, date, applied: false);
     known
       ..countChange(said.message)
       ..lastMove = null;
@@ -455,6 +294,7 @@ class DeadlineBook {
           DeadlineFlag.sourceDeleted,
       },
     );
+    addStep(known, said, ChangeKind.date, date, applied: false);
     known.addStated((
       message: said.message,
       before: known.deadline,
@@ -469,7 +309,7 @@ class DeadlineBook {
   /// Announced with another date in the minute it was first announced. Nobody
   /// knows which came last, so the earlier date counts.
   void setEarlier(TrackedDeadline known, Said said, DueDate date) {
-    if (_leaveOut(known, said)) return;
+    if (leaveOut(known, said)) return;
     final (:message, :clause, index: _, position: _) = said;
     final due = known.deadline.due;
     final dates = [due, keepingTime(date, due)]..sort();
@@ -492,7 +332,7 @@ class DeadlineBook {
   }
 
   void cancel(TrackedDeadline known, Said said, List<String> reasons) {
-    if (_leaveOut(known, said)) return;
+    if (leaveOut(known, said)) return;
     if (known.answered case final answered?
         when answered.reopened &&
             !said.message.sentAt.isAfter(answered.until)) {
@@ -514,13 +354,13 @@ class DeadlineBook {
 
   /// [known] is cancelled already, and [said] says so again.
   void cancelAgain(TrackedDeadline known, Said said) {
-    if (_leaveOut(known, said)) return;
+    if (leaveOut(known, said)) return;
     record(known, said, null, const ['cancelled again']);
     addStep(known, said, ChangeKind.cancellation, null, applied: false);
   }
 
   void postpone(TrackedDeadline known, Said said, List<String> reasons) {
-    if (_leaveOut(known, said)) return;
+    if (leaveOut(known, said)) return;
     mention(known, said, reasons);
     addStep(
       known,
@@ -539,7 +379,7 @@ class DeadlineBook {
 
   /// Adds to the history without changing anything.
   void mention(TrackedDeadline known, Said said, List<String> reasons) {
-    if (_leaveOut(known, said)) return;
+    if (leaveOut(known, said)) return;
     record(known, said, known.deadline.due, reasons);
   }
 
@@ -563,8 +403,8 @@ class DeadlineBook {
     Set<DueDate> dates,
   ) {
     if (known.isDismissed || isUndone(known, said)) return;
-    _link(known, said);
-    if (_isAnswered(known, said, dates)) return;
+    links.add(said, known.deadline.id);
+    if (isAnswered(known, said, dates)) return;
     final id = known.deadline.id;
     final open = questions.datesOf(id, kind);
     final standing = {
@@ -588,18 +428,6 @@ class DeadlineBook {
       said.clause,
       all,
     );
-  }
-
-  /// Whether the student chose between these [dates] after seeing [said].
-  bool _isAnswered(TrackedDeadline known, Said said, Set<DueDate> dates) {
-    final answered = known.answered;
-    return answered != null &&
-        !said.message.sentAt.isAfter(answered.until) &&
-        dates.every(
-          (date) =>
-              agree(date, known.deadline.due) ||
-              answered.dates.any((d) => agree(d, date)),
-        );
   }
 
   void askAbout(

@@ -18,8 +18,9 @@ class UndoneChange {
   /// Those of [clauseIds] that were about no other deadline.
   final Set<String> onlyAboutIt;
 
-  /// Clauses whose date was disputed, so the deadline never took it over.
-  final Set<String> disputed;
+  /// The date that each other clause left the deadline at. Without the undone
+  /// change it must not become a later one unasked.
+  final Map<String, DueDate> datesLeft;
 
   /// The deadline's revision just before the undo.
   final int revision;
@@ -29,15 +30,14 @@ class UndoneChange {
     required this.deadlineId,
     required this.clauseIds,
     required this.onlyAboutIt,
-    required this.disputed,
+    required this.datesLeft,
     required this.revision,
   });
 }
 
 /// Edits for one replay. Their order in the list given never matters.
 class StudentEdits {
-  /// The edits that take effect when they were made, oldest first. Answers are
-  /// not among them: they take effect at the message in question.
+  /// The edits that take effect, oldest first.
   final List<StudentEdit> timed;
   final List<UndoneChange> undone;
 
@@ -48,12 +48,9 @@ class StudentEdits {
 
   /// Of [edits], which must be [inOrder], only the first [count] take effect.
   StudentEdits(List<StudentEdit> edits, this.undone, {int? count})
-    : timed = [
-        for (final edit in edits.take(count ?? edits.length))
-          if (edit is! AnswerDeadline && edit is! AnswerDate) edit,
-      ],
+    : timed = [...edits.take(count ?? edits.length)],
       _edited = {for (final edit in edits) ?_deadlineOf(edit)} {
-    for (final edit in edits.take(count ?? edits.length)) {
+    for (final edit in timed) {
       if (edit is AnswerDeadline) _choices[_clauseOf(edit.questionId)] = edit;
       if (edit is AnswerDate) _dates[_clauseOf(edit.questionId)] = edit;
     }

@@ -20,7 +20,7 @@ class OpenQuestions {
   void add(Question question, ChatMessage message, Clause clause) {
     final known = _open.any(
       (q) =>
-          q.clause.topic == clause.topic && _asksTheSame(q.question, question),
+          q.clause.topic == clause.topic && asksTheSame(q.question, question),
     );
     if (!known) {
       _open.add(_Open(question, message, clause, _datesOf(question)));
@@ -98,16 +98,24 @@ class OpenQuestions {
   }
 
   /// The question about which work was meant that [clause] with [clauseId]
-  /// raised, or that was open already when it said the same.
-  Question? choiceAskedBy(String clauseId, Clause clause) => _open
-      .where(
-        (q) =>
-            !aboutDates.contains(q.question.kind) &&
-            (q.question.id == questionId(clauseId) ||
-                saysTheSame(q.clause, clause)),
-      )
-      .map((q) => q.question)
-      .firstOrNull;
+  /// raised, or else one that was open already when it said the same.
+  Question? choiceAskedBy(String clauseId, Clause clause) {
+    final found = _open.where((q) => _isChoiceBy(q, clauseId, clause)).toList();
+    return (found
+                .where((q) => q.question.id == questionId(clauseId))
+                .firstOrNull ??
+            found.firstOrNull)
+        ?.question;
+  }
+
+  /// Removes every question that [choiceAskedBy] could give.
+  void removeChoice(String clauseId, Clause clause) =>
+      _open.removeWhere((q) => _isChoiceBy(q, clauseId, clause));
+
+  bool _isChoiceBy(_Open open, String clauseId, Clause clause) =>
+      !aboutDates.contains(open.question.kind) &&
+      (open.question.id == questionId(clauseId) ||
+          saysTheSame(open.clause, clause));
 
   /// The question about the dates of a single deadline that the clause with
   /// [clauseId] raised or, failing that, one about [deadlineId].
@@ -253,7 +261,8 @@ Set<DueDate> _datesOf(Question question) => {
   ?question.alternative,
 };
 
-bool _asksTheSame(Question a, Question b) =>
+/// Whether [a] and [b] differ only in the message that raised them.
+bool asksTheSame(Question a, Question b) =>
     a == _copy(b, id: a.id, messageId: a.messageId);
 
 Question _copy(

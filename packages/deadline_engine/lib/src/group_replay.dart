@@ -3,6 +3,7 @@ library;
 
 import 'announcement.dart';
 import 'clause.dart';
+import 'clause_links.dart';
 import 'clause_words.dart';
 import 'date_reader.dart';
 import 'deadline_book.dart';
@@ -12,6 +13,7 @@ import 'model.dart';
 import 'open_questions.dart';
 import 'student_answers.dart';
 import 'student_edits.dart';
+import 'student_word.dart';
 import 'tracked_deadline.dart';
 
 /// Replays one group. Feed it the messages in order; the results can be read
@@ -76,8 +78,8 @@ class GroupReplay {
 
   void read(ChatMessage message, List<Clause> clauses) {
     _position++;
-    _book.open(message, clauses.length);
-    final links = _book.links;
+    _book.links.open(message.id, clauses.length);
+    final links = _book.links.count;
     for (final (index, clause) in clauses.indexed) {
       final said = (
         message: message,
@@ -85,6 +87,7 @@ class GroupReplay {
         index: index,
         position: _position,
       );
+      _book.events++;
       if (_book.leaveOutClause(said)) continue;
       switch (clause.type) {
         case MessageClass.newDeadline:
@@ -102,7 +105,7 @@ class GroupReplay {
       }
       _book.answer(said);
     }
-    if (_waiting.isNotEmpty && _book.links != links) {
+    if (_waiting.isNotEmpty && _book.links.count != links) {
       _waiting.removeWhere((e) => _book.apply(e, position: _position));
     }
   }

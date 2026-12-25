@@ -166,6 +166,18 @@ void main() {
       expect(kinds(result), [QuestionKind.conflict]);
     });
 
+    test('of an earlier date does not carry an extension further', () {
+      final chat = [
+        a2,
+        say('DBMS assignment 2 moved to 5 Jan', at(4, 20), id: 'earlier'),
+        say('DBMS assignment 2 extended by 2 days', at(5), by: 'Priya'),
+      ];
+      expect(listed(run(chat)), ['DBMS assignment 2: 7']);
+      final result = run(chat, [undo('a2#0', 'earlier')]);
+      expect(listed(result), ['DBMS assignment 2: 6']);
+      expect(result.deadlines.single.reminderDates, [jan(6), jan(8)]);
+    });
+
     test('of a postponement does not undo the move before it', () {
       final result = run(
         [
@@ -290,6 +302,36 @@ void main() {
       final result = run(chat, [setDate('r#0', jan(14))]);
       expect(listed(result), ['OS record: 14']);
       expect(result.deadlines.single.flags, isEmpty);
+      expect(result.questions, isEmpty);
+    });
+
+    test('knows which message came first when it has seconds', () {
+      final seen = say(
+        moved.text,
+        at(5).add(const Duration(seconds: 10)),
+        by: 'Priya',
+      );
+      final edit = setDate(
+        'a2#0',
+        jan(7),
+        when: at(5).add(const Duration(seconds: 30)),
+      );
+      expect(run([a2, seen], [edit]).questions, isEmpty);
+      // An export gives only the minute, so this one can be newer.
+      expect(kinds(run([a2, moved], [edit])), [QuestionKind.ownDateChanged]);
+    });
+
+    test('counts a repeated extension once when it is accepted', () {
+      final extended = [
+        a2,
+        say('DBMS assignment 2 extended by 2 days', at(5), id: 'ext'),
+        say('DBMS assignment 2 extended by 2 days', at(5, 19), by: 'Bala'),
+      ];
+      final edits = [setDate('a2#0', jan(5), when: at(4, 20))];
+      final asked = run(extended, edits).questions.single;
+      expect(asked.proposed, jan(7));
+      final result = run(extended, [...edits, answer(asked.id, jan(7))]);
+      expect(listed(result), ['DBMS assignment 2: 7']);
       expect(result.questions, isEmpty);
     });
 
@@ -443,6 +485,52 @@ void main() {
       final result = run(extended, [choose(id, deadline: 'a2#0')]);
       expect(titled(result, 'DBMS assignment 2').due, jan(8));
       expect(result.questions, isEmpty);
+    });
+
+    test('covers another question that was merged with it', () {
+      final merged = [
+        a1,
+        a2,
+        say('DBMS assignment postponed', at(5), id: 'one'),
+        say('DBMS assignment extended by 3 days', at(5, 19), id: 'two'),
+      ];
+      final before = run(merged);
+      expect(before.questions, hasLength(1));
+      final result = run(merged, [choose(before.questions.single.id)]);
+      expect(result.questions, isEmpty);
+      expect(result.deadlines.map((d) => d.reminderDates), [
+        [jan(6)],
+        [jan(7)],
+      ]);
+    });
+
+    test('as new needs a date in the message itself', () {
+      // The two days are counted from the only other work.
+      final extended = [
+        a2,
+        say('DBMS quiz extended by 2 days', at(5), id: 'ext'),
+      ];
+      final id = run(extended).questions.single.id;
+      expect(run(extended, [choose(id, isNew: true)]), run(extended));
+    });
+
+    test('as new brings back what was dismissed before', () {
+      final asked = say('DBMS quiz moved to 10 Jan', at(4), id: 'asked');
+      final chat = [asked, say('DBMS quiz due 12 Jan', at(5), id: 'later')];
+      final edits = [
+        dismiss('later#0'),
+        choose('asked#0?', isNew: true, when: at(5, 21)),
+      ];
+      expect(run(chat, edits).deadlines, hasLength(1));
+    });
+
+    test('raises the revision of what it changes', () {
+      final before = run(chat).deadlines.firstWhere((d) => d.id == 'a2#0');
+      final after = run(chat, [choose(question, deadline: 'a2#0')]);
+      expect(
+        titled(after, 'DBMS assignment 2').revision,
+        greaterThan(before.revision),
+      );
     });
 
     test('keeps the question when nothing fits it', () {
@@ -621,6 +709,10 @@ void main() {
       expect(kinds(run([a2, later])), [QuestionKind.newOrChange]);
       final result = run([a2, later], [setDate('later#0', jan(12))]);
       expect(listed(result), ['DBMS assignment 2: 6', 'DBMS assignment: 12']);
+
+      final older = say(later.text, at(4, 20), by: 'Bala');
+      final again = run([a2, older, later], [setDate('later#0', jan(12))]);
+      expect(listed(again), listed(result));
     });
   });
 

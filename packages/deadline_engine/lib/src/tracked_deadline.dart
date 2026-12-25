@@ -29,6 +29,9 @@ typedef Step = ({
   /// or postponement.
   DueDate? date,
 
+  /// The date the deadline had afterwards.
+  DueDate due,
+
   /// Whether it changed the deadline, or only repeated or disputed a change.
   bool applied,
 });
@@ -40,9 +43,20 @@ typedef AnsweredDates = ({
   QuestionKind kind,
   Set<DueDate> dates,
 
+  /// The date before the answer, from which an extension was counted.
+  DueDate before,
+
   /// Whether it brought back a cancelled deadline.
   bool reopened,
 });
+
+extension AnsweredDatesCover on AnsweredDates {
+  /// Whether the student saw [date], or the same extension, in the question.
+  bool covers(DueDate date, {int? extendByDays}) {
+    final seen = extendByDays == null ? date : addDays(before, extendByDays);
+    return dates.any((d) => agree(d, seen));
+  }
+}
 
 class TrackedDeadline {
   Deadline deadline;

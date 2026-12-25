@@ -3,23 +3,26 @@ library;
 
 import 'announcement.dart';
 import 'clause.dart';
+import 'clause_links.dart';
 import 'date_reader.dart';
 import 'deadline_book.dart';
 import 'model.dart';
 import 'open_questions.dart';
 import 'student_edits.dart';
+import 'student_word.dart';
 import 'tracked_deadline.dart';
 
 const _chosen = ['you chose this deadline'];
-const _answered = ['your answer'];
+const _byAnswer = ['your answer'];
 
 extension StudentAnswers on DeadlineBook {
   /// Carries out an edit that does not depend on a place in the chat. Returns
   /// false when its deadline is not known yet.
   bool apply(StudentEdit edit, {required int position}) {
+    events++;
     switch (edit) {
       case AddByHand():
-        addByHand(edit, position);
+        _addByHand(edit, position);
       case Tick(:final deadlineId, :final ticked):
         final known = find(deadlineId);
         if (known == null) return false;
@@ -43,13 +46,59 @@ extension StudentAnswers on DeadlineBook {
           known.countEdit(atLeast: undone.revision + 1);
         }
       case AnswerDeadline() || AnswerDate():
-        break;
+        for (final at in answered[edit] ?? const <AnsweredAt>[]) {
+          at.known.countEdit(atLeast: at.revision + events - at.events + 1);
+          // The student wants it after all.
+          if (at.isChosen) at.known.isDismissed = false;
+        }
     }
     return true;
   }
 
+  /// Adds a deadline as the student wrote it, unless its id is taken.
+  void _addByHand(AddByHand edit, int position) {
+    final AddByHand(:id, :due) = edit;
+    if (tracked.containsKey(id)) return;
+    final topic = topicOf(edit.title);
+    tracked[id] = TrackedDeadline(
+      Deadline(
+        id: id,
+        groupId: edit.groupId,
+        topic: topic,
+        title: edit.title,
+        due: due,
+        status: DeadlineStatus.open,
+        ticked: false,
+        flags: const {},
+        reminderDates: [due],
+        history: [
+          HistoryEntry(
+            messageId: '',
+            sender: '',
+            at: edit.madeAt,
+            from: null,
+            to: due,
+            reasons: const ['added by you'],
+          ),
+        ],
+        messageIds: const {},
+        revision: 0,
+      ),
+      position,
+      datedBy: '',
+    );
+    if (!namesSubject(topic) && topic.kind == null) return;
+    settleDenials(topic, due);
+    questions.settleNew(topic, due);
+  }
+
   void _setOwnDate(TrackedDeadline known, SetDate edit) {
-    final due = edit.due;
+    // An answer given later is the student's last word. Both can be about one
+    // deadline only since an older message showed two to be the same.
+    final answeredLater = known.answered?.until.isAfter(edit.madeAt) ?? false;
+    final due = answeredLater && known.deadline.due.compareTo(edit.due) < 0
+        ? known.deadline.due
+        : edit.due;
     known
       ..forgetStated()
       ..recordEdit(edit.madeAt, due, const ['your own date'])
@@ -58,6 +107,7 @@ extension StudentAnswers on DeadlineBook {
         clauseId: '',
         kind: ChangeKind.date,
         date: due,
+        due: due,
         applied: true,
       ))
       ..answered = null
@@ -97,7 +147,7 @@ extension StudentAnswers on DeadlineBook {
     final known = find(edit.deadlineId);
     if (known == null) return null;
     final id = known.deadline.id;
-    final own = clausesAbout(id, inMessage: edit.messageId);
+    final own = links.about(id, messageId: edit.messageId);
     if (own.isEmpty) return null;
     final clauses = {...own, ...known.sameChange(edit.messageId)};
     return UndoneChange(
@@ -106,14 +156,11 @@ extension StudentAnswers on DeadlineBook {
       clauseIds: clauses,
       onlyAboutIt: {
         for (final clause in clauses)
-          if (isOnlyAbout(clause, id)) clause,
+          if (links.only(clause) == id) clause,
       },
-      disputed: {
+      datesLeft: {
         for (final step in known.steps)
-          if (step.kind == ChangeKind.date &&
-              !step.applied &&
-              !clauses.contains(step.clauseId))
-            step.clauseId,
+          if (!clauses.contains(step.clauseId)) step.clauseId: step.due,
       },
       revision: known.deadline.revision,
     );
@@ -133,20 +180,16 @@ extension StudentAnswers on DeadlineBook {
     final choice = edits.choiceFor(id);
     if (asked == null) {
       if (choice != null) _answerCancelled(said, choice);
-      return;
-    }
-    if (choice != null) {
+    } else if (choice != null) {
       _choose(said, asked, choice);
-    } else if (asked.id != questionId(id)) {
-      return;
     } else if (said.clause.type == MessageClass.newDeadline &&
         edits.haveEdited(id) &&
         !tracked.containsKey(id)) {
       // The student knew it as a deadline before an older message made it
       // doubtful whether it is one.
-      questions.remove(asked);
+      questions.removeChoice(clauseIdOf(said), said.clause);
       _createFrom(said, asked);
-    } else {
+    } else if (asked.id == questionId(id)) {
       _answerAgain(said, asked);
     }
   }
@@ -154,27 +197,57 @@ extension StudentAnswers on DeadlineBook {
   /// Carries out [choice], or leaves the question when nothing fits it.
   void _choose(Said said, Question asked, AnswerDeadline choice) {
     TrackedDeadline? known;
+    int? revision;
     if (choice.isNew) {
-      if (asked.proposed == null || tracked.containsKey(clauseIdOf(said))) {
+      // An extension without a date was counted from other work.
+      if (said.clause.date == null ||
+          asked.proposed == null ||
+          tracked.containsKey(clauseIdOf(said))) {
         return;
       }
-      questions.remove(asked);
+      questions.removeChoice(clauseIdOf(said), said.clause);
       known = _createFrom(said, asked);
     } else if (choice.deadlineId case final id?) {
       known = find(id);
       if (known == null) return;
-      questions.remove(asked);
+      revision = known.deadline.revision;
+      questions.removeChoice(clauseIdOf(said), said.clause);
       _pick(known, said, asked);
     } else {
-      questions.remove(asked);
+      questions.removeChoice(clauseIdOf(said), said.clause);
     }
-    known?.countEdit();
+    if (known != null) {
+      _countAnswer(choice, known, revision ?? 0, others: asked.deadlineIds);
+    }
     answeredChoices.add((
       said: said,
       question: asked,
       until: choice.madeAt,
       chosen: known,
     ));
+  }
+
+  /// Counts [answer] now and again when it was made. Without it, the messages
+  /// since then may each have raised the revision of [known], which was
+  /// [revision], and of the [others] that it could have been.
+  void _countAnswer(
+    StudentEdit answer,
+    TrackedDeadline known,
+    int revision, {
+    List<String> others = const [],
+  }) {
+    known.countEdit();
+    answered[answer] = [
+      (known: known, revision: revision, events: events, isChosen: true),
+      for (final id in others)
+        if (tracked[id] case final other? when !identical(other, known))
+          (
+            known: other,
+            revision: other.deadline.revision,
+            events: events,
+            isChosen: false,
+          ),
+    ];
   }
 
   TrackedDeadline _createFrom(Said said, Question asked) {
@@ -238,22 +311,21 @@ extension StudentAnswers on DeadlineBook {
   /// answer covers it if the student had seen it, or if it tells nothing new.
   void _answerAgain(Said said, Question asked) {
     for (final a in answeredChoices.reversed) {
-      if (!saysTheSame(a.said.clause, said.clause)) continue;
-      final sentAt = said.message.sentAt;
-      // A later "extended by 2 days" can be a second extension.
-      final canCountTwice = said.clause.extendByDays != null;
-      final wasSeen =
-          !sentAt.isAfter(a.until) &&
-          !(canCountTwice &&
-              sentAt.difference(a.said.message.sentAt) > echoWindow);
+      final isSame =
+          saysTheSame(a.said.clause, said.clause) ||
+          a.said.clause.topic == said.clause.topic &&
+              asksTheSame(a.question, asked);
+      if (!isSame) continue;
+      final wasSeen = !said.message.sentAt.isAfter(a.until);
       final due = a.chosen?.deadline.due;
+      // A later "extended by 2 days" can be a second extension.
       final isKnown =
-          !canCountTwice &&
+          said.clause.extendByDays == null &&
           asked.alternative == null &&
           asked.proposed != null &&
           asked.proposed == due;
       if (!wasSeen && !isKnown) return;
-      questions.remove(asked);
+      questions.removeChoice(clauseIdOf(said), said.clause);
       if (a.chosen case final known?) mention(known, said, _chosen);
       return;
     }
@@ -266,6 +338,7 @@ extension StudentAnswers on DeadlineBook {
     final asked = questions.datesAskedBy(clauseIdOf(said), known?.deadline.id);
     if (asked == null || choice.isNew) return;
     final about = tracked[asked.question.deadlineIds.single]!;
+    final revision = about.deadline.revision;
     final isOwn = asked.question.kind == QuestionKind.ownDateChanged;
     final isCancelled = about.deadline.status == DeadlineStatus.cancelled;
     if (choice.deadlineId case final id?) {
@@ -275,18 +348,18 @@ extension StudentAnswers on DeadlineBook {
         about.hasOwnDate = false;
         questions.remove(asked.question);
         cancel(about, said, _chosen);
-        about.countEdit();
+        _countAnswer(choice, about, revision);
       }
     } else if (isOwn || isCancelled) {
       questions.remove(asked.question);
-      about
-        ..countEdit()
-        ..answered = (
-          until: choice.madeAt,
-          kind: asked.question.kind,
-          dates: asked.dates,
-          reopened: !isCancelled,
-        );
+      about.answered = (
+        until: choice.madeAt,
+        kind: asked.question.kind,
+        dates: asked.dates,
+        before: about.deadline.due,
+        reopened: !isCancelled,
+      );
+      _countAnswer(choice, about, revision);
     }
   }
 
@@ -305,17 +378,17 @@ extension StudentAnswers on DeadlineBook {
             answer.due.compareTo(deadline.due) >= 0)) {
       return;
     }
-    final answered = (
+    final answeredDates = (
       until: answer.madeAt,
       kind: asked?.question.kind ?? QuestionKind.conflict,
       dates: asked?.dates ?? {deadline.due},
+      before: deadline.due,
       reopened: deadline.status == DeadlineStatus.cancelled,
     );
     known.hasOwnDate = known.hasOwnDate && answer.due == deadline.due;
-    _setAnswered(known, said, answer.due, _answered);
-    known
-      ..answered = answered
-      ..countEdit();
+    _setAnswered(known, said, answer.due, _byAnswer);
+    known.answered = answeredDates;
+    _countAnswer(answer, known, deadline.revision);
   }
 
   void _setAnswered(
