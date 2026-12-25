@@ -211,7 +211,6 @@ class ClauseReader {
           emit: (type, i, source, [lender]) {
             final borrowed =
                 type == MessageClass.newDeadline &&
-                lender != null &&
                 _sharer.borrowsDay(parts, i, lender);
             for (final clause in _numbered(
               type,

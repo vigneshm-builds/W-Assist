@@ -210,6 +210,7 @@
     "toldVerb": ["kudukanum", "pannanum", "mudikanum", "mudinga", "kondu"],
     "sameDay": ["same day", "same date"],
     "remindWord": ["remember", "reminder", "remainder", "reminding"],
+    "besideDay": ["coming", "hour", "period"],
     "openingWord": ["reminder", "remainder", "reminding", "note", "attention", "update", "notice", "announcement", "alert", "info", "fyi",
       "gentle", "kind", "final", "last", "upcoming", "important", "again", "a", "for", "we", "have", "dear", "students", "friends", "everyone",
       "good", "message", "from", "said", "says", "prepare", "preparing", "ready", "well"],

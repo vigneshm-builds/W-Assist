@@ -83,6 +83,18 @@ class Sharer {
 
   late final _opening = {..._harmless, ..._lexicon.words('openingWord')};
 
+  /// What may stand beside a day that opens a sentence about a task.
+  late final _besideDay = {
+    ..._opening.difference({..._lexicon.words('classWord')}),
+    ...singleWords(_lexicon, const [
+      'lastDay',
+      'itIs',
+      'article',
+      'beforeDay',
+      'besideDay',
+    ]),
+  };
+
   /// "Bring", "dont forget": the class is told to do the task.
   late final _toldToDo = unicodeRegExp(
     '$notAfterWord(?:${anyOf(wordsOf(_lexicon, ['toldToDo', 'toldVerb']))}'
@@ -238,8 +250,10 @@ class Sharer {
   /// Whether part [i] has the day of [from], another part or the line above,
   /// though nothing shows that it was said of this task too. It was in a list
   /// that ends in the day, for a plain name under "Friday:" and for "same day".
-  bool borrowsDay(List<Piece> parts, int i, Piece from) {
+  /// With no [from] it has a day of its own.
+  bool borrowsDay(List<Piece> parts, int i, Piece? from) {
     final part = parts[i];
+    if (from == null) return _opensWithOther(part);
     if (_reminds.hasMatch(part.normalised)) return true;
     final at = parts.indexOf(from);
     if (at > i) {
@@ -255,6 +269,35 @@ class Sharer {
         _topics.isBare(part) || _chooser.hasOnlyTime(part) && !isSettled(part);
     return !(plain && (at < 0 || _isHeading(from)) ||
         _lexicon.has('sameDay', part.normalised));
+  }
+
+  /// "Seminar on friday, submit OS record", "friday sir on leave, ...": before
+  /// the comma after its day [part] names something, and no task.
+  bool _opensWithOther(Piece part) {
+    final day = _chooser.first(part);
+    if (day == null) return false;
+    final text = part.normalised;
+    final task = _topics
+        .kindWords(text)
+        .where((k) => k.start >= day.end)
+        .firstOrNull;
+    final comma = task == null ? -1 : text.lastIndexOf(',', task.start);
+    if (comma < day.end) return false;
+    var lead = text.substring(0, comma);
+    if (_topics.kindWords(lead).isNotEmpty) return false;
+    for (final date in part.dates.reversed.where((d) => d.end <= comma)) {
+      lead = lead.replaceRange(date.start, date.end, ' ');
+    }
+    for (final name in _topics.subjectsIn(part)) {
+      lead = lead.replaceAll(name, ' ');
+    }
+    return word
+        .allMatches(lead)
+        .any(
+          (w) =>
+              anyLetter.matchAsPrefix(w[0]!) != null &&
+              !_besideDay.contains(w[0]),
+        );
   }
 
   /// "Friday: DBMS quiz", "submissions on friday: DBMS assignment".

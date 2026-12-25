@@ -2529,6 +2529,27 @@ void main() {
     'We have DBMS quiz and OS record tomorrow': ['DBMS quiz', 'OS record'],
   });
 
+  borrowed('a day that belongs to something else', {
+    for (final text in [
+      'Seminar on friday, submit OS assignment 2',
+      'Friday sir on leave, OS assignment 2 submission',
+      'Friday holiday, OS assignment 2 submit pannunga',
+      'Class on friday, submit OS assignment 2',
+    ])
+      text: ['OS assignment borrowed'],
+    for (final text in [
+      'Friday, submit OS assignment 2',
+      'Coming friday 1st hour, submit OS assignment 2',
+      'Tomorrow last date, submit OS assignment 2',
+      'Tomorrow is the last date, submit OS assignment 2',
+      'Guys by friday 5 pm, please submit OS assignment 2',
+      'Friday morning, OS assignment 2 submission',
+      'Seminar on friday, submit OS assignment 2 by thursday',
+      'OS assignment 2 due friday, sir is on leave',
+    ])
+      text: ['OS assignment'],
+  });
+
   borrowed('a new date said of the task beside this one', {
     'Bring OS record, DBMS quiz moved to friday': ['OS record borrowed'],
     'Submit OS record, DBMS record moved to friday': ['OS record borrowed'],
