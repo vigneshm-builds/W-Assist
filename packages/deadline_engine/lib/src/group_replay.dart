@@ -4,6 +4,7 @@ library;
 import 'announcement.dart';
 import 'clause.dart';
 import 'clause_action.dart';
+import 'correction.dart';
 import 'clause_words.dart';
 import 'date_reader.dart';
 import 'deadline_book.dart';
@@ -58,6 +59,9 @@ class GroupReplay {
     '(?:${anyOf([..._lexicon.words('article'), ..._lexicon.words('beforeDay')])} )?\$',
   );
 
+  /// The last question that names work, which "Its on friday" may answer.
+  Said? _askedLast;
+
   GroupReplay(this._lexicon);
 
   List<Deadline> get deadlines => _book.deadlines;
@@ -73,6 +77,10 @@ class GroupReplay {
         index: index,
         position: _position,
       );
+      if (clause.isCorrection) {
+        _correct(said);
+        continue;
+      }
       if (_givesOnlyTime(said)) continue;
       switch (clause.type) {
         case MessageClass.newDeadline:
@@ -85,10 +93,70 @@ class GroupReplay {
           _confirm(said);
         case MessageClass.hearsay:
           if (clause.disownsDay) _disown(said);
-        case MessageClass.question || MessageClass.unrelated:
+        case MessageClass.question:
+          if (!_namesNothing(said)) _askedLast = said;
+        case MessageClass.unrelated:
           break;
       }
     }
+  }
+
+  /// Handles "Sorry, its 7 Jan", which names no work. Its sender may move their
+  /// own deadline to an earlier date; everything else asks.
+  void _correct(Said said) {
+    final Clause(date: reading!, oldDate: wrong) = said.clause;
+    final current = _current(said, (_) => true);
+    var (:about, :isOwn) = correctedBy(said.message, current, questions);
+    if (wrong != null && about.length > 1) {
+      final named = about.where((t) => agree(wrong, t.deadline.due)).toList();
+      if (named.length == 1) about = named;
+    }
+    // "When is OS viva?" "Its on friday."
+    final asked = _askedLast;
+    var isAnswer = false;
+    if (asked != null && about.every((t) => asked.position > t.mentionedAt)) {
+      final fits = _current(
+        said,
+        (d) => couldName(asked.clause.topic, d.topic),
+      );
+      isAnswer = !about.every(fits.contains) || about.isEmpty;
+      if (isAnswer) about = fits;
+    }
+    if (about.length != 1) {
+      if (about.isNotEmpty || isAnswer || _has('submit', said)) {
+        _book.askAbout(
+          said,
+          about.isEmpty ? QuestionKind.newOrChange : QuestionKind.whichDeadline,
+          about,
+          reading,
+        );
+      }
+      return;
+    }
+    final known = about.single;
+    final due = known.deadline.due;
+    final dates = {
+      for (final date in _datesIn(reading))
+        keepingTime(
+          reading.dayAssumed
+              ? DueDate(day: due.day, minuteOfDay: date.minuteOfDay)
+              : date,
+          due,
+        ),
+    };
+    if (dates.every((d) => d == due)) {
+      return _book.mention(known, said, const ['gives the date it has']);
+    }
+    if (isOwn &&
+        !isAnswer &&
+        dates.length == 1 &&
+        dates.single.compareTo(due) < 0 &&
+        (wrong == null || agree(wrong, due))) {
+      return _book.setDate(known, said, dates.single, const [
+        'corrected by its sender',
+      ]);
+    }
+    _book.askDates(known, said, QuestionKind.whichDate, {due, ...dates});
   }
 
   /// Handles "DBMS quiz is at 3 pm", which keeps the day of the deadline it is

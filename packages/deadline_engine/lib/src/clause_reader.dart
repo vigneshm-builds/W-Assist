@@ -10,12 +10,12 @@ import 'clause_sharing.dart';
 import 'clause_splitter.dart';
 import 'clause_topic.dart';
 import 'clause_words.dart';
+import 'correction_reader.dart';
 import 'date_reader.dart';
 import 'export_parser.dart';
 import 'lexicon.dart';
 import 'model.dart';
 
-final _dashBefore = unicodeRegExp(r'[\-–—:][ \t]*$');
 final _numberFirst = unicodeRegExp(r'^(\d{1,2})[ \t]+(?=\p{L})');
 final _endsInColon = unicodeRegExp(r'[:\-–—][^\p{L}\p{N}]*$');
 
@@ -25,6 +25,7 @@ class ClauseReader {
   final SubjectPatterns _subjects;
 
   late final _dates = DateReader(_lexicon);
+  late final _corrections = CorrectionReader(_lexicon, _dates);
   late final _splitter = ClauseSplitter(_lexicon, _subjects);
   late final _topics = TopicReader(_lexicon, _subjects);
   late final _actions = ActionReader(_lexicon, _topics, _splitter);
@@ -69,8 +70,16 @@ class ClauseReader {
   /// The clauses of [message] that say something about a deadline.
   List<Clause> read(ChatMessage message) {
     if (isDeletedPlaceholder(message.text)) return const [];
+    Clause? correction(String text) =>
+        _corrections.read(text, message.sentAt, message: message.text);
+    if (correction(message.text) case final only?) return [only];
     final clauses = _readAt(message.text, message.sentAt);
     final passed = _ofPassedTimes(message, isAll: clauses.isEmpty);
+    if (clauses.isEmpty && passed.isEmpty) {
+      return [
+        ..._splitter.sentences(message.text).map(correction).nonNulls.take(1),
+      ];
+    }
     return [
       for (final clause in clauses)
         if (clause.date != null || !passed.any((c) => c.text == clause.text))
@@ -92,8 +101,11 @@ class ClauseReader {
     return [
       for (final clause in _readAt(message.text, today))
         if (clause.type == MessageClass.change ||
-            isAll && clause.type == MessageClass.newDeadline)
-          if (clause.date case final date? when date.dayAssumed)
+            isAll &&
+                clause.type == MessageClass.newDeadline &&
+                !isEmptyTopic(clause.topic))
+          if (clause.date case final date?
+              when date.dayAssumed && !clause.isCorrection)
             if (date.due.minuteOfDay! <= minuteSent(sent)) clause,
     ];
   }
@@ -119,6 +131,15 @@ class ClauseReader {
         for (var i = latest; i < clauses.length; i++) {
           clauses[i] = clauses[i].asHearsay();
         }
+        continue;
+      }
+      // "DBMS quiz friday. Sorry, thursday."
+      final correction = clauses.isEmpty
+          ? null
+          : _corrections.read(sentence, sentAt, message: message, isPart: true);
+      if (correction != null) {
+        latest = clauses.length;
+        clauses.add(correction);
         continue;
       }
 
@@ -250,7 +271,7 @@ class ClauseReader {
               parts.length == 1 ? sentence : parts[i].text,
               sentAt,
             )) {
-              if (found.any((c) => _saysTheSame(c, clause))) continue;
+              if (found.any((c) => saysTheSame(c, clause))) continue;
               found.add(clause.copyWith(dayBorrowed: borrowed));
             }
           },
@@ -261,7 +282,7 @@ class ClauseReader {
       final due = found.firstOrNull;
       if (due != null && due.type == MessageClass.newDeadline) {
         for (final topic in undated) {
-          if (found.any((c) => _isSameTask(c.topic, topic))) continue;
+          if (found.any((c) => isSameTask(c.topic, topic))) continue;
           clauses.add(due.copyWith(topic: topic, dayBorrowed: true));
         }
       }
@@ -495,18 +516,6 @@ class ClauseReader {
           _actions.read(part).moves &&
               !_lexicon.has('classWord', part.normalised));
 
-  bool _isSameTask(Topic a, Topic b) =>
-      sameSubject(a, b) &&
-      a.kind == b.kind &&
-      (a.number == b.number || a.number == null || b.number == null);
-
-  bool _saysTheSame(Clause a, Clause b) =>
-      a.type == b.type &&
-      a.topic == b.topic &&
-      a.date?.due == b.date?.due &&
-      a.oldDate == b.oldDate &&
-      a.extendByDays == b.extendByDays;
-
   PartTraits _traits(Piece piece) {
     final text = piece.normalised;
     final action = _actions.read(piece);
@@ -583,7 +592,7 @@ class ClauseReader {
     }
     return _lexicon.has('submit', text) ||
             topic.kind != null ||
-            _isTopicDashDate(piece, topic)
+            isTopicDashDate(piece, topic)
         ? MessageClass.newDeadline
         : MessageClass.unrelated;
   }
@@ -640,12 +649,4 @@ class ClauseReader {
       disownsDay: type == MessageClass.hearsay && _doubts.disowns(piece),
     );
   }
-
-  /// "DBMS - Friday": a topic, a dash or colon and nothing but a date.
-  bool _isTopicDashDate(Piece piece, Topic topic) => piece.dates.any((date) {
-    final before = piece.normalised.substring(0, date.start);
-    return _dashBefore.hasMatch(before) &&
-        !anyLetter.hasMatch(piece.normalised.substring(date.end)) &&
-        !isEmptyTopic(topic);
-  });
 }

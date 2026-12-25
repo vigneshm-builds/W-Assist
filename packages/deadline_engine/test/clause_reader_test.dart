@@ -2608,4 +2608,99 @@ void main() {
       expect(read('DBMS quiz friday', deleted: true), hasLength(1));
     });
   });
+
+  group('a correction', () {
+    /// "7", "7 not 8", or "" when the text corrects nothing.
+    String corrected(String text) => read(text)
+        .where((c) => c.isCorrection)
+        .map((c) {
+          expect(c.type, MessageClass.change);
+          expect(c.topic, topic());
+          final DueDate(:day, :minuteOfDay) = c.date!.due;
+          final time = minuteOfDay == null ? '' : ' at ${minuteOfDay ~/ 60}';
+          final not = c.oldDate == null ? '' : ' not ${c.oldDate!.day.day}';
+          return c.date!.dayAssumed ? time.trim() : '${day.day}$time$not';
+        })
+        .join(', ');
+
+    for (final MapEntry(key: text, value: expected) in {
+      'Sorry its 7 Jan': '7',
+      'Sorry, 7 Jan': '7',
+      'sorry, Thursday': '7',
+      'Sorry guys 7th': '7',
+      'Sorry guys, it is on 7 Jan': '7',
+      'Sorry. Its 7 Jan': '7',
+      'Sorry, due 7 Jan': '7',
+      'Sorry, 7 Jan 5 pm': '7 at 17',
+      'Sorry, 10 pm': 'at 22',
+      'Sorry, 3 pm': 'at 15',
+      'Sorry my mistake, 7 Jan only': '7',
+      '*7 Jan': '7',
+      '*Thursday': '7',
+      '7 Jan*': '7',
+      'Correction: 7 Jan': '7',
+      'Correction - its Thursday': '7',
+      'Typo, 7 Jan': '7',
+      'I mean 7 Jan': '7',
+      'I meant thursday': '7',
+      '7 Jan, not 8 Jan': '7 not 8',
+      '7 Jan not 8 Jan da': '7 not 8',
+      'Its 7 Jan, not 8 Jan': '7 not 8',
+      'Not 8 Jan, 7 Jan': '7 not 8',
+      'Not 8 Jan, its 7 Jan': '7 not 8',
+      'Sorry, not 8 Jan, its 7 Jan': '7 not 8',
+      'No, 6 Jan only': '6',
+      'No 6 Jan': '6',
+      'Wrong da, 6 Jan only': '6',
+      'Wrong date, its 6 Jan': '6',
+      'Yeah its on friday': '8',
+      'Its 7 Jan': '7',
+      'Its on 7 Jan only': '7',
+      "It's friday guys": '8',
+      'DBMS assignment 2 due 8 Jan. Sorry, 7 Jan': '7',
+      'DBMS assignment 2 due 8 Jan\n*7 Jan': '7',
+      'No, 6 Jan only. Sir told in class': '6',
+      // These correct nothing.
+      '7 Jan': '',
+      'Friday': '',
+      'Friday only': '',
+      'Yeah friday': '',
+      'ok friday': '',
+      '*7 Jan*': '',
+      '* 7 Jan': '',
+      '*Deadline:\n7 Jan*': '',
+      'Its monday': '',
+      'Sorry I will come on Friday': '',
+      'Sorry, I am on leave on Friday': '',
+      'Sorry, OS class is on Friday': '',
+      'Sorry, DBMS assignment 2 is due 7 Jan': '',
+      'Sorry, 7 Jan?': '',
+      'Is it 7 Jan, not 8 Jan?': '',
+      'No, not 6 Jan': '',
+      'Not 8 Jan': '',
+      'No class on friday': '',
+      'I mean the OS class on friday': '',
+      'Its my birthday on friday': '',
+      '7 Jan, 8 Jan': '',
+      'Sorry, 7 Jan or 8 Jan': '',
+    }.entries) {
+      test(
+        text.replaceAll('\n', ' / '),
+        () => expect(corrected(text), expected),
+      );
+    }
+
+    test('a time that is over today says nothing without a task', () {
+      expect(read('submit by 5 pm'), isEmpty);
+      expect(one('OS record by 5 pm').date!.dayAssumed, isTrue);
+    });
+
+    test('is all that its message says', () {
+      expect(read('Sorry, due 7 Jan'), hasLength(1));
+      expect(types('DBMS assignment 2 due 8 Jan. Sorry, 7 Jan'), [
+        MessageClass.newDeadline,
+        MessageClass.change,
+      ]);
+    });
+  });
 }

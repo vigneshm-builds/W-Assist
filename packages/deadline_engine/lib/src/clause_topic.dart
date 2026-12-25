@@ -377,3 +377,13 @@ class TopicReader {
     );
   }
 }
+
+final _dashBefore = unicodeRegExp(r'[\-–—:][ \t]*$');
+
+/// "DBMS - Friday": a topic, a dash or colon and nothing but a date.
+bool isTopicDashDate(Piece piece, Topic topic) => piece.dates.any((date) {
+  final before = piece.normalised.substring(0, date.start);
+  return _dashBefore.hasMatch(before) &&
+      !anyLetter.hasMatch(piece.normalised.substring(date.end)) &&
+      !isEmptyTopic(topic);
+});

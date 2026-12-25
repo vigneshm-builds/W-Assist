@@ -89,6 +89,8 @@ int _rank(_Read read) {
       types.contains(MessageClass.postponedNoDate)) {
     return 0;
   }
+  // A correction needs what it corrects.
+  if (read.clauses.every((c) => c.isCorrection)) return 3;
   if (types.contains(MessageClass.newDeadline)) return 1;
   if (types.contains(MessageClass.change)) return 2;
   return types.contains(MessageClass.confirmation) ||

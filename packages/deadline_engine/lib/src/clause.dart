@@ -33,6 +33,10 @@ class Clause {
   /// does. "I heard it is on 8 Jan" does not.
   final bool disownsDay;
 
+  /// Whether a change names no work and only puts a date right, as "Sorry, its
+  /// 7 Jan" does. [oldDate] is then the date it calls wrong.
+  final bool isCorrection;
+
   /// The clause as the sender wrote it.
   final String text;
 
@@ -45,6 +49,7 @@ class Clause {
     required this.text,
     this.dayBorrowed = false,
     this.disownsDay = false,
+    this.isCorrection = false,
   });
 
   Clause copyWith({Topic? topic, bool? dayBorrowed}) => Clause(
@@ -56,6 +61,7 @@ class Clause {
     text: text,
     dayBorrowed: dayBorrowed ?? this.dayBorrowed,
     disownsDay: disownsDay,
+    isCorrection: isCorrection,
   );
 
   /// The same without its date counting, for "Not sure though" after it.
@@ -77,5 +83,14 @@ class Clause {
   @override
   String toString() =>
       'Clause(${type.name}, $topic, $date, $oldDate, $extendByDays'
-      '${dayBorrowed ? ', borrowed' : ''}${disownsDay ? ', disowned' : ''})';
+      '${dayBorrowed ? ', borrowed' : ''}${disownsDay ? ', disowned' : ''}'
+      '${isCorrection ? ', correction' : ''})';
 }
+
+/// Whether both clauses say the same of the same work.
+bool saysTheSame(Clause a, Clause b) =>
+    a.type == b.type &&
+    a.topic == b.topic &&
+    a.date?.due == b.date?.due &&
+    a.oldDate == b.oldDate &&
+    a.extendByDays == b.extendByDays;

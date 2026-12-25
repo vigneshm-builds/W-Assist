@@ -231,6 +231,237 @@ New date: 15 Jan
     questions: ['conflict: DBMS practical'],
   );
 
+  chat(
+    'the sender corrects a date: sorry',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:01 am - Arun: Sorry its 7 Jan
+04/01/27, 9:10 am - Bala: ok
+''',
+    list: ['DBMS assignment 2: 7'],
+  );
+
+  chat(
+    'the sender corrects a date: star',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:01 am - Arun: *7 Jan
+04/01/27, 9:10 am - Bala: ok
+''',
+    list: ['DBMS assignment 2: 7'],
+  );
+
+  chat(
+    'the sender corrects a date: word',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:01 am - Arun: Correction: 7 Jan
+04/01/27, 9:10 am - Bala: ok
+''',
+    list: ['DBMS assignment 2: 7'],
+  );
+
+  chat(
+    'the sender corrects a date: not',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:01 am - Arun: 7 Jan, not 8 Jan
+04/01/27, 9:10 am - Bala: ok
+''',
+    list: ['DBMS assignment 2: 7'],
+  );
+
+  chat(
+    'the sender corrects a date: weekday',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:01 am - Arun: sorry, Thursday
+04/01/27, 9:10 am - Bala: ok
+''',
+    list: ['DBMS assignment 2: 7'],
+  );
+
+  chat(
+    'the sender corrects a date: due',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:01 am - Arun: Sorry, due 7 Jan
+04/01/27, 9:10 am - Bala: ok
+''',
+    list: ['DBMS assignment 2: 7'],
+  );
+
+  chat(
+    'the sender corrects a date in the same minute',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:00 am - Arun: Sorry its 7 Jan
+''',
+    list: ['DBMS assignment 2: 7'],
+  );
+
+  chat(
+    'the sender corrects a date in the same message',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan. Sorry, 7 Jan
+''',
+    list: ['DBMS assignment 2: 7'],
+  );
+
+  chat(
+    'the sender corrects a move in the same minute',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+05/01/27, 9:00 am - Arun: DBMS assignment 2 extended to 12 Jan
+05/01/27, 9:00 am - Arun: Sorry its 11 Jan
+''',
+    list: ['DBMS assignment 2: 8, remind 8 and 11 and 12'],
+    questions: ['conflict: DBMS assignment 2, 11, 12'],
+  );
+
+  chat(
+    'the sender corrects a date and the time stays',
+    '''
+04/01/27, 9:00 am - Arun: DBMS quiz friday 2 pm
+04/01/27, 9:01 am - Arun: Sorry, Thursday
+''',
+    list: ['DBMS quiz: 7 at 14:00'],
+  );
+
+  chat(
+    'the sender corrects only the time',
+    '''
+04/01/27, 9:00 am - Arun: DBMS quiz friday 2 pm
+04/01/27, 9:01 am - Arun: Sorry, 1 pm
+''',
+    list: ['DBMS quiz: 8 at 13:00'],
+  );
+
+  chat(
+    'the sender corrects to a later date',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:01 am - Arun: Sorry, 9 Jan
+''',
+    list: ['DBMS assignment 2: 8, remind 8 and 9'],
+    questions: ['whichDate: DBMS assignment 2, 8, 9'],
+  );
+
+  chat(
+    'a correction is about the last deadline of its sender',
+    '''
+04/01/27, 9:00 am - Arun: OS record due 8 Jan
+04/01/27, 9:01 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:02 am - Priya: Maths quiz on 9 Jan
+04/01/27, 9:03 am - Arun: Sorry, 7 Jan
+''',
+    list: ['DBMS assignment 2: 7', 'OS record: 8', 'Maths quiz: 9'],
+  );
+
+  chat(
+    'a correction after a repeat of a known date',
+    '''
+04/01/27, 9:00 am - Arun: OS record due 8 Jan
+04/01/27, 9:01 am - Priya: DBMS assignment 2 due 8 Jan
+04/01/27, 9:02 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:03 am - Arun: Sorry, 7 Jan
+''',
+    list: ['DBMS assignment 2: 7', 'OS record: 8'],
+  );
+
+  chat(
+    'a correction after a message with several deadlines',
+    '''
+04/01/27, 9:00 am - Arun: OS record due 9 Jan. DBMS assignment 2 due 8 Jan
+04/01/27, 9:01 am - Arun: Sorry, 7 Jan
+''',
+    list: [
+      'DBMS assignment 2: 8, remind 7 and 8',
+      'OS record: 9, remind 7 and 9',
+    ],
+    questions: ['whichDeadline: OS record or DBMS assignment 2, 7'],
+  );
+
+  chat(
+    'a correction that names the wrong date of one of several',
+    '''
+04/01/27, 9:00 am - Arun: OS record due 9 Jan. DBMS assignment 2 due 8 Jan
+04/01/27, 9:01 am - Arun: 7 Jan, not 8 Jan
+''',
+    list: ['DBMS assignment 2: 7', 'OS record: 9'],
+  );
+
+  chat(
+    'someone else corrects a date',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:01 am - Priya: No, 6 Jan only
+''',
+    list: ['DBMS assignment 2: 8, remind 6 and 8'],
+    questions: ['whichDate: DBMS assignment 2, 6, 8'],
+  );
+
+  chat(
+    'someone else calls a date wrong and gives another',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:01 am - Priya: Wrong da, 6 Jan only
+''',
+    list: ['DBMS assignment 2: 8, remind 6 and 8'],
+    questions: ['whichDate: DBMS assignment 2, 6, 8'],
+  );
+
+  chat(
+    'someone else agrees with a date',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:01 am - Priya: Yeah its on friday
+''',
+    list: ['DBMS assignment 2: 8'],
+  );
+
+  chat(
+    'an answer about something else than the last deadline',
+    '''
+04/01/27, 8:00 am - Arun: OS viva on 12 Jan
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:01 am - Bala: When is OS viva?
+04/01/27, 9:02 am - Priya: Its on friday
+''',
+    list: ['DBMS assignment 2: 8', 'OS viva: 12, remind 8 and 12'],
+    questions: ['whichDate: OS viva, 8, 12'],
+  );
+
+  chat(
+    'an answer about something nobody knows',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:01 am - Bala: When is OS viva?
+04/01/27, 9:02 am - Priya: Its on friday
+''',
+    list: ['DBMS assignment 2: 8'],
+    questions: ['newOrChange: , 8'],
+  );
+
+  chat(
+    'a date without an apology corrects nothing',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:01 am - Arun: 7 Jan
+04/01/27, 9:02 am - Arun: Sorry I will come on Thursday
+''',
+    list: ['DBMS assignment 2: 8'],
+  );
+
+  chat(
+    'a correction with nothing to correct',
+    '''
+04/01/27, 9:01 am - Arun: Sorry, due 7 Jan
+''',
+    list: [],
+    questions: ['newOrChange: , 7'],
+  );
+
   // "Tuesday" is the 5th.
   for (final (name, stored, said, day) in [
     (

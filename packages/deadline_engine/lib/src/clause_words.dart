@@ -132,6 +132,12 @@ bool hasSubject(Topic t) => t.subject != null || t.unknownSubject != null;
 bool sameSubject(Topic a, Topic b) =>
     a.subject == b.subject && a.unknownSubject == b.unknownSubject;
 
+/// Whether both can be the same work: one may leave out the number.
+bool isSameTask(Topic a, Topic b) =>
+    sameSubject(a, b) &&
+    a.kind == b.kind &&
+    (a.number == b.number || a.number == null || b.number == null);
+
 /// Whether a clause says nothing about what it is about.
 bool isEmptyTopic(Topic t) => t == noTopic;
 
