@@ -368,7 +368,13 @@ class Radar extends ChangeNotifier {
 
   /// What a mail wants, in a line or two. Worked out once.
   MailSummary summaryOf(ChatMessage mail) =>
-      _summaries[(mail.groupId, mail.id)] ??= service.sorter.summary(mail);
+      _summaries[(mail.groupId, mail.id)] ??= service.sorter.summary(
+        mail,
+        others: [
+          for (final m in _messages[mail.groupId]?.values ?? <ChatMessage>[])
+            if (m.sender == mail.sender && m.id != mail.id) m,
+        ],
+      );
 
   /// Empty for what was said in a chat: its title says it.
   String summaryOfFinding(Finding f) {

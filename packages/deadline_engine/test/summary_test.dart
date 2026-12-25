@@ -67,6 +67,76 @@ void main() {
     expect(read('A\n${'x' * 3000}').text.length, lessThan(150));
   });
 
+  test('it follows how a sentence is built, not what it is about', () {
+    for (final (mail, expected) in [
+      (
+        'Attendance\nDear parent, Our school believes in discipline. Asha was '
+            'not in class for the first two periods. Call the office if you '
+            'were not aware. Warm regards, Principal',
+        'Asha was not in class for the first two periods. '
+            'Call the office if you were not aware.',
+      ),
+      (
+        'Meter reading\nDear customer, We are committed to serving you. Our '
+            'staff could not enter your house as the gate was locked. Send a '
+            'photo of your meter by WhatsApp. Go green, save paper.',
+        'Our staff could not enter your house as the gate was locked. '
+            'Send a photo of your meter by WhatsApp.',
+      ),
+      (
+        'Your playlist\nHi Asha, What a year for music! Karthik added nine '
+            'songs to Road Trip. You are receiving this because you follow '
+            'Karthik.',
+        'Karthik added nine songs to Road Trip.',
+      ),
+    ]) {
+      expect(read(mail).text, expected, reason: mail);
+    }
+  });
+
+  // Made-up mails about anything: subject, text, then what has to be in the
+  // summary. No rule may be written for one of them.
+  test('most mails of any kind keep what matters', () {
+    final lines = File('test/summary_mails.txt').readAsLinesSync();
+    final missed = [
+      for (var i = 0; i + 2 < lines.length; i += 3)
+        if (read('${lines[i]}\n${lines[i + 1]}').text case final text
+            when !lines[i + 2].substring(3).split('|').any(text.contains))
+          '${lines[i]}: $text',
+    ];
+    expect(lines.length, 64 * 3);
+    expect(missed.length, lessThanOrEqualTo(8), reason: missed.join('\n'));
+  });
+
+  test('what a sender says in every mail is left aside', () {
+    ChatMessage mail(int day, String text) => ChatMessage(
+      id: 'd$day',
+      groupId: mailGroupId('com.google.android.gm', 'me@gmail.com'),
+      sender: 'Store',
+      text: text,
+      sentAt: DateTime(2027, 1, day, 9),
+      source: MessageSource.notification,
+      edited: false,
+      deleted: false,
+    );
+    const always = 'Download our app to track your points.';
+    final last = mail(9, 'Blue shoes\n$always The blue pair is in the shop.');
+    expect(sorter.summary(last).text, startsWith('Download'));
+    expect(
+      sorter
+          .summary(
+            last,
+            others: [
+              mail(1, 'Red shoes\n$always Red is back.'),
+              mail(2, 'Green shoes\n$always Green is sold out.'),
+              last,
+            ],
+          )
+          .text,
+      'The blue pair is in the shop.',
+    );
+  });
+
   test('the days and the amount stand by themselves', () {
     final s = read(
       'Interview\nYour interview is on 8 Jan at 10 am. Confirm by 6 Jan and '

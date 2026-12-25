@@ -154,9 +154,31 @@ class MailSorter {
   MailSorter(Lexicon lexicon)
     : _reader = _GeneralReader(lexicon, [], {}, Learned.nothing);
 
-  /// What [mail] wants, in a line or two.
-  MailSummary summary(ChatMessage mail) => summarise(
+  Set<String> _usual(ChatMessage mail, Iterable<ChatMessage> others) {
+    final counts = <String, int>{};
+    for (final o in others) {
+      // The same mail, shown again with more or less of its text.
+      if (o.text.startsWith(mail.text) || mail.text.startsWith(o.text)) {
+        continue;
+      }
+      for (final key in sentenceKeys(o.text)) {
+        counts[key] = (counts[key] ?? 0) + 1;
+      }
+    }
+    return {
+      for (final MapEntry(:key, :value) in counts.entries)
+        if (value > 1) key,
+    };
+  }
+
+  /// What [mail] wants, in a line or two. What at least two of the [others] of
+  /// its sender say too is what the sender always says.
+  MailSummary summary(
+    ChatMessage mail, {
+    Iterable<ChatMessage> others = const [],
+  }) => summarise(
     mail.text,
+    usual: _usual(mail, others),
     daysIn: (s) => [for (final d in _reader._days(s, mail.sentAt)) d.due],
   );
 
