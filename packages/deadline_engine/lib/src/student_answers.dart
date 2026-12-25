@@ -240,7 +240,9 @@ extension StudentAnswers on DeadlineBook {
     final asked = questions.choiceAskedBy(id, said.clause);
     final choice = edits.choiceFor(id);
     if (asked == null) {
-      if (choice != null) _answerCancelled(said, choice);
+      if (choice == null) return;
+      if (choice.isNew) return _createNew(said, choice);
+      _answerCancelled(said, choice);
     } else if (choice != null) {
       _choose(said, asked, choice);
     } else if (said.clause.type == MessageClass.newDeadline &&
@@ -253,6 +255,20 @@ extension StudentAnswers on DeadlineBook {
     } else if (asked.id == questionId(id)) {
       _answerAgain(said, asked);
     }
+  }
+
+  /// The student knew the announcement in [said] as new work before an older
+  /// message made it look like a known deadline.
+  void _createNew(Said said, AnswerDeadline choice) {
+    final id = clauseIdOf(said);
+    final reading = said.clause.date;
+    if (said.clause.type != MessageClass.newDeadline ||
+        reading == null ||
+        tracked.containsKey(id)) {
+      return;
+    }
+    create(said, reading);
+    _countAnswer(choice, tracked[id]!, 0);
   }
 
   /// Carries out [choice], or leaves the question when nothing fits it.
@@ -399,7 +415,7 @@ extension StudentAnswers on DeadlineBook {
   void _answerCancelled(Said said, AnswerDeadline choice) {
     final known = find(clauseIdOf(said));
     final asked = questions.datesAskedBy(clauseIdOf(said), known?.deadline.id);
-    if (asked == null || choice.isNew) return;
+    if (asked == null) return;
     final about = tracked[asked.question.deadlineIds.single]!;
     final revision = about.deadline.revision;
     final isOwn = asked.question.kind == QuestionKind.ownDateChanged;

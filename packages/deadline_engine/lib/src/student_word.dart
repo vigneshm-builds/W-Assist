@@ -79,6 +79,19 @@ extension StudentWord on DeadlineBook {
         return isLater && identical(find(u.deadlineId), known);
       });
 
+  /// Whether [said] would cancel [known] only because the student undid
+  /// something: it was seen, and did nothing to [known] then.
+  bool isCancelledByUndo(TrackedDeadline known, Said said) {
+    final id = clauseIdOf(said);
+    return edits.choiceFor(id) == null &&
+        edits.undone.any(
+          (u) =>
+              !said.message.sentAt.isAfter(u.edit.madeAt) &&
+              !u.datesLeft.containsKey(id) &&
+              identical(find(u.deadlineId), known),
+        );
+  }
+
   /// Leaves [known] as it is and asks about [date].
   void keepDate(
     TrackedDeadline known,

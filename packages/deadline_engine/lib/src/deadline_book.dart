@@ -345,6 +345,7 @@ class DeadlineBook {
 
   void cancel(TrackedDeadline known, Said said, List<String> reasons) {
     if (leaveOut(known, said)) return;
+    if (isCancelledByUndo(known, said)) return mention(known, said, reasons);
     if (known.answered case final answered?
         when answered.reopened &&
             !said.message.sentAt.isAfter(answered.until)) {
@@ -415,6 +416,8 @@ class DeadlineBook {
     Set<DueDate> dates,
   ) {
     if (known.isDismissed || isUndone(known, said)) return;
+    // The student said that it is other work.
+    if (edits.isAnsweredNew(clauseIdOf(said))) return;
     links.add(said, known.deadline.id, isJoined: false);
     if (isAnswered(known, said, dates)) return;
     final id = known.deadline.id;

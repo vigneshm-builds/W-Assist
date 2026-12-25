@@ -190,6 +190,20 @@ void main() {
       expect(result.deadlines.single.reminderDates, [jan(12), jan(13)]);
     });
 
+    test('of a cancellation also undoes a repeat that names less', () {
+      final off = say('assignment 2 cancelled', at(4, 19), id: 'off');
+      final again = say('assignment 2 cancelled', at(5), by: 'Bala', id: 're');
+      final chat = [a2, off, again];
+      expect(run(chat).deadlines.single.status, DeadlineStatus.cancelled);
+      final last = undo('a2#0', 'off');
+      expect(listed(run(chat, [last])), ['DBMS assignment 2: 6']);
+      // News after the undo still counts.
+      final later = say('DBMS assignment 2 cancelled', at(5, 22), by: 'Priya');
+      expect(listed(run([...chat, later], [last])), [
+        'DBMS assignment 2: 6 cancelled',
+      ]);
+    });
+
     test('does not carry an edit to work announced meanwhile', () {
       final chat = [
         quiz,
@@ -695,6 +709,60 @@ void main() {
         expect(titled(result, 'DBMS assignment 2').due, jan(8));
         expect(result.questions, isEmpty);
       });
+    });
+
+    test('as new holds when an older message changes the question', () {
+      final first = say('DBMS quiz due 8 Jan', at(4), id: 'first');
+      final edits = [
+        choose('second#0?', isNew: true),
+        dismiss('first#0', when: at(5, 21)),
+      ];
+      for (final (text, due) in [
+        ('DBMS quiz due next Friday', jan(15)),
+        ('DBMS quiz due 15 Jan', jan(15)),
+      ]) {
+        final second = say(text, at(5), by: 'Bala', id: 'second');
+        final part = [first, second];
+        expect(kinds(run(part)), [QuestionKind.newOrChange], reason: text);
+        expect(run(part, edits).deadlines.single.due, due, reason: text);
+        for (final moved in ['extended by 2 days', 'moved to 15 Jan']) {
+          final late = say('DBMS quiz $moved', at(4, 20), by: 'Priya');
+          final result = run([...part, late], edits);
+          expect(
+            result.deadlines.single.id,
+            'second#0',
+            reason: '$text $moved',
+          );
+          expect(
+            result.deadlines.single.reminderDates,
+            contains(due),
+            reason: '$text $moved',
+          );
+          final both = run([...part, late], [edits.first]);
+          expect(both.deadlines, hasLength(2), reason: '$text $moved');
+          expect(
+            both.questions.expand((q) => q.deadlineIds),
+            isNot(contains('first#0')),
+            reason: '$text $moved',
+          );
+        }
+      }
+    });
+
+    test('as new keeps its date when it is dismissed later', () {
+      // In the same minute the earlier date counts, and the later one is new.
+      final chat = [
+        say('OS record due next Friday', at(4), id: 'one'),
+        say('OS record due 6 Jan', at(4), by: 'Bala', id: 'two'),
+      ];
+      final asNew = choose('two#0?', isNew: true);
+      final before = run(chat, [asNew]);
+      expect(
+        {for (final d in before.deadlines) d.id: d.due},
+        {'one#0': jan(6), 'two#0': jan(8)},
+      );
+      final result = run(chat, [asNew, dismiss('two#0', when: at(5, 21))]);
+      expect(listed(result), ['OS record: 6']);
     });
 
     test('as new leaves what else was listed', () {

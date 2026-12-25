@@ -67,6 +67,9 @@ class StudentEdits {
   /// The last answer to the question that the clause with [clauseId] raised.
   AnswerDeadline? choiceFor(String clauseId) => _choices[clauseId];
 
+  /// Whether the student said that the clause with [clauseId] is new work.
+  bool isAnsweredNew(String clauseId) => choiceFor(clauseId)?.isNew ?? false;
+
   AnswerDate? dateFor(String clauseId) => _dates[clauseId];
 
   bool haveEdited(String deadlineId) => _edited.contains(deadlineId);

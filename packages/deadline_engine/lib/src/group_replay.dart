@@ -159,6 +159,8 @@ class GroupReplay {
     List<TrackedDeadline> others,
   ) {
     final id = clauseIdOf(said);
+    // The answer itself makes it a deadline of its own.
+    if (_book.edits.isAnsweredNew(id)) return false;
     if (_book.edits.haveEdited(id)) {
       return others.length != 1 || !_isSurelySame(others.single, said, reading);
     }
