@@ -765,6 +765,25 @@ void main() {
       expect(listed(result), ['OS record: 6']);
     });
 
+    test('as new never silences what is no announcement', () {
+      final chat = [
+        say('DBMS quiz 1 on 14 Jan', at(3), id: 'one'),
+        say('DBMS quiz 2 on 14 Jan', at(3, 20), id: 'two'),
+        say('No extension for DBMS quiz, 9 Jan only', at(5), id: 'only'),
+      ];
+      final missed = say('DBMS quiz 2 cancelled', at(4), by: 'Bala');
+      for (final messages in [
+        chat,
+        [...chat, missed],
+      ]) {
+        final result = run(messages, [choose('only#0?', isNew: true)]);
+        expect(
+          result.deadlines.expand((d) => d.reminderDates),
+          contains(jan(9)),
+        );
+      }
+    });
+
     test('as new leaves what else was listed', () {
       for (final other in ['OS assignment', 'OS assignment 2']) {
         final chat = [

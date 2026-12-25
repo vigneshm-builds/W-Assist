@@ -416,8 +416,11 @@ class DeadlineBook {
     Set<DueDate> dates,
   ) {
     if (known.isDismissed || isUndone(known, said)) return;
-    // The student said that it is other work.
-    if (edits.isAnsweredNew(clauseIdOf(said))) return;
+    // The student said that it is other work, and it becomes that.
+    if (said.clause.type == MessageClass.newDeadline &&
+        edits.isAnsweredNew(clauseIdOf(said))) {
+      return;
+    }
     links.add(said, known.deadline.id, isJoined: false);
     if (isAnswered(known, said, dates)) return;
     final id = known.deadline.id;
