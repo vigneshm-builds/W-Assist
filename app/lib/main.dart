@@ -18,6 +18,16 @@ Future<String> _storePath() async => join(await getDatabasesPath(), 'radar.db');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  runApp(const Starting());
+  try {
+    await _start();
+  } catch (_) {
+    runApp(const Starting(hasFailed: true));
+    rethrow;
+  }
+}
+
+Future<void> _start() async {
   final phone = Phone();
   await phone.claim();
   final taps = Taps();

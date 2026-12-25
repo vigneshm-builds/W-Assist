@@ -142,9 +142,10 @@ class Rig {
   static Future<Rig> start(DateTime now) async => Rig._(await openStore(), now);
 
   /// The app started again, with what is stored.
-  Radar open() => radar = Radar(
+  /// With the group [broken] every update of it fails.
+  Radar open({String? broken}) => radar = Radar(
     store: store,
-    service: serviceFor(store),
+    service: serviceFor(store, broken: broken),
     clock: () => now,
     run: runNow,
     phone: phone,

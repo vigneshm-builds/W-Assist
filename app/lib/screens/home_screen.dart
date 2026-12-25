@@ -96,6 +96,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ? const _Loading()
           : isEmpty && radar.questions.isEmpty
           ? _Empty(
+              notes: _Notes(
+                radar: radar,
+                onSetup: () => _open(const SetupScreen()),
+                onSettings: () => _open(const SettingsScreen()),
+              ),
               chats: radar.chats,
               onImport: () => _open(const ImportScreen()),
               onAdd: () => _open(const DueScreen()),
@@ -139,39 +144,7 @@ class _List extends StatelessWidget {
         bottom: 96 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
-        if (radar.hasStopped)
-          _Banner(
-            title: 'New messages are not being read',
-            text: 'Changed deadlines can be missed until this is fixed.',
-            action: 'Fix this',
-            onAction: onSettings,
-            isBad: true,
-          )
-        else if (!radar.canRemind && radar.deadlines.isNotEmpty)
-          _Banner(
-            title: 'Reminders are off',
-            text: 'Allow notifications to be reminded of your deadlines.',
-            action: 'Fix this',
-            onAction: onSettings,
-            isBad: true,
-          )
-        else if (radar.phoneState != null &&
-            !radar.isReadingWanted &&
-            !radar.isSetupPutOff &&
-            radar.chats.isNotEmpty)
-          _Banner(
-            title: 'Let the app read new messages',
-            text: 'Then you hear of a changed date without importing again.',
-            action: 'Set it up',
-            onAction: onSetup,
-            onLater: radar.putOffSetup,
-          ),
-        for (final group in radar.chats)
-          _ChatStatus(
-            group: group,
-            now: now,
-            isRead: radar.isReading && radar.isRead(group),
-          ),
+        _Notes(radar: radar, onSetup: onSetup, onSettings: onSettings),
         if (questions.isNotEmpty) ...[
           _Heading('Needs your answer', count: questions.length),
           Padding(
@@ -268,6 +241,72 @@ class _Folded extends StatelessWidget {
   );
 }
 
+/// What is wrong, if anything, and how much of each chat the app has seen.
+class _Notes extends StatelessWidget {
+  final Radar radar;
+  final VoidCallback onSetup;
+  final VoidCallback onSettings;
+
+  const _Notes({
+    required this.radar,
+    required this.onSetup,
+    required this.onSettings,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final now = radar.now;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (radar.failed.isNotEmpty)
+          _Banner(
+            title:
+                'Something went wrong with '
+                '${radar.failed.map((g) => g.name).join(', ')}',
+            text: 'Its deadlines may be missing or out of date.',
+            action: 'Try again',
+            onAction: radar.load,
+            isBad: true,
+          ),
+        if (radar.hasStopped)
+          _Banner(
+            title: 'New messages are not being read',
+            text: 'Changed deadlines can be missed until this is fixed.',
+            action: 'Fix this',
+            onAction: onSettings,
+            isBad: true,
+          )
+        else if (!radar.canRemind && radar.deadlines.isNotEmpty)
+          _Banner(
+            title: 'Reminders are off',
+            text: 'Allow notifications to be reminded of your deadlines.',
+            action: 'Fix this',
+            onAction: onSettings,
+            isBad: true,
+          )
+        else if (radar.phoneState != null &&
+            !radar.isReadingWanted &&
+            !radar.isSetupPutOff &&
+            radar.chats.isNotEmpty)
+          _Banner(
+            title: 'Let the app read new messages',
+            text: 'Then you hear of a changed date without importing again.',
+            action: 'Set it up',
+            onAction: onSetup,
+            onLater: radar.putOffSetup,
+          ),
+        for (final group in radar.chats)
+          _ChatStatus(
+            group: group,
+            now: now,
+            isRead: radar.isReading && radar.isRead(group),
+          ),
+      ],
+    );
+  }
+}
+
 /// How much of a chat the app has seen.
 class _ChatStatus extends StatelessWidget {
   final Group group;
@@ -300,6 +339,9 @@ class _ChatStatus extends StatelessWidget {
               if (seen != null) 'Last message ${momentInWords(seen, now)}.',
               if (checked != null)
                 'Fully checked up to ${momentInWords(checked, now)}.',
+              if (isRead && seen == null)
+                'No message seen yet. If that lasts, check the name in the '
+                    'settings, and that the group is not muted.',
               if (isRead && silent >= _silentDays)
                 'Nothing new for $silent days: is the group muted?',
               if (isOld) 'Import the chat again to be sure nothing is missing.',
@@ -397,7 +439,10 @@ class _Empty extends StatelessWidget {
   /// Null when new messages are read already.
   final VoidCallback? onSetup;
 
+  final Widget notes;
+
   const _Empty({
+    required this.notes,
     required this.chats,
     required this.onImport,
     required this.onAdd,
@@ -408,37 +453,46 @@ class _Empty extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 32),
       children: [
-        Text(
-          chats.isEmpty
-              ? 'Find the deadlines in your class group'
-              : 'No deadlines in ${chats.map((c) => c.name).join(', ')} yet',
-          style: text.headlineSmall,
-        ),
-        const SizedBox(height: 12),
-        Text(
-          'Import the WhatsApp chat and every deadline in it is listed here, '
-          'with the latest date for each. Your chat stays on this phone.',
-          style: text.bodyLarge,
-        ),
-        const SizedBox(height: 24),
-        FilledButton.icon(
-          onPressed: onImport,
-          icon: const Icon(Icons.upload_file_outlined),
-          label: const Text('Import chat'),
-        ),
-        const SizedBox(height: 8),
-        if (onSetup != null) ...[
-          OutlinedButton(
-            onPressed: onSetup,
-            child: const Text('Start with new messages only'),
+        notes,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                chats.isEmpty
+                    ? 'Find the deadlines in your class group'
+                    : 'No deadlines in ${chats.map((c) => c.name).join(', ')} yet',
+                style: text.headlineSmall,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Import the WhatsApp chat and every deadline in it is listed here, '
+                'with the latest date for each. Your chat stays on this phone.',
+                style: text.bodyLarge,
+              ),
+              const SizedBox(height: 24),
+              FilledButton.icon(
+                onPressed: onImport,
+                icon: const Icon(Icons.upload_file_outlined),
+                label: const Text('Import chat'),
+              ),
+              const SizedBox(height: 8),
+              if (onSetup != null) ...[
+                OutlinedButton(
+                  onPressed: onSetup,
+                  child: const Text('Start with new messages only'),
+                ),
+                const SizedBox(height: 8),
+              ],
+              OutlinedButton(
+                onPressed: onAdd,
+                child: const Text('Add a deadline by hand'),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-        ],
-        OutlinedButton(
-          onPressed: onAdd,
-          child: const Text('Add a deadline by hand'),
         ),
       ],
     );

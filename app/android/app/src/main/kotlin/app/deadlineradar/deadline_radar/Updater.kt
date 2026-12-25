@@ -60,8 +60,8 @@ object Updater {
     fun release(context: Context, channel: MethodChannel) {
         if (claiming?.first === channel) claiming = null
         if (screen === channel) screen = null
-        // Something may have come in that it did not get to.
-        if (Inbox.of(context).heard().isNotEmpty()) start(context)
+        // It may have been closed before the reminders fitted the last change.
+        start(context)
     }
 
     private fun wakeLock(app: Context) = (app.getSystemService(Context.POWER_SERVICE) as PowerManager)

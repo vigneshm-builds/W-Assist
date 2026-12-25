@@ -62,6 +62,15 @@ String? groupNameOf(String fileName) => RegExp(
 ParsedExport _parse(String text, String groupId, bool? dayFirst) =>
     parseExport(text, groupId: groupId, dayFirst: dayFirst);
 
+/// Whether an export named [file] can be of the group called [name]: a file
+/// name has "_" where the group has a sign that files cannot have.
+bool isSameGroup(String? file, String name) {
+  String plain(String s) =>
+      s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
+  if (file == null) return false;
+  return file == name || plain(file).isNotEmpty && plain(file) == plain(name);
+}
+
 class Radar extends ChangeNotifier {
   final RadarStore store;
   final UpdateService service;
@@ -193,7 +202,7 @@ class Radar extends ChangeNotifier {
     await _takeHeard();
     final isSeen = isVisible();
     for (final group in _groups) {
-      await _update(group.id, isSeen: isSeen);
+      await _tryUpdate(group.id, isSeen: isSeen);
     }
     _isReady = true;
     notifyListeners();
@@ -203,16 +212,35 @@ class Radar extends ChangeNotifier {
   /// Reads what came in since, and what a button of a reminder did.
   Future<void> refresh() => _inTurn(() async {
     if (!_isReady) return;
+    _groups = await store.groups();
     await _takeHeard();
     final isSeen = isVisible();
     for (final group in _groups) {
       if ((await store.queued(group.id)).isNotEmpty ||
           await store.editCount(group.id) != _editCounts[group.id]) {
-        await _update(group.id, isSeen: isSeen);
+        await _tryUpdate(group.id, isSeen: isSeen);
       }
     }
     _syncReminders();
   });
+
+  /// One group that cannot be worked out must not hide the others.
+  Future<void> _tryUpdate(String groupId, {required bool isSeen}) async {
+    try {
+      await _update(groupId, isSeen: isSeen);
+    } catch (_) {
+      _failed.add(groupId);
+      if (_isReady) notifyListeners();
+    }
+  }
+
+  final _failed = <String>{};
+
+  /// The groups whose list could not be brought up to date.
+  List<Group> get failed => [
+    for (final group in _groups)
+      if (_failed.contains(group.id)) group,
+  ];
 
   Future<void> _inTurn(Future<void> Function() work) {
     final next = _last.then((_) => work());
@@ -291,6 +319,8 @@ class Radar extends ChangeNotifier {
     await store.removeGroup(group.id);
     _updates.remove(group.id);
     _messages.remove(group.id);
+    _editCounts.remove(group.id);
+    _failed.remove(group.id);
     _groups = await store.groups();
     await _tellGroups();
     notifyListeners();
@@ -306,6 +336,8 @@ class Radar extends ChangeNotifier {
     _updates.clear();
     _messages.clear();
     _editCounts.clear();
+    _failed.clear();
+    _lastSeq.clear();
     await _readStore();
     notifyListeners();
   });
@@ -351,15 +383,33 @@ class Radar extends ChangeNotifier {
   };
 
   /// Done when the reminders fit the list again.
-  Future<void> get synced => _synced;
+  Future<void> get synced async {
+    while (true) {
+      final (last, sync) = (_last, _synced);
+      await last;
+      await sync;
+      if (identical(last, _last) && identical(sync, _synced)) return;
+    }
+  }
 
   void _syncReminders() {
     final notices = this.notices;
     if (notices == null) return;
     // A reminder that could not be set is tried again at the next update.
     _synced = notices
-        .sync(deadlines, _allQuestions)
+        .sync(deadlines, _allQuestions, failed: {..._failed})
+        .then((_) => _lookForEdits())
         .then((_) {}, onError: (_) {});
+  }
+
+  /// A button of a reminder can have been pressed while they were set.
+  Future<void> _lookForEdits() async {
+    for (final MapEntry(key: id, value: count) in {..._editCounts}.entries) {
+      if (!_failed.contains(id) && await store.editCount(id) != count) {
+        unawaited(refresh());
+        return;
+      }
+    }
   }
 
   // Whether the phone lets the app work.
@@ -459,6 +509,7 @@ class Radar extends ChangeNotifier {
     final edits = await store.editCount(groupId);
     final update = await service.update(groupId, imported: imported);
     _editCounts[groupId] = edits;
+    _failed.remove(groupId);
     _updates[groupId] = update;
     _messages[groupId] = {for (final m in update.messages) m.id: m};
     _groups = await store.groups();
@@ -476,15 +527,20 @@ class Radar extends ChangeNotifier {
     return update;
   }
 
+  /// The last edit made here, not with a button of a reminder.
+  final _lastSeq = <String, int>{};
+
   Future<void> _edit(String groupId, StudentEdit edit) async {
-    await store.addEdit(groupId, edit);
+    _lastSeq[groupId] = await store.addEdit(groupId, edit);
     await _update(groupId);
     _syncReminders();
   }
 
   /// Takes back the last thing the student did in [groupId].
   Future<void> takeBack(String groupId) async {
-    await store.removeLastEdit(groupId);
+    final seq = _lastSeq.remove(groupId);
+    if (seq == null) return;
+    await store.removeEdit(seq);
     await _update(groupId);
     _syncReminders();
   }
@@ -549,7 +605,10 @@ class Radar extends ChangeNotifier {
       await setSubjects([..._subjects, Subject(name: word, aliases: const [])]);
       return true;
     }
-    await store.addEdit(asked.groupId, choice.edit!(_editTime()));
+    _lastSeq[asked.groupId] = await store.addEdit(
+      asked.groupId,
+      choice.edit!(_editTime()),
+    );
     final update = await _update(asked.groupId);
     if (!update.result.questions.contains(asked.question)) return true;
     await takeBack(asked.groupId);

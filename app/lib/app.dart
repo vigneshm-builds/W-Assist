@@ -14,6 +14,32 @@ import 'screens/settings_screen.dart';
 import 'ui/scope.dart';
 import 'ui/theme.dart';
 
+/// Shown while an update without a screen ends.
+class Starting extends StatelessWidget {
+  final bool hasFailed;
+
+  const Starting({this.hasFailed = false, super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: radarTheme(Brightness.light),
+    darkTheme: radarTheme(Brightness.dark),
+    home: Scaffold(
+      appBar: AppBar(title: const Text('Deadlines')),
+      body: hasFailed
+          ? const Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'The app could not start. Close it and open it again. Your '
+                'data is still there.',
+              ),
+            )
+          : const LinearProgressIndicator(),
+    ),
+  );
+}
+
 class RadarApp extends StatefulWidget {
   final Radar radar;
   final ChatFiles files;

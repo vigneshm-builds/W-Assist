@@ -19,10 +19,17 @@ Future<void> pressButton(
   if (deadline == null || group == null) return;
   switch (tapped.action) {
     case doneAction:
-      await store.addEdit(
-        group,
-        Tick(madeAt: now, deadlineId: deadline, ticked: true),
-      );
+      final tick = Tick(madeAt: now, deadlineId: deadline, ticked: true);
+      for (var left = 20; ; left--) {
+        try {
+          await store.addEdit(group, tick);
+          break;
+        } catch (_) {
+          // The app may be writing just now.
+          if (left == 0) rethrow;
+          await Future<void>.delayed(const Duration(milliseconds: 250));
+        }
+      }
       for (final p in await alerts.pending()) {
         if (p.deadlineId == deadline) await alerts.cancel(p.id);
       }

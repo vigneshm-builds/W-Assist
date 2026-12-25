@@ -52,10 +52,12 @@ Future<RadarStore> openStore([String path = inMemoryDatabasePath]) async {
   return store;
 }
 
-UpdateService serviceFor(RadarStore store) => UpdateService(
+UpdateService serviceFor(RadarStore store, {String? broken}) => UpdateService(
   store: store,
   lexicon: lexiconJson,
-  replayer: (input) async => replayNow(input),
+  replayer: (input) async => input.messages.any((m) => m.groupId == broken)
+      ? throw StateError('broken')
+      : replayNow(input),
 );
 
 Future<Radar> openRadar(

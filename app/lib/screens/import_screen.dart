@@ -71,7 +71,12 @@ class _ImportScreenState extends State<ImportScreen> {
       setState(() {
         _file = file;
         _dayFirst = null;
-        _groupId = radar.chats.where((g) => g.name == name).firstOrNull?.id;
+        _groupId =
+            (radar.chats.where((g) => g.name == name).firstOrNull ??
+                    radar.chats
+                        .where((g) => isSameGroup(name, g.name))
+                        .firstOrNull)
+                ?.id;
         _name.text = name ?? '';
       });
     } on ExportFormatException catch (e) {

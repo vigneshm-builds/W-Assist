@@ -1,11 +1,10 @@
 package app.deadlineradar.deadline_radar
 
 import android.app.Notification
-import android.app.Person
 import android.content.ComponentName
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
-import android.os.Parcelable
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
@@ -46,20 +45,20 @@ class WhatsAppListener : NotificationListenerService() {
         val notification = sbn.notification
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return false
         val extras = notification.extras
-        val title = (extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)
+        val conversation = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)
+        val title = (conversation
             ?: extras.getCharSequence(Notification.EXTRA_TITLE))?.toString()?.trim() ?: return false
         val inbox = Inbox.of(this)
         if (extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION)) {
             inbox.sawGroup(GroupName.withoutCount(title))
         }
-        val group = GroupName.find(title, inbox.chosen) ?: return false
+        val group = GroupName.find(title, inbox.chosen, inbox.groupNames(), hasSender = conversation == null) ?: return false
 
         val held = extras.getParcelableArray(Notification.EXTRA_MESSAGES)?.filterIsInstance<Bundle>().orEmpty()
         var isNew = false
         for (message in held) {
             val text = message.getCharSequence("text")?.toString() ?: continue
-            val person = message.getParcelable<Parcelable>("sender_person") as? Person
-            val sender = person?.name?.toString() ?: message.getCharSequence("sender")?.toString() ?: "You"
+            val sender = personIn(message) ?: message.getCharSequence("sender")?.toString() ?: "You"
             if (inbox.add(group, sender, text, message.getLong("time"))) isNew = true
         }
         if (held.isEmpty()) {
@@ -69,6 +68,15 @@ class WhatsAppListener : NotificationListenerService() {
         }
         return isNew
     }
+
+    /** Android has persons since version 9. */
+    @Suppress("DEPRECATION")
+    private fun personIn(message: Bundle): String? =
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            null
+        } else {
+            message.getParcelable<android.app.Person>("sender_person")?.name?.toString()
+        }
 
     companion object {
         private var running: WhatsAppListener? = null

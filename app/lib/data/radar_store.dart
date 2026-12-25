@@ -227,17 +227,14 @@ class RadarStore {
       editFromJson(_object(row['json'])),
   ];
 
-  Future<void> addEdit(String groupId, StudentEdit edit) => _db.insert('edit', {
+  /// Gives the number to take it back with.
+  Future<int> addEdit(String groupId, StudentEdit edit) => _db.insert('edit', {
     'group_id': groupId,
     'json': jsonEncode(editToJson(edit)),
   });
 
-  /// Takes back the newest edit of [groupId], for the "Undo" after a tap.
-  Future<void> removeLastEdit(String groupId) => _db.execute(
-    'DELETE FROM edit WHERE seq = '
-    '(SELECT MAX(seq) FROM edit WHERE group_id = ?)',
-    [groupId],
-  );
+  Future<void> removeEdit(int seq) =>
+      _db.delete('edit', where: 'seq = ?', whereArgs: [seq]);
 
   // Updates.
 

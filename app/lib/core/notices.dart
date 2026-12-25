@@ -80,22 +80,35 @@ class Notices {
   }
 
   /// Sets the reminders for all [deadlines]. One run after another.
-  Future<void> sync(List<Deadline> deadlines, List<Question> questions) {
-    final next = _last.then((_) => _sync(deadlines, questions));
+  /// Those of the [failed] groups, whose list is not known, are left alone.
+  Future<void> sync(
+    List<Deadline> deadlines,
+    List<Question> questions, {
+    Set<String> failed = const {},
+  }) {
+    final next = _last.then((_) => _sync(deadlines, questions, failed));
     _last = next.then((_) {}, onError: (_) {});
     return next;
   }
 
-  Future<void> _sync(List<Deadline> deadlines, List<Question> questions) async {
-    final told = await store.setting('told') as List? ?? const [];
+  Future<void> _sync(
+    List<Deadline> deadlines,
+    List<Question> questions,
+    Set<String> failed,
+  ) async {
+    final stored = await store.setting('told') as List? ?? const [];
+    final told = {...stored.cast<int>()};
     final plan = planReminders(
       deadlines: deadlines,
       askedAbout: {for (final q in questions) ...q.deadlineIds},
       times: await times(),
       overrides: await overrides(),
-      pending: await alerts.pending(),
-      shown: await alerts.shown(),
-      told: {...told.cast<int>()},
+      pending: [
+        for (final p in await alerts.pending())
+          if (!failed.contains(p.groupId)) p,
+      ],
+      shown: failed.isEmpty ? await alerts.shown() : const {},
+      told: told,
       now: clock(),
     );
     for (final id in plan.cancel) {
@@ -112,7 +125,9 @@ class Notices {
         await alerts.showReminder(reminder);
       }
     }
-    await store.setSetting('told', plan.told.toList());
+    await store.setSetting('told', [
+      ...{...plan.told, if (failed.isNotEmpty) ...told},
+    ]);
   }
 
   /// Tells what an update changed in [group]. With [isSeen] the student is

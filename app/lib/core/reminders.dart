@@ -176,7 +176,7 @@ int reminderId(String deadlineId, DueDate due, ReminderKind kind) => noticeId(
 );
 
 DateTime _onDay(DateTime day, int days, int minute) =>
-    DateTime(day.year, day.month, day.day + days, minute ~/ 60, minute % 60);
+    DateTime(day.year, day.month, day.day + days, 0, minute);
 
 /// The moment [due] is over. Without a time that is the end of its day.
 DateTime endOf(DueDate due) => _onDay(due.day, 0, due.minuteOfDay ?? 24 * 60);

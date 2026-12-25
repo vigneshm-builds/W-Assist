@@ -34,6 +34,11 @@ void main() {
     expect(rig.times, [at(7, 19), at(8, 14)]);
   });
 
+  test('3 hours before half past one at night', () async {
+    await begin(['DBMS assignment due 8 Jan 1:30 am']);
+    expect(rig.times, [at(7, 19), at(7, 22, 30)]);
+  });
+
   test('a moved deadline drops its old reminders', () async {
     await begin(['DBMS assignment due 8 Jan']);
     rig.phone.hear('DBMS assignment moved to 12 Jan', at(4, 11));
