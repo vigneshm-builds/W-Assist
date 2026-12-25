@@ -20,7 +20,7 @@ class ClauseSplitter {
   final SubjectPatterns _subjects;
   final RegExp _separator, _opener, _numberAbbreviation, _clockAbbreviation;
   final RegExp _afterClock, _fileEnding, _dateTail, _reason, _joiner, _wish;
-  final RegExp _reasonInside;
+  final RegExp _reasonInside, _order;
   final TargetMarks _marks;
 
   ClauseSplitter(Lexicon lexicon, this._subjects)
@@ -70,6 +70,11 @@ class ClauseSplitter {
         caseSensitive: false,
       ),
       _marks = TargetMarks(lexicon),
+      _order = unicodeRegExp(
+        '$notAfterWord(?:${anyOf(wordsOf(lexicon, ['negation', 'polite']))}'
+        '[ \\t]+)*${anyOf(lexicon.words('orderVerb'))}$notBeforeWord',
+        caseSensitive: false,
+      ),
       // What may stand between a date and the topic after it.
       _dateTail = unicodeRegExp(
         '^(?:[^\\p{L}\\p{N}]|${anyOf(lexicon.words('dateLink'))}'
@@ -316,6 +321,23 @@ class ClauseSplitter {
         (at, end),
       ];
     }
+    // "DBMS quiz tomorrow bring OS record" gives a second task.
+    for (final order
+        in _order.allMatches(sentence.substring(start, end)).take(8)) {
+      final at = start + order.start;
+      if (order.start == 0 || !dated(start, at) || !names(start, at)) continue;
+      final next = traits(read(sentence.substring(at, end))).topic;
+      final lead = traits(read(sentence.substring(start, at))).topic;
+      if (next.kind == null ||
+          next.kind == lead.kind &&
+              (!hasSubject(next) || sameSubject(next, lead))) {
+        continue;
+      }
+      return [
+        ..._atNewTopics(sentence, (start, at), read, traits, startsWithTopic),
+        ..._atNewTopics(sentence, (at, end), read, traits, startsWithTopic),
+      ];
+    }
     final reason = _reason.matchAsPrefix(sentence.substring(start, end));
     // "Quiz postponed due to OS exam on friday" also tells the day of the exam.
     final inside = _reasonInside.allMatches(sentence.substring(start, end));
@@ -325,8 +347,9 @@ class ClauseSplitter {
       if (rest.dates.isEmpty || rest.dates.any((d) => _marks.on(rest, d))) {
         continue;
       }
-      final topic = traits(rest).topic;
-      if (topic.kind == null || !hasSubject(topic)) continue;
+      final near = traits(read(_near(sentence, at, end)));
+      if (!near.hasDate || near.topic.kind == null) continue;
+      if (!hasSubject(near.topic)) continue;
       // "Quiz moved" says too little without its reason; "trip moved" nothing.
       final lead = traits(read(sentence.substring(start, at)));
       if (lead.topic.kind != null && !(lead.changes && lead.complete)) continue;

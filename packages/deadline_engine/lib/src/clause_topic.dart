@@ -1,6 +1,8 @@
 /// Reads what a clause is about: subject, kind of work and number.
 library;
 
+import 'dart:math';
+
 import 'clause_words.dart';
 import 'lexicon.dart';
 import 'model.dart';
@@ -243,10 +245,11 @@ class TopicReader {
   /// number or a day.
   bool _isWork(String text, RegExpMatch found) {
     final name = found[0]!;
-    final after = text.substring(found.end);
+    // A few words tell, however long the line is.
+    final after = text.substring(found.end, min(found.end + 60, text.length));
     if (_loose.contains(name)) return !_notTheEvent.hasMatch(after);
     if (!_doubtful.contains(name)) return true;
-    final before = text.substring(0, found.start);
+    final before = text.substring(max(0, found.start - 60), found.start);
     if (_kindNumber.hasMatch(after)) return true;
     if (_ownBefore.hasMatch(before)) return false;
     return _dayBeside.hasMatch(after) ||

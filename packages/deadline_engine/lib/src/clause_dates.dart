@@ -2,6 +2,8 @@
 /// task is leaving.
 library;
 
+import 'dart:math';
+
 import 'clause_action.dart';
 import 'clause_topic.dart';
 import 'clause_words.dart';
@@ -82,7 +84,7 @@ class DateChooser {
   /// that reason comes after a change or opens a sentence about one. "Postponed
   /// due to friday" keeps its day.
   bool _isReasonBeside(Piece piece, DateReading date) {
-    var before = piece.normalised.substring(0, date.start);
+    final before = piece.normalised.substring(0, date.start);
     final change = _change.firstMatch(before);
     if (_marks.on(piece, date)) return false;
     if (change == null) {
@@ -94,20 +96,20 @@ class DateChooser {
         return false;
       }
     }
-    for (final other in piece.dates) {
-      if (other.end > date.start) continue;
-      before = before.replaceRange(
-        other.start,
-        other.end,
-        ' ' * (other.end - other.start),
-      );
-    }
-    final last = before.substring(change?.end ?? 0).split(_comma).last;
-    final cause = _cause.allMatches(last).lastOrNull;
+    final from = max(
+      change?.end ?? 0,
+      before.lastIndexOf(_comma, date.start) + 1,
+    );
+    final at = before.lastIndexOf(_cause);
+    final cause = at < from ? null : _cause.matchAsPrefix(before, at);
     return cause != null &&
         word
-            .allMatches(last.substring(cause.end))
-            .any((w) => !_links.contains(w[0]));
+            .allMatches(before, cause.end)
+            .any(
+              (w) =>
+                  !_links.contains(w[0]) &&
+                  !piece.dates.any((d) => d.start <= w.start && w.end <= d.end),
+            );
   }
 
   bool _isReason(Piece piece, DateReading date) {

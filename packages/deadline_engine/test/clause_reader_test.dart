@@ -1873,6 +1873,12 @@ void main() {
     'naalaiku DBMS quiz, OS record kondu vaanga': bothOn(5, 'OS record -'),
     'naalaiku DBMS quiz, OS record mudikanum': bothOn(5, 'OS record -'),
     'naalaiku DBMS quiz, OS record sign pannanum': bothOn(5, 'OS record -'),
+    for (final order in ['bring', 'submit', 'please complete', 'dont forget'])
+      'DBMS quiz friday $order OS record': bothOn(8, 'OS record -'),
+    'DBMS quiz friday bring OS record thursday': [
+      'newDeadline DBMS quiz - 8 -',
+      'newDeadline OS record - 7 -',
+    ],
     // The day before it counts, not a later one that belongs to another task.
     'DBMS quiz friday 10am, OS quiz 2pm, OS record monday': [
       ...bothOn(8, 'OS quiz -'),
@@ -1917,6 +1923,7 @@ void main() {
       'OS record can be submitted later',
       'OS record can be given to Priya mam',
       'dont bring OS record',
+      'sir said dont bring OS record',
       'not compulsory to bring OS record',
       'OS assignment 2 submission not needed',
       'get OS record marks from mam',

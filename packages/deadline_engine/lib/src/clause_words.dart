@@ -1,6 +1,8 @@
 /// Patterns and helpers that the parts of the clause reader share.
 library;
 
+import 'dart:math';
+
 import 'date_reader.dart';
 import 'lexicon.dart';
 import 'model.dart';
@@ -96,7 +98,9 @@ class TargetMarks {
       );
 
   bool on(Piece piece, DateReading date) =>
-      _before.hasMatch(piece.normalised.substring(0, date.start)) ||
+      _before.hasMatch(
+        piece.normalised.substring(max(0, date.start - 60), date.start),
+      ) ||
       _after.hasMatch(piece.normalised.substring(date.end));
 }
 
