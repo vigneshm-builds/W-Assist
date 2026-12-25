@@ -162,6 +162,9 @@ class GroupReplay {
     if (_book.edits.haveEdited(id)) {
       return others.length != 1 || !_isSurelySame(others.single, said, reading);
     }
+    bool isMarkedByUndo(TrackedDeadline t) =>
+        _book.edits.undoWouldMark(id, other: t.deadline.id);
+    if (others.any(isMarkedByUndo)) return true;
     // Only with two dates does it ask for its own date, and could it lose one
     // to a deadline that has the other.
     if (reading.alternative == null || others.isEmpty) return false;

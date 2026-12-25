@@ -190,6 +190,28 @@ void main() {
       expect(result.deadlines.single.reminderDates, [jan(12), jan(13)]);
     });
 
+    test('does not carry an edit to work announced meanwhile', () {
+      final chat = [
+        quiz,
+        cancelled,
+        say('DBMS quiz on 14 Jan', at(5, 19), by: 'Bala', id: 'again'),
+      ];
+      expect(run(chat).deadlines, hasLength(2));
+      final last = undo('quiz#0', 'cancelled', when: at(5, 21));
+      expect(run(chat, [last]).deadlines, hasLength(1));
+
+      final ticked = run(chat, [tick('quiz#0', when: at(4, 20)), last]);
+      expect(
+        {for (final d in ticked.deadlines) d.id: d.ticked},
+        {'quiz#0': true, 'again#0': false},
+      );
+      final dated = run(chat, [setDate('quiz#0', jan(16)), last]);
+      expect(
+        {for (final d in dated.deadlines) d.id: d.due},
+        {'quiz#0': jan(16), 'again#0': jan(14)},
+      );
+    });
+
     test('asks about work announced while it was cancelled', () {
       final numbered = [
         a2,
