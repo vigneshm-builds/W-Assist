@@ -727,6 +727,146 @@ New date: 15 Jan
     ],
   );
 
+  chat(
+    'a question about unknown work does not take a correction: Sorry its 7 Jan',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:01 am - Bala: When is OS viva?
+04/01/27, 9:02 am - Arun: Sorry its 7 Jan
+''',
+    list: ['DBMS assignment 2: 7'],
+  );
+
+  chat(
+    'a question about unknown work does not take a correction: *7 Jan',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:01 am - Bala: When is OS viva?
+04/01/27, 9:02 am - Arun: *7 Jan
+''',
+    list: ['DBMS assignment 2: 7'],
+  );
+
+  chat(
+    'a question about unknown work does not take a correction: 7 Jan, not 8 Jan',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:01 am - Bala: When is OS viva?
+04/01/27, 9:02 am - Arun: 7 Jan, not 8 Jan
+''',
+    list: ['DBMS assignment 2: 7'],
+  );
+
+  chat(
+    'a question about unknown work does not take a denial',
+    '''
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:01 am - Bala: When is OS viva?
+04/01/27, 9:02 am - Priya: Wrong da, 6 Jan only
+''',
+    list: ['DBMS assignment 2: 8, remind 6 and 8'],
+    questions: ['whichDate: DBMS assignment 2, 6, 8'],
+  );
+
+  chat(
+    'a question about known work does not take a correction: Sorry its 7 Jan',
+    '''
+04/01/27, 8:00 am - Arun: OS viva on 12 Jan
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:01 am - Bala: When is OS viva?
+04/01/27, 9:02 am - Arun: Sorry its 7 Jan
+''',
+    list: ['DBMS assignment 2: 7', 'OS viva: 12'],
+  );
+
+  chat(
+    'a question about known work does not take a correction: *7 Jan',
+    '''
+04/01/27, 8:00 am - Arun: OS viva on 12 Jan
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:01 am - Bala: When is OS viva?
+04/01/27, 9:02 am - Arun: *7 Jan
+''',
+    list: ['DBMS assignment 2: 7', 'OS viva: 12'],
+  );
+
+  chat(
+    'a question about known work does not take a correction: 7 Jan, not 8 Jan',
+    '''
+04/01/27, 8:00 am - Arun: OS viva on 12 Jan
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:01 am - Bala: When is OS viva?
+04/01/27, 9:02 am - Arun: 7 Jan, not 8 Jan
+''',
+    list: ['DBMS assignment 2: 7', 'OS viva: 12'],
+  );
+
+  chat(
+    'a question about known work does not take a denial',
+    '''
+04/01/27, 8:00 am - Arun: OS viva on 12 Jan
+04/01/27, 9:00 am - Arun: DBMS assignment 2 due 8 Jan
+04/01/27, 9:01 am - Bala: When is OS viva?
+04/01/27, 9:02 am - Priya: Wrong da, 6 Jan only
+''',
+    list: ['DBMS assignment 2: 8, remind 6 and 8', 'OS viva: 12'],
+    questions: ['whichDate: DBMS assignment 2, 6, 8'],
+  );
+
+  chat(
+    'a day put right in its own message, nothing known: DBMS quiz friday. That is wrong. Its on thursday',
+    '''
+04/01/27, 9:00 am - Arun: DBMS quiz friday. That is wrong. Its on thursday
+''',
+    list: [],
+    questions: ['newOrChange: , 7'],
+  );
+
+  chat(
+    'a day put right in its own message, the quiz known: DBMS quiz friday. That is wrong. Its on thursday',
+    '''
+04/01/27, 9:00 am - Arun: DBMS quiz on Friday
+04/01/27, 9:30 am - Arun: DBMS quiz friday. That is wrong. Its on thursday
+''',
+    list: ['DBMS quiz: 7'],
+  );
+
+  chat(
+    'a day put right in its own message, other work known: DBMS quiz friday. That is wrong. Its on thursday',
+    '''
+04/01/27, 9:00 am - Arun: OS record due 11 Jan
+04/01/27, 9:30 am - Arun: DBMS quiz friday. That is wrong. Its on thursday
+''',
+    list: ['OS record: 11'],
+    questions: ['newOrChange: , 7'],
+  );
+
+  chat(
+    'a day put right in its own message, nothing known: DBMS quiz friday. Wrong, thursday',
+    '''
+04/01/27, 9:00 am - Arun: DBMS quiz friday. Wrong, thursday
+''',
+    list: ['DBMS quiz: 7'],
+  );
+
+  chat(
+    'a day put right in its own message, the quiz known: DBMS quiz friday. Wrong, thursday',
+    '''
+04/01/27, 9:00 am - Arun: DBMS quiz on Friday
+04/01/27, 9:30 am - Arun: DBMS quiz friday. Wrong, thursday
+''',
+    list: ['DBMS quiz: 7'],
+  );
+
+  chat(
+    'a day put right in its own message, other work known: DBMS quiz friday. Wrong, thursday',
+    '''
+04/01/27, 9:00 am - Arun: OS record due 11 Jan
+04/01/27, 9:30 am - Arun: DBMS quiz friday. Wrong, thursday
+''',
+    list: ['DBMS quiz: 7', 'OS record: 11'],
+  );
+
   // "Tuesday" is the 5th.
   for (final (name, stored, said, day) in [
     (

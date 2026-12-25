@@ -52,17 +52,18 @@ class Clause {
     this.isCorrection = false,
   });
 
-  Clause copyWith({Topic? topic, bool? dayBorrowed}) => Clause(
-    type: type,
-    topic: topic ?? this.topic,
-    date: date,
-    oldDate: oldDate,
-    extendByDays: extendByDays,
-    text: text,
-    dayBorrowed: dayBorrowed ?? this.dayBorrowed,
-    disownsDay: disownsDay,
-    isCorrection: isCorrection,
-  );
+  Clause copyWith({Topic? topic, bool? dayBorrowed, bool? isCorrection}) =>
+      Clause(
+        type: type,
+        topic: topic ?? this.topic,
+        date: date,
+        oldDate: oldDate,
+        extendByDays: extendByDays,
+        text: text,
+        dayBorrowed: dayBorrowed ?? this.dayBorrowed,
+        disownsDay: disownsDay,
+        isCorrection: isCorrection ?? this.isCorrection,
+      );
 
   /// The same without its date counting, for "Not sure though" after it, or for
   /// "That is fake", which [disowns] it.

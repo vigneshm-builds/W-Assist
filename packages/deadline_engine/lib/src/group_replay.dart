@@ -134,7 +134,9 @@ class GroupReplay {
     // "When is OS viva?" "Its on friday."
     final asked = _askedLast;
     var isAnswer = false;
-    if (asked != null && about.every((t) => asked.position > t.mentionedAt)) {
+    if (asked != null &&
+        !_putsRight(said) &&
+        about.every((t) => asked.position > t.mentionedAt)) {
       final fits = _current(
         said,
         (d) => couldName(asked.clause.topic, d.topic),
@@ -178,6 +180,19 @@ class GroupReplay {
     }
     _book.askDates(known, said, QuestionKind.whichDate, {due, ...dates});
   }
+
+  /// Whether a correction says that a date before was wrong. "Its on friday" may
+  /// only answer a question.
+  bool _putsRight(Said said) =>
+      said.clause.oldDate != null ||
+      said.clause.text.contains('*') ||
+      const [
+        'correctionWord',
+        'retraction',
+        'wrongWord',
+        'noWord',
+        'nope',
+      ].any((category) => _has(category, said));
 
   /// Whether a question still offers a date for [known] before [date].
   bool _hasEarlierAsked(TrackedDeadline known, DueDate date) =>
