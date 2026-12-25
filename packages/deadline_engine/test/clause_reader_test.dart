@@ -2550,6 +2550,15 @@ void main() {
       text: ['OS assignment'],
   });
 
+  table('compulsory work beside a change', {
+    for (final must in ['is compulsory', 'must', 'is mandatory'])
+      'OS record $must, DBMS quiz cancelled': ['cancellation DBMS quiz - - -'],
+    'OS record is compulsory, DBMS quiz moved to friday': [
+      'newDeadline OS record - 8 -',
+      'change DBMS quiz - 8 -',
+    ],
+  });
+
   borrowed('a new date said of the task beside this one', {
     'Bring OS record, DBMS quiz moved to friday': ['OS record borrowed'],
     'Submit OS record, DBMS record moved to friday': ['OS record borrowed'],

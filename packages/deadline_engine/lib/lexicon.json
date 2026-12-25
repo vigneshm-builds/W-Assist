@@ -207,6 +207,7 @@
     "finishedWord": ["done", "over", "completed", "finished", "submitted", "panniten", "pannitten", "panniyachu", "mudichiten", "mudinjidhu"],
     "toldToDo": ["submit", "submission", "bring", "complete", "completion", "finish", "upload", "get", "keep", "remember", "hand over",
       "must", "compulsory", "mandatory", "needed", "required", "sign", "signing", "signature", "same day", "same date"],
+    "mustWord": ["must", "compulsory", "mandatory"],
     "toldVerb": ["kudukanum", "pannanum", "mudikanum", "mudinga", "kondu"],
     "sameDay": ["same day", "same date"],
     "remindWord": ["remember", "reminder", "remainder", "reminding"],

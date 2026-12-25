@@ -109,7 +109,9 @@ class Sharer {
     '${anyOf(_lexicon.words('forgetWord'))})$notBeforeWord',
   );
 
-  late final _ordered = wholeWord(wordsOf(_lexicon, ['orderVerb', 'toldVerb']));
+  late final _ordered = wholeWord(
+    wordsOf(_lexicon, ['orderVerb', 'toldVerb', 'mustWord']),
+  );
 
   /// "In classroom", "to Priya mam", but not "is in classroom", after the task.
   late final _handedIn = unicodeRegExp(
@@ -396,7 +398,7 @@ class Sharer {
                   other.number != null && own.number != other.number);
   }
 
-  /// "Bring OS record", or "CN record" after it.
+  /// "Bring OS record", "OS record is compulsory", or "CN record" after them.
   bool _isOrdered(List<Piece> parts, int i) =>
       _ordered.hasMatch(parts[i].normalised)
       ? _isForTheDay(parts[i])
