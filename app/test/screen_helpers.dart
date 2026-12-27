@@ -36,7 +36,10 @@ class FakeFiles extends ChatFiles {
 }
 
 RawFile chatFile(String text, {String name = 'WhatsApp Chat with CSE-B.txt'}) =>
-    (name: name, bytes: Uint8List.fromList(text.codeUnits));
+    (name: name, bytes: Uint8List.fromList(text.codeUnits), isPhoto: false);
+
+RawFile photo(String text) =>
+    (name: 'a.jpg', bytes: Uint8List.fromList(text.codeUnits), isPhoto: true);
 
 /// Lets the database, which works in real time, finish.
 Future<void> settle(WidgetTester tester) async {

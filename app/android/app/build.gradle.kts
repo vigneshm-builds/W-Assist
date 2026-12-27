@@ -53,6 +53,8 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // Reads the text in photos, with a model that comes inside the app.
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     testImplementation("junit:junit:4.13.2")
 }
 
@@ -79,7 +81,10 @@ androidComponents {
         val task = tasks.register<CheckPermissions>("checkReleasePermissions") {
             manifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
             allowed.set(
-                listOf("POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED", "WAKE_LOCK", "VIBRATE")
+                listOf(
+                    "POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED", "WAKE_LOCK", "VIBRATE",
+                    "SCHEDULE_EXACT_ALARM", "USE_EXACT_ALARM",
+                )
                     .map { "android.permission.$it" } +
                     "app.deadlineradar.deadline_radar.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
             )

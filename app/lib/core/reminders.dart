@@ -24,22 +24,28 @@ class ReminderTimes {
   /// Minutes after midnight, on the day of a deadline without a time.
   final int? morning;
 
+  /// Whether an evening tells everything at once.
+  final bool isOneSummary;
+
   const ReminderTimes({
     this.evening = 19 * 60,
     this.hoursBefore = 3,
     this.morning = 8 * 60,
+    this.isOneSummary = true,
   });
 
   factory ReminderTimes.fromJson(Map<String, Object?> json) => ReminderTimes(
     evening: json['evening'] as int?,
     hoursBefore: json['hours'] as int?,
     morning: json['morning'] as int?,
+    isOneSummary: json['summary'] as bool? ?? true,
   );
 
   Map<String, Object?> toJson() => {
     'evening': evening,
     'hours': hoursBefore,
     'morning': morning,
+    'summary': isOneSummary,
   };
 
   /// The kinds that a deadline due at [due] gets.
@@ -54,6 +60,7 @@ class ReminderTimes {
     evening: off.contains(ReminderKind.evening) ? null : evening,
     hoursBefore: off.contains(ReminderKind.hours) ? null : hoursBefore,
     morning: off.contains(ReminderKind.morning) ? null : morning,
+    isOneSummary: isOneSummary,
   );
 }
 
@@ -159,7 +166,7 @@ class Pending {
 }
 
 /// The kinds of notification, kept apart in the top bits of the id.
-enum NoticeKind { reminder, change, question, health }
+enum NoticeKind { reminder, change, question, health, summary }
 
 /// The same number for the same [parts] each time, also after a restart.
 int noticeId(NoticeKind kind, String parts) {
@@ -360,3 +367,65 @@ ReminderPlan planReminders({
     },
   );
 }
+
+/// One evening in one notification.
+class Summary {
+  final int id;
+  final DateTime at;
+  final String title;
+  final String body;
+
+  /// The reminders it stands for.
+  final Set<int> covers;
+
+  const Summary({
+    required this.id,
+    required this.at,
+    required this.title,
+    required this.body,
+    this.covers = const {},
+  });
+
+  /// Tells whether it has to be set again.
+  String get mark => '${at.millisecondsSinceEpoch}\n$title\n$body';
+}
+
+/// Puts the evening reminders of [schedule] together, and on the next evening
+/// also the mails to check that came in the day before it, at [mails]. A single
+/// reminder stays by itself: it has buttons.
+List<Summary> summariesFor(
+  List<Reminder> schedule,
+  List<DateTime> mails,
+  ReminderTimes times,
+  DateTime now,
+) {
+  final evening = times.evening;
+  if (evening == null || !times.isOneSummary) return const [];
+  final today = _onDay(now, 0, evening);
+  final next = today.isAfter(now) ? today : _onDay(now, 1, evening);
+  final dayBefore = _onDay(next, -1, evening);
+  final toCheck = mails.where((at) => at.isAfter(dayBefore)).length;
+  final byTime = <DateTime, List<Reminder>>{next: []};
+  for (final r in schedule) {
+    if (r.kind == ReminderKind.evening) (byTime[r.at] ??= []).add(r);
+  }
+  return [
+    for (final MapEntry(key: at, value: due) in byTime.entries)
+      if (at == next ? toCheck : 0 case final mails
+          when due.length > 1 || mails > 0)
+        Summary(
+          id: noticeId(NoticeKind.summary, dayKey(at)),
+          at: at,
+          title: [
+            if (due.isNotEmpty) '${due.length} due tomorrow',
+            if (mails > 0) '${count(mails, 'mail')} to check',
+          ].join(', '),
+          body: due.isEmpty
+              ? 'The app is not sure whether they matter.'
+              : [for (final r in due) '${r.title}: ${r.body}'].join('\n'),
+          covers: {for (final r in due) r.id},
+        ),
+  ];
+}
+
+String dayKey(DateTime at) => '${at.year}-${at.month}-${at.day}';

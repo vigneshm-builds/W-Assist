@@ -105,6 +105,30 @@ void main() {
     expect(await tester.runAsync(() => radar.store.edits('cse')), isEmpty);
   });
 
+  testWidgets('a shared photo of a notice is read', (tester) async {
+    final files = FakeFiles();
+    final radar = await openApp(tester, [
+      ('DBMS assignment due 8 Jan', at(4, 9), 'Priya'),
+    ], files: files);
+    files
+      ..sent = photo('CIRCULAR\nOS record submission on 12 Jan 2027')
+      ..share!();
+    await settle(tester);
+    expect(find.textContaining('OS record submission'), findsOneWidget);
+    await shoot(tester, 'light-48-photo');
+    await tapText(tester, 'Look for dates');
+    expect(find.text('1 thing found in the photo'), findsOneWidget);
+    expect(radar.deadlines, hasLength(2));
+
+    // A photo without a notice brings nothing, and says so.
+    files
+      ..sent = photo('Good morning to all of you')
+      ..share!();
+    await settle(tester);
+    await tapText(tester, 'Look for dates');
+    expect(find.text('Nothing new was found in this text.'), findsOneWidget);
+  });
+
   testWidgets('detail: who said what, undo and not a deadline', (tester) async {
     final radar = await openApp(tester, week);
     await tapText(tester, 'DBMS quiz');
@@ -371,6 +395,11 @@ void main() {
   test('the app asks for no internet', () {
     final manifest = File('android/app/src/main/AndroidManifest.xml')
         .readAsStringSync();
-    expect(manifest, isNot(contains('android.permission.INTERNET')));
+    // The build checks the whole list. Here: it is named only to take it away.
+    final named = RegExp('<uses-permission[^>]*(?:INTERNET|NETWORK)[^>]*>')
+        .allMatches(manifest)
+        .map((m) => m[0]!);
+    expect(named, hasLength(2));
+    expect(named, everyElement(contains('tools:node="remove"')));
   });
 }

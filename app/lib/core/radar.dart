@@ -604,7 +604,12 @@ class Radar extends ChangeNotifier {
     if (notices == null) return;
     // A reminder that could not be set is tried again at the next update.
     _synced = notices
-        .sync(deadlines, _allQuestions, failed: {..._failed})
+        .sync(
+          deadlines,
+          _allQuestions,
+          mails: [for (final f in unsure) f.at],
+          failed: {..._failed},
+        )
         .then((_) => _lookForEdits())
         .then((_) {}, onError: (_) {});
   }
@@ -809,6 +814,28 @@ class Radar extends ChangeNotifier {
         due: due,
       ),
     );
+  }
+
+  /// Reads [text] of a photo as said now in the group. Gives how many things it
+  /// brought.
+  Future<int> addPhoto(String groupId, String text) async {
+    final asked = {for (final q in _allQuestions) q.id};
+    var found = 0;
+    await _inTurn(() async {
+      await store.enqueue(
+        _messageOf((
+          seq: 0,
+          groupId: groupId,
+          sender: 'You',
+          text: text.trim(),
+          sentAt: _editTime(),
+        )),
+      );
+      final update = await _update(groupId);
+      found = update.changes.length + update.found.length;
+      _syncReminders();
+    });
+    return found + _allQuestions.where((q) => !asked.contains(q.id)).length;
   }
 
   /// Carries out [choice]. False when the engine could not: then nothing is

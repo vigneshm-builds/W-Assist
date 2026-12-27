@@ -3,6 +3,8 @@ package app.deadlineradar.deadline_radar
 import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -10,6 +12,8 @@ import android.os.Looper
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.util.Log
+import java.util.concurrent.Executors
 
 /** Keeps the messages of the chosen groups and mail accounts. All others are dropped here, unread. */
 class WhatsAppListener : NotificationListenerService() {
@@ -81,12 +85,53 @@ class WhatsAppListener : NotificationListenerService() {
             val sender = personIn(message) ?: message.getCharSequence("sender")?.toString() ?: "You"
             if (inbox.add(group, sender, text, message.getLong("time"))) isNew = true
         }
+        readPhotos(sbn, group, held)
         if (held.isEmpty()) {
             val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: return false
             val sender = title.substringAfterLast(": ", "").ifEmpty { "?" }
             isNew = inbox.add(group, sender, text, sbn.postTime)
         }
         return isNew
+    }
+
+    /** The photos that were read since the app started. */
+    private val donePhotos = mutableSetOf<String>()
+
+    /**
+     * Reads the photos that WhatsApp shows in its notification. What they say is
+     * kept as one more message of the same person.
+     */
+    @Suppress("DEPRECATION")
+    private fun readPhotos(sbn: StatusBarNotification, group: String, held: List<Bundle>) {
+        val photos = held.filter { it.getString("type")?.startsWith("image/") == true }
+            .mapNotNull { message -> message.getParcelable<Uri>("uri")?.let { message to it } }
+        for ((message, photo) in photos) {
+            keep(group, message, "$photo ${message.getLong("time")}") { PhotoReader.read(this, photo) }
+        }
+        val picture = sbn.notification.extras.get(Notification.EXTRA_PICTURE) as? Bitmap
+        val last = held.lastOrNull()
+        if (photos.isEmpty() && picture != null && last != null) {
+            keep(group, last, "picture ${last.getLong("time")}") { PhotoReader.read(picture) }
+        }
+        // How many, never what: to see whether this phone's WhatsApp shows them.
+        val sign = held.count { it.getCharSequence("text")?.contains("\uD83D\uDCF7") == true }
+        if (sign > 0) Log.i("DeadlineRadar", "photos: $sign said, ${photos.size} shown, picture ${picture != null}")
+    }
+
+    private fun keep(group: String, message: Bundle, mark: String, read: () -> String?) {
+        if (!donePhotos.add("$group $mark")) return
+        val sender = personIn(message) ?: message.getCharSequence("sender")?.toString() ?: "You"
+        val time = message.getLong("time")
+        photoWork.execute {
+            // A photo that cannot be opened is left: the message says there is one.
+            val text = try {
+                read()
+            } catch (e: Exception) {
+                Log.i("DeadlineRadar", "photo not read: ${e.javaClass.simpleName}")
+                null
+            } ?: return@execute
+            if (Inbox.of(this).add(group, sender, text, time)) later.post { Updater.start(this) }
+        }
     }
 
     /** True when it held a new mail of an account that is read. */
@@ -132,6 +177,9 @@ class WhatsAppListener : NotificationListenerService() {
 
     companion object {
         private var running: WhatsAppListener? = null
+
+        /** One at a time, for each takes much memory. */
+        private val photoWork = Executors.newSingleThreadExecutor()
 
         val isListening get() = running != null
 

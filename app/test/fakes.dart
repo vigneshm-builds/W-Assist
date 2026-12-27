@@ -12,6 +12,7 @@ class FakeAlerts implements Alerts {
   final waiting = <int, Reminder>{};
   final inBar = <int, Reminder>{};
   final notices = <Notice>[];
+  final summaries = <int, Summary>{};
   bool allowed = true;
 
   /// The phone shows what is due by [now].
@@ -35,6 +36,9 @@ class FakeAlerts implements Alerts {
   Future<void> schedule(Reminder r) async => waiting[r.id] = r;
 
   @override
+  Future<void> scheduleSummary(Summary s) async => summaries[s.id] = s;
+
+  @override
   Future<void> showReminder(Reminder r) async => inBar[r.id] = r;
 
   @override
@@ -42,12 +46,14 @@ class FakeAlerts implements Alerts {
 
   @override
   Future<void> cancel(int id) async {
+    summaries.remove(id);
     waiting.remove(id);
     inBar.remove(id);
   }
 
   @override
   Future<void> cancelAll() async {
+    summaries.clear();
     waiting.clear();
     inBar.clear();
   }

@@ -64,6 +64,7 @@ abstract class Alerts {
   /// The ids of the reminders in the status bar.
   Future<Set<int>> shown();
   Future<void> schedule(Reminder reminder);
+  Future<void> scheduleSummary(Summary summary);
   Future<void> showReminder(Reminder reminder);
   Future<void> showNotice(Notice notice);
   Future<void> cancel(int id);
@@ -120,6 +121,18 @@ class PhoneAlerts implements Alerts {
     ),
   );
 
+  static const _summary = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'summary',
+      'Evening summary',
+      channelDescription: 'What is due tomorrow, in one',
+      importance: Importance.high,
+      priority: Priority.high,
+      category: AndroidNotificationCategory.reminder,
+      styleInformation: BigTextStyleInformation(''),
+    ),
+  );
+
   static NotificationDetails _notice(Notice notice) => NotificationDetails(
     android: AndroidNotificationDetails(
       notice.kind.name,
@@ -143,7 +156,9 @@ class PhoneAlerts implements Alerts {
   @override
   Future<List<Pending>> pending() async {
     final all = <Pending>[];
+    _mode = null;
     for (final p in await _plugin.pendingNotificationRequests()) {
+      if (p.id >> 28 == NoticeKind.summary.index) continue;
       final read = Pending.read(p.id, p.payload);
       read == null ? await cancel(p.id) : all.add(read);
     }
@@ -157,7 +172,7 @@ class PhoneAlerts implements Alerts {
   };
 
   @override
-  Future<void> schedule(Reminder r) => _plugin.zonedSchedule(
+  Future<void> schedule(Reminder r) async => _plugin.zonedSchedule(
     id: r.id,
     title: r.title,
     body: r.body,
@@ -165,8 +180,29 @@ class PhoneAlerts implements Alerts {
     // The moment is what counts, so the zone it is told in does not matter.
     scheduledDate: tz.TZDateTime.from(r.at, tz.UTC),
     notificationDetails: _reminders,
-    androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+    androidScheduleMode: await _exact(),
   );
+
+  @override
+  Future<void> scheduleSummary(Summary s) async => _plugin.zonedSchedule(
+    id: s.id,
+    title: s.title,
+    body: s.body,
+    payload: jsonEncode({'open': 'home'}),
+    scheduledDate: tz.TZDateTime.from(s.at, tz.UTC),
+    notificationDetails: _summary,
+    androidScheduleMode: await _exact(),
+  );
+
+  Future<AndroidScheduleMode>? _mode;
+
+  /// At the minute, unless the phone does not let this app.
+  Future<AndroidScheduleMode> _exact() =>
+      _mode ??= _android.canScheduleExactNotifications().then(
+        (can) => can ?? false
+            ? AndroidScheduleMode.exactAllowWhileIdle
+            : AndroidScheduleMode.inexactAllowWhileIdle,
+      );
 
   @override
   Future<void> showReminder(Reminder r) => _plugin.show(

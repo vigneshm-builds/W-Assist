@@ -77,6 +77,8 @@ void main() {
       'assignment moved to 6 Jan',
     ]);
     expect(rig.radar.questions, isNotEmpty);
+    await rig.radar.setTimes(const ReminderTimes(isOneSummary: false));
+    await rig.radar.synced;
     expect(rig.times, containsAll([at(5, 19), at(6, 8), at(7, 19), at(8, 8)]));
     expect(rig.alerts.waiting.values.first.body, contains('not certain'));
   });
@@ -161,6 +163,58 @@ void main() {
     rig.now = at(12, 9);
     await rig.refresh();
     expect(rig.times, [at(24, 19), at(25, 8)]);
+  });
+
+  test('what is due on one day is told in one the evening before', () async {
+    await begin(['DBMS assignment due 8 Jan', 'OS quiz on 8 Jan 5 pm']);
+    expect(rig.times, [at(8, 8), at(8, 14)]);
+    final summary = rig.alerts.summaries.values.single;
+    expect(summary.at, at(7, 19));
+    expect(summary.title, '2 due tomorrow');
+    expect(summary.body, contains('OS quiz: Due tomorrow, Fri 8 Jan, 5 pm.'));
+
+    // With one of them done, the other has its own again.
+    final [first, _] = rig.radar.deadlines;
+    await rig.radar.tick(first, true);
+    await rig.radar.synced;
+    expect(rig.alerts.summaries, isEmpty);
+    expect(rig.times, contains(at(7, 19)));
+    await rig.radar.tick(rig.radar.deadline(first.id)!, false);
+    await rig.radar.synced;
+    expect(rig.alerts.summaries, hasLength(1));
+
+    // Told once: nothing more is said when that evening is over.
+    rig.now = at(7, 19, 5);
+    await rig.refresh();
+    await rig.load();
+    expect(rig.alerts.inBar, isEmpty);
+
+    await rig.radar.setTimes(const ReminderTimes(isOneSummary: false));
+    await rig.radar.synced;
+    expect(rig.alerts.inBar, isEmpty);
+  });
+
+  test('mails to check are told on the evening of their day', () async {
+    await begin(['DBMS assignment due 5 Jan']);
+    await rig.radar.setMailApp('com.google.android.gm', true);
+    rig.phone.hear(
+      'Hello\nHow are you?',
+      at(4, 11),
+      by: 'Arun',
+      group: mailGroupId('com.google.android.gm', 'me@gmail.com'),
+    );
+    rig.now = at(4, 12);
+    await rig.refresh();
+    final summary = rig.alerts.summaries.values.single;
+    expect(summary.title, '1 due tomorrow, 1 mail to check');
+    expect(summary.at, at(4, 19));
+    // Not again the evening after.
+    rig.now = at(4, 20);
+    await rig.refresh();
+    expect(
+      rig.alerts.summaries.values.where((s) => s.at.isAfter(rig.now)),
+      isEmpty,
+    );
   });
 
   test('the times can be changed for all and for one', () async {

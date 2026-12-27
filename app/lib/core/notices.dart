@@ -84,16 +84,46 @@ class Notices {
   Future<void> sync(
     List<Deadline> deadlines,
     List<Question> questions, {
+    List<DateTime> mails = const [],
     Set<String> failed = const {},
   }) {
-    final next = _last.then((_) => _sync(deadlines, questions, failed));
+    final next = _last.then((_) => _sync(deadlines, questions, mails, failed));
     _last = next.then((_) {}, onError: (_) {});
     return next;
+  }
+
+  /// Sets the evenings that are told in one, and gives the reminders that this
+  /// makes needless.
+  Future<Set<int>> _setSummaries(
+    List<Reminder> schedule,
+    List<DateTime> mails,
+  ) async {
+    final now = clock();
+    final all = summariesFor(schedule, mails, await times(), now);
+    final before = {
+      ...(await store.setting('summaries') as Map? ?? const {})
+          .cast<String, String>(),
+    };
+    for (final MapEntry(key: id, value: mark) in before.entries) {
+      final at = int.parse(mark.split('\n').first);
+      // One that was shown stays until the student wipes it away.
+      if (at > now.millisecondsSinceEpoch && !all.any((s) => '${s.id}' == id)) {
+        await alerts.cancel(int.parse(id));
+      }
+    }
+    for (final s in all) {
+      await alerts.scheduleSummary(s);
+    }
+    await store.setSetting('summaries', {
+      for (final s in all) '${s.id}': s.mark,
+    });
+    return {for (final s in all) ...s.covers};
   }
 
   Future<void> _sync(
     List<Deadline> deadlines,
     List<Question> questions,
+    List<DateTime> mails,
     Set<String> failed,
   ) async {
     final stored = await store.setting('told') as List? ?? const [];
@@ -111,11 +141,15 @@ class Notices {
       told: told,
       now: clock(),
     );
-    for (final id in plan.cancel) {
+    // With a group missing, what was put together stays as it is.
+    final covered = failed.isEmpty
+        ? await _setSummaries(plan.schedule, mails)
+        : const <int>{};
+    for (final id in {...plan.cancel, ...covered}) {
       await alerts.cancel(id);
     }
     for (final reminder in plan.schedule) {
-      await alerts.schedule(reminder);
+      if (!covered.contains(reminder.id)) await alerts.schedule(reminder);
     }
     if (plan.showNow.isNotEmpty && !await alerts.isAllowed()) {
       // To be told once the student allows notifications.

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,6 +13,7 @@ import 'screens/findings.dart';
 import 'screens/home_screen.dart';
 import 'screens/import_screen.dart';
 import 'screens/question_card.dart';
+import 'screens/photo_screen.dart';
 import 'screens/settings_screen.dart';
 import 'ui/scope.dart';
 import 'ui/theme.dart';
@@ -115,6 +118,8 @@ class _RadarAppState extends State<RadarApp> with WidgetsBindingObserver {
       open(FindingScreen(found));
     } else if (tapped.payload['open'] == 'questions') {
       open(const QuestionsScreen());
+    } else if (tapped.payload['open'] == 'home') {
+      navigator.popUntil((route) => route.isFirst);
     } else if (tapped.payload['open'] == 'settings') {
       open(const SettingsScreen());
     } else if (id != null) {
@@ -142,7 +147,11 @@ class _RadarAppState extends State<RadarApp> with WidgetsBindingObserver {
       final file = await widget.files.shared();
       if (file == null) return;
       await _navigator.currentState?.push(
-        MaterialPageRoute<void>(builder: (_) => ImportScreen(file: file)),
+        MaterialPageRoute<void>(
+          builder: (_) => file.isPhoto
+              ? PhotoScreen(utf8.decode(file.bytes))
+              : ImportScreen(file: file),
+        ),
       );
     } on PlatformException catch (e) {
       _messenger.currentState?.showSnackBar(

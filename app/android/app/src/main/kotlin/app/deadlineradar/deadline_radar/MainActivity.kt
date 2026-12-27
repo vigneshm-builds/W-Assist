@@ -127,6 +127,7 @@ class MainActivity : FlutterActivity() {
             when {
                 chat != null -> result.success(chat)
                 answer.isSuccess -> result.error("no_chat", "There is no chat text in this file.", null)
+                answer.exceptionOrNull() is NoText -> result.error("no_text", "No text could be read in this photo.", null)
                 answer.exceptionOrNull() is TooLarge -> result.error("too_large", "This file is too large to be a chat.", null)
                 else -> result.error("unreadable", "The file could not be opened. Try exporting the chat again.", null)
             }
@@ -145,7 +146,10 @@ class MainActivity : FlutterActivity() {
             if (!isZip) {
                 val isText = name.endsWith(".txt", ignoreCase = true) ||
                     contentResolver.getType(file)?.startsWith("text/") == true
-                return if (isText) mapOf("name" to name, "bytes" to textOf(input)) else null
+                if (isText) return mapOf("name" to name, "bytes" to textOf(input))
+                if (contentResolver.getType(file)?.startsWith("image/") != true) return null
+                val said = PhotoReader.read(this, file) ?: throw NoText()
+                return mapOf("name" to name, "bytes" to said.toByteArray(), "isPhoto" to true)
             }
             // The media in the zip is passed over without being kept.
             val zip = ZipInputStream(input)
@@ -171,6 +175,8 @@ class MainActivity : FlutterActivity() {
     }
 
     private class TooLarge : Exception()
+
+    private class NoText : Exception()
 
     private companion object {
         const val PICK = 1

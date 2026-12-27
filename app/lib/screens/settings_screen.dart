@@ -301,10 +301,12 @@ class _Times extends StatelessWidget {
       int? Function()? evening,
       int? Function()? hours,
       int? Function()? morning,
+      bool? isOneSummary,
     }) => ReminderTimes(
       evening: evening == null ? times.evening : evening(),
       hoursBefore: hours == null ? times.hoursBefore : hours(),
       morning: morning == null ? times.morning : morning(),
+      isOneSummary: isOneSummary ?? times.isOneSummary,
     );
 
     const usual = ReminderTimes();
@@ -319,6 +321,16 @@ class _Times extends StatelessWidget {
           onTap: () =>
               pick(times.evening!, (minute) => change(evening: () => minute)),
         ),
+        if (times.evening != null)
+          SwitchListTile(
+            title: const Text('All of an evening in one'),
+            subtitle: const Text(
+              'What is due tomorrow and the mails to check, in one '
+              'notification.',
+            ),
+            value: times.isOneSummary,
+            onChanged: (on) => radar.setTimes(change(isOneSummary: on)),
+          ),
         _Time(
           title: 'Before it is due, when there is a time',
           value: times.hoursBefore == null
