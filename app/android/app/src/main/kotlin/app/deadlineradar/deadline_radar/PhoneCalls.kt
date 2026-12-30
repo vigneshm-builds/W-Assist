@@ -118,6 +118,7 @@ object PhoneCalls {
                 calendarFile(context).delete()
                 NextWidget.forget(context)
                 Alarms.forget(context)
+                Waking.forget(context)
                 result.success(null)
             }
             "setAlarms" -> {
@@ -125,6 +126,10 @@ object PhoneCalls {
                     context, Alarms.fromJson(call.argument<String>("alarms")!!),
                     call.argument<List<String>>("kept")!!.toSet(), call.argument<List<String>>("unknown")!!.toSet(),
                 )
+                result.success(null)
+            }
+            "setWakes" -> {
+                Waking.set(context, call.arguments as String)
                 result.success(null)
             }
             "tryAlarm" -> {

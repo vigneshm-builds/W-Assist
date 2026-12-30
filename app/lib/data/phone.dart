@@ -1,4 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
+
+import '../core/wake.dart';
 
 /// A message that the listener kept until this side has stored it.
 typedef Heard = ({
@@ -96,6 +100,10 @@ class Phone {
         'apps': [...apps],
         'off': [...off],
       });
+
+  /// Who and what calls the student. The phone compares them itself.
+  Future<void> setWakes(List<Wake> wakes) =>
+      _channel.invokeMethod<void>('setWakes', jsonEncode(wakes));
 
   /// The apps on this phone, by name.
   Future<List<PhoneApp>> apps() async => [

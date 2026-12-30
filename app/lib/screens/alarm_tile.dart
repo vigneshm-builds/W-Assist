@@ -164,21 +164,21 @@ class AlarmSheet extends StatelessWidget {
             style: text.headlineSmall,
           ),
           const SizedBox(height: 16),
-          _Way(
+          AlarmWay(
             icon: Icons.notifications_outlined,
             title: 'Notification',
             says: 'Only the usual reminders',
             isOn: choice == null,
             onTap: () => choose(null),
           ),
-          _Way(
+          AlarmWay(
             icon: Icons.vibration,
             title: 'Vibrate until I stop it',
             says: 'No sound',
             isOn: choice?.how == AlarmHow.vibrate,
             onTap: () => choose(AlarmHow.vibrate),
           ),
-          _Way(
+          AlarmWay(
             icon: Icons.alarm,
             title: 'Ring and vibrate',
             says: 'Like an alarm clock, also when the phone is silent',
@@ -223,32 +223,7 @@ class AlarmSheet extends StatelessWidget {
               'minutes later. If the date moves, the alarm moves with it.',
               style: text.bodyMedium,
             ),
-            if (choice.how == AlarmHow.ring && state?.isAlarmLoud == false) ...[
-              const _Hint(
-                'The alarm volume of this phone is at zero, so you would hear '
-                'nothing. Turn it up in the sound settings.',
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: () => radar.phone?.open(PhonePage.sound),
-                  child: const Text('Open sound settings'),
-                ),
-              ),
-            ],
-            if (state?.canFillScreen == false) ...[
-              const _Hint(
-                'Android does not let this app show the alarm over the lock '
-                'screen. It still rings, and you stop it in the notification.',
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: () => radar.phone?.open(PhonePage.fullScreen),
-                  child: const Text('Allow it'),
-                ),
-              ),
-            ],
+            AlarmHints(rings: choice.how == AlarmHow.ring, state: state),
             const SizedBox(height: 16),
             OutlinedButton.icon(
               onPressed: () => radar.tryAlarm(d, choice),
@@ -298,14 +273,16 @@ class AlarmSheet extends StatelessWidget {
   }
 }
 
-class _Way extends StatelessWidget {
+/// One way to be called, to choose from.
+class AlarmWay extends StatelessWidget {
   final IconData icon;
   final String title;
   final String says;
   final bool isOn;
   final VoidCallback onTap;
 
-  const _Way({
+  const AlarmWay({
+    super.key,
     required this.icon,
     required this.title,
     required this.says,
@@ -390,4 +367,38 @@ class _Hint extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// What keeps this phone from calling the student well, and where to change it.
+class AlarmHints extends StatelessWidget {
+  final bool rings;
+  final PhoneState? state;
+
+  const AlarmHints({required this.rings, required this.state, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = RadarScope.of(context).phone;
+    Widget link(String text, PhonePage page) =>
+        TextButton(onPressed: () => phone?.open(page), child: Text(text));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (rings && state?.isAlarmLoud == false) ...[
+          const _Hint(
+            'The alarm volume of this phone is at zero, so you would hear '
+            'nothing. Turn it up in the sound settings.',
+          ),
+          link('Open sound settings', PhonePage.sound),
+        ],
+        if (state?.canFillScreen == false) ...[
+          const _Hint(
+            'Android does not let this app show the alarm over the lock '
+            'screen. It still rings, and you stop it in the notification.',
+          ),
+          link('Allow it', PhonePage.fullScreen),
+        ],
+      ],
+    );
+  }
 }

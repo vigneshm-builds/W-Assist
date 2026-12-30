@@ -1,4 +1,5 @@
 import 'package:deadline_radar/core/alarms.dart';
+import 'package:deadline_radar/core/wake.dart';
 import 'package:deadline_radar/core/notices.dart';
 import 'package:deadline_radar/core/radar.dart';
 import 'package:deadline_radar/core/reminders.dart';
@@ -148,6 +149,11 @@ class FakePhone extends Phone {
     read = apps;
     this.off = off;
   }
+
+  List<Wake> wakes = [];
+
+  @override
+  Future<void> setWakes(List<Wake> wakes) async => this.wakes = wakes;
 
   @override
   Future<List<PhoneApp>> apps() async => installed;

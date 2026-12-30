@@ -34,6 +34,20 @@ object Alarms {
         plan(context)
     }
 
+    /** Rings now, but as an alarm: from the background nothing else may ring. */
+    fun call(context: Context, alarms: List<Alarm>) {
+        val new = alarms.map { it.deadline }.toSet()
+        write(context, AGAIN, read(context, AGAIN).filter { it.deadline !in new } + alarms)
+        plan(context)
+    }
+
+    /** Nobody is called any more for what is not in [ids]. */
+    fun keepWakes(context: Context, ids: Set<String>) {
+        write(context, AGAIN, Wake.still(read(context, AGAIN), ids))
+        RingService.keep(context, Wake.still(RingService.ringing, ids))
+        plan(context)
+    }
+
     /** The alarms whose time has come. They are not kept any longer. */
     fun take(context: Context): List<Alarm> {
         val now = System.currentTimeMillis()
@@ -78,6 +92,7 @@ object Alarms {
         alarms.map {
             JSONObject().put("deadline", it.deadline).put("group", it.group).put("title", it.title)
                 .put("body", it.body).put("at", it.at).put("rings", it.rings).put("round", it.round)
+                .put("vibrates", it.vibrates)
         },
     ).toString()
 
@@ -87,7 +102,7 @@ object Alarms {
             val a = all.getJSONObject(i)
             Alarm(
                 a.getString("deadline"), a.getString("group"), a.getString("title"), a.getString("body"),
-                a.getLong("at"), a.getBoolean("rings"), a.optInt("round", 1),
+                a.getLong("at"), a.getBoolean("rings"), a.optInt("round", 1), a.optBoolean("vibrates", true),
             )
         }
     }

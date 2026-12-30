@@ -7,6 +7,7 @@ import 'dart:isolate';
 import 'package:deadline_engine/deadline_engine.dart';
 
 import 'alarms.dart';
+import 'wake.dart';
 import 'apps.dart';
 import 'category.dart';
 
@@ -132,6 +133,7 @@ class Radar extends ChangeNotifier {
   ReminderTimes _times = const ReminderTimes();
   Overrides _overrides = const {};
   AlarmChoices _alarms = const {};
+  List<Wake> _wakes = const [];
   bool _isReady = false;
   Future<void> _last = Future.value();
   Future<void> _synced = Future.value();
@@ -680,6 +682,10 @@ class Radar extends ChangeNotifier {
     await service.readWords();
     _isReadingWanted = await store.setting('reading') == true;
     _isSetupPutOff = await store.setting('setup-later') == true;
+    _wakes = [
+      for (final w in await store.setting('wakes') as List? ?? const [])
+        Wake.fromJson((w as Map).cast()),
+    ];
     if (notices case final notices?) {
       _times = await notices.times();
       _overrides = await notices.overrides();
@@ -693,6 +699,7 @@ class Radar extends ChangeNotifier {
     if (phone == null) return;
     await _tellGroups();
     await _tellMail();
+    await _tellWakes();
     final heard = await phone.heard();
     if (heard.isEmpty) return;
     final known = {for (final group in chats) group.id};
@@ -836,6 +843,34 @@ class Radar extends ChangeNotifier {
     notifyListeners();
     _syncReminders();
   }
+
+  /// Whose messages call the student like an alarm.
+  List<Wake> get wakes => _wakes;
+
+  Future<void> setWake(Wake wake) => _storeWakes([
+    for (final w in _wakes) w.id == wake.id ? wake : w,
+    if (!_wakes.any((w) => w.id == wake.id)) wake,
+  ]);
+
+  Future<void> removeWake(String id) => _storeWakes([
+    for (final w in _wakes)
+      if (w.id != id) w,
+  ]);
+
+  Future<void> _storeWakes(List<Wake> wakes) async {
+    _wakes = wakes;
+    notifyListeners();
+    await store.setSetting('wakes', [for (final w in wakes) w.toJson()]);
+    await _tellWakes();
+  }
+
+  Future<void> _tellWakes() async => phone?.setWakes([
+    for (final w in _wakes)
+      if (w.isOn) w,
+  ]);
+
+  Future<void> tryWake(Wake wake) async =>
+      notices?.alerts.tryAlarm(wake.call(now));
 
   Future<void> tryAlarm(Deadline d, AlarmChoice choice) async =>
       notices?.alerts.tryAlarm(AlarmCall.of(d, choice, at: now));

@@ -53,9 +53,7 @@ class Inbox private constructor(context: Context) :
         )
 
     private fun insert(same: List<Any>, group: String, sender: String, text: String, sent: Long): Boolean {
-        val mark = MessageDigest.getInstance("SHA-256")
-            .digest(same.joinToString("\u0000").toByteArray())
-            .joinToString("") { "%02x".format(it) }
+        val mark = mark(same)
         val row = ContentValues().apply {
             put("mark", mark)
             put("grp", group)
@@ -151,6 +149,11 @@ class Inbox private constructor(context: Context) :
     companion object {
         private const val KEPT = 30L * 24 * 60 * 60 * 1000
         private var only: Inbox? = null
+
+        /** Tells the same message again, without its text. */
+        fun mark(same: List<Any>) = MessageDigest.getInstance("SHA-256")
+            .digest(same.joinToString("\u0000").toByteArray())
+            .joinToString("") { "%02x".format(it) }
 
         fun of(context: Context): Inbox =
             only ?: Inbox(context.applicationContext).also { only = it }

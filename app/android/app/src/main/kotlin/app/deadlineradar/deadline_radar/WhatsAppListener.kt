@@ -32,12 +32,26 @@ class WhatsAppListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        wake(sbn, isLoneSummary = false)
         if (read(sbn, isSettled = false)) Updater.start(this)
         // The mails of a summary may come after it. Without any it is read itself.
         if (sbn.packageName in MailNotice.APPS && sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) {
             later.removeCallbacksAndMessages(sbn.key)
-            later.postAtTime({ if (running === this && read(sbn, isSettled = true)) Updater.start(this) }, sbn.key, SystemClock.uptimeMillis() + 5000)
+            later.postAtTime({
+                if (running === this) {
+                    if (!hasMails(sbn)) wake(sbn, isLoneSummary = true)
+                    if (read(sbn, isSettled = true)) Updater.start(this)
+                }
+            }, sbn.key, SystemClock.uptimeMillis() + 5000)
         }
+    }
+
+    /** Whatever goes wrong here, the message is still read. */
+    private fun wake(sbn: StatusBarNotification, isLoneSummary: Boolean) = try {
+        Waking.hear(this, sbn, isLoneSummary)
+    } catch (e: RuntimeException) {
+        Log.i("DeadlineRadar", "not compared: ${e.javaClass.simpleName}")
+        Unit
     }
 
     /** "Done" on a reminder is stored without the app. The widget has to learn of it. */

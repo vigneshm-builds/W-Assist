@@ -3,3 +3,6 @@ real_chats/
 build/
 .superpowers/
 .worktrees/
+
+# Made for sharing, not part of the app
+/video/

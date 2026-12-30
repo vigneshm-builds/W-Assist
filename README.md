@@ -6,7 +6,9 @@ English and Tanglish.
 
 - Reads new messages by itself from the groups you choose, and important mails.
 - You choose the apps it reads: WhatsApp, Instagram, mail, or any other. What is
-  off is dropped unread.
+  off is dropped unread, except to look for whom you chose to be woken for.
+- Important people, mails or words can wake you: they ring, vibrate or both.
+  Nothing of such a message is kept or shown on the lock screen.
 - An alarm for a deadline you must not miss, only when you set one: it rings or
   just vibrates until you stop it.
 - Light and dark look.

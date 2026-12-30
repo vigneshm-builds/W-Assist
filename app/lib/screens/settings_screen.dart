@@ -20,6 +20,7 @@ import 'mail_screen.dart';
 import 'setup_screen.dart';
 import 'subjects_screen.dart';
 import 'update_screen.dart';
+import 'wake_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -157,6 +158,22 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _open(context, const AppsScreen()),
+              ),
+            ],
+          ),
+          const PanelHeading('Important people'),
+          Panel(
+            children: [
+              ListTile(
+                leading: const Sign(Icons.alarm, hue: Hues.coral),
+                title: const Text('Wake me for'),
+                subtitle: Text(
+                  radar.wakes.isEmpty
+                      ? 'Ring or vibrate when they write'
+                      : radar.wakes.map((w) => w.title).join(', '),
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _open(context, const WakeScreen()),
               ),
             ],
           ),

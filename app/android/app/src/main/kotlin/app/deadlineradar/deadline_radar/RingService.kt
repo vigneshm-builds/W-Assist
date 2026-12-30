@@ -66,10 +66,10 @@ class RingService : Service() {
             awake = (getSystemService(Context.POWER_SERVICE) as PowerManager)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "deadline_radar:ring").apply { acquire(LIMIT + 10_000) }
         }
-        vibrate()
         // On a call it only vibrates.
         val mode = (getSystemService(Context.AUDIO_SERVICE) as AudioManager).mode
         val isOnCall = mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION
+        if (isOnCall || ringing.any { it.vibrates }) vibrate()
         if (ringing.any { it.rings } && !isOnCall && player == null) player = play()
         main.removeCallbacks(unanswered)
         main.postDelayed(unanswered, LIMIT)
@@ -177,7 +177,8 @@ class RingService : Service() {
             val open = PendingIntent.getActivity(
                 context, alarm.deadline.hashCode(),
                 Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(MainActivity.DEADLINE, alarm.deadline),
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .apply { if (alarm.group != Wake.GROUP) putExtra(MainActivity.DEADLINE, alarm.deadline) },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             context.getSystemService(NotificationManager::class.java).notify(
@@ -189,7 +190,10 @@ class RingService : Service() {
 
         /** Falls silent for what is done or has no alarm any more. */
         fun keepOnly(context: Context, kept: Set<String>, unknown: Set<String>) {
-            val left = ringing.filter { it.round == 0 } + Alarm.still(ringing.filter { it.round > 0 }, kept, unknown)
+            keep(context, ringing.filter { it.round == 0 } + Alarm.still(ringing.filter { it.round > 0 }, kept, unknown))
+        }
+
+        fun keep(context: Context, left: List<Alarm>) {
             if (left.size == ringing.size) return
             ringing = left
             context.startService(Intent(context, RingService::class.java).setAction(KEEP))
@@ -202,7 +206,7 @@ class RingService : Service() {
                 return Notification.Builder(context).setSmallIcon(R.drawable.ic_notice).setPriority(Notification.PRIORITY_MAX)
             }
             val channel = NotificationChannel(CHANNEL, "Alarms", NotificationManager.IMPORTANCE_HIGH)
-            channel.description = "Only for deadlines you set an alarm for"
+            channel.description = "Only for the deadlines and people you chose"
             channel.setSound(null, null)
             channel.enableVibration(false)
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)

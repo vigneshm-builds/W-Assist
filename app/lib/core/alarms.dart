@@ -70,6 +70,7 @@ class AlarmCall {
   final String body;
   final DateTime at;
   final bool rings;
+  final bool vibrates;
 
   const AlarmCall({
     required this.deadlineId,
@@ -78,6 +79,7 @@ class AlarmCall {
     required this.body,
     required this.at,
     required this.rings,
+    this.vibrates = true,
   });
 
   AlarmCall.of(Deadline d, AlarmChoice choice, {DateTime? at})
@@ -97,6 +99,7 @@ class AlarmCall {
     'body': body,
     'at': at.millisecondsSinceEpoch,
     'rings': rings,
+    'vibrates': vibrates,
   };
 
   @override

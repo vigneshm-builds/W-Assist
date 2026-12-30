@@ -56,6 +56,7 @@ const backupSettings = {
   'reminders',
   'reminders-off',
   'alarms',
+  'wakes',
   'mail-apps',
   'mail-off',
   'mail-seen',
