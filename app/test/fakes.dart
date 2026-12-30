@@ -161,6 +161,12 @@ class FakePhone extends Phone {
   }
 
   @override
+  Future<bool> shareText(String text) async {
+    sent.add(text);
+    return true;
+  }
+
+  @override
   Future<bool> sendCalendar(String ics, {required bool toCalendarApp}) async {
     sent.add(ics);
     return !toCalendarApp;

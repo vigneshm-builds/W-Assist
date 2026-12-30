@@ -19,6 +19,7 @@ import 'learned_screen.dart';
 import 'mail_screen.dart';
 import 'question_card.dart';
 import 'settings_screen.dart';
+import 'share_screen.dart';
 import 'setup_screen.dart';
 
 /// After how long a new export is suggested.
@@ -79,6 +80,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         appBar: AppBar(
           title: Text(const ['Deadlines', 'Important', 'Done'][tab]),
           actions: [
+            if (tab == 0 && ShareScreen.groupsOf(radar).isNotEmpty)
+              IconButton(
+                onPressed: () => _open(const ShareScreen()),
+                tooltip: 'Share with class',
+                icon: const Icon(Icons.share_outlined),
+              ),
             if (!isEmpty)
               IconButton(
                 onPressed: () => _open(const ImportScreen()),

@@ -72,10 +72,14 @@ String nextJson(List<Deadline> all, DateTime now) {
         'id': d.id,
         'title': titleInWords(d.title),
         ...dueToJson(due),
-        'isSure': d.reminderDates.length < 2,
+        'isSure': isSure(d),
       },
   ]);
 }
+
+/// Whether no other date is possible, and the date itself is not odd.
+bool isSure(Deadline d) =>
+    d.reminderDates.length < 2 && !d.flags.contains(DeadlineFlag.checkDate);
 
 /// The date before the last move, or null when the date never changed.
 DueDate? movedFrom(Deadline d) {

@@ -78,6 +78,7 @@ object PhoneCalls {
                 NextWidget.show(context, call.arguments as String)
                 result.success(null)
             }
+            "shareText" -> result.success(shareText(context, call.arguments as String))
             "sendCalendar" -> result.success(
                 sendCalendar(context, call.argument<String>("ics")!!, call.argument<Boolean>("open")!!),
             )
@@ -106,6 +107,14 @@ object PhoneCalls {
         } catch (_: ActivityNotFoundException) {
             context.startActivity(info.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
+    }
+
+    private fun shareText(context: Context, text: String): Boolean = try {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
     }
 
     private fun calendarFile(context: Context) = File(File(context.cacheDir, "calendar"), "deadlines.ics")

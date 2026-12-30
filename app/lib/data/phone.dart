@@ -117,6 +117,10 @@ class Phone {
   /// Deletes what the listener kept.
   Future<void> forget() => _channel.invokeMethod<void>('forget');
 
+  /// Opens the share sheet with [text]. False when no app takes it.
+  Future<bool> shareText(String text) async =>
+      await _channel.invokeMethod<bool>('shareText', text) ?? false;
+
   /// Hands a calendar file to another app: with the share sheet, or to a
   /// calendar app. False when no app on the phone takes it.
   Future<bool> sendCalendar(String ics, {required bool toCalendarApp}) async =>
