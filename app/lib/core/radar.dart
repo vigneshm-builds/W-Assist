@@ -16,6 +16,7 @@ import '../data/radar_store.dart';
 import 'changes.dart';
 import 'choices.dart';
 import 'home_list.dart';
+import 'last_look.dart';
 import 'mail.dart';
 import 'notices.dart';
 import 'reminders.dart';
@@ -550,10 +551,43 @@ class Radar extends ChangeNotifier {
     _syncReminders();
   });
 
+  LastLook? _look;
+
+  /// When the student last looked, for [missed].
+  DateTime? get lookedAt => _look?.at;
+
+  /// What others changed since then, the most important first.
+  List<Change> get missed => [
+    if (_look case final look?)
+      for (final MapEntry(key: groupId, value: update) in _updates.entries)
+        ...look.changes(groupId, update.result.deadlines, now),
+  ]..sort((a, b) => a.kind.index.compareTo(b.kind.index));
+
+  /// The student leaves the app. What they have not put away stays to be told.
+  Future<void> leave() async {
+    if (_isReady && missed.isEmpty) await seeAll();
+  }
+
+  /// The student has seen what changed.
+  Future<void> seeAll() async {
+    await _keepLook(
+      LastLook(now, {
+        for (final MapEntry(key: groupId, value: update) in _updates.entries)
+          groupId: [for (final d in update.result.deadlines) Shown.of(d)],
+      }),
+    );
+    notifyListeners();
+  }
+
+  Future<void> _keepLook(LastLook look) {
+    _look = look;
+    return store.setSetting('last-look', look.toJson());
+  }
+
   /// One group that cannot be worked out must not hide the others.
   Future<void> _tryUpdate(String groupId, {required bool isSeen}) async {
     try {
-      await _update(groupId, isSeen: isSeen);
+      await _update(groupId, isSeen: isSeen, isOwn: false);
     } catch (_) {
       _failed.add(groupId);
       if (_isReady) notifyListeners();
@@ -582,6 +616,8 @@ class Radar extends ChangeNotifier {
     };
     await _readMailSettings();
     _words = await store.words();
+    final look = await store.setting('last-look') as Map?;
+    _look = look == null ? null : LastLook.fromJson(look.cast());
     await service.readWords();
     _isReadingWanted = await store.setting('reading') == true;
     _isSetupPutOff = await store.setting('setup-later') == true;
@@ -870,11 +906,13 @@ class Radar extends ChangeNotifier {
     }
   }
 
-  /// With [isSeen] false the student is told what changed.
+  /// With [isSeen] false the student is told what changed. With [isOwn] they
+  /// changed it.
   Future<Update> _update(
     String groupId, {
     List<ChatMessage>? imported,
     bool isSeen = true,
+    bool isOwn = true,
   }) async {
     final edits = await store.editCount(groupId);
     final update = await service.update(groupId, imported: imported);
@@ -884,6 +922,11 @@ class Radar extends ChangeNotifier {
     _messages[groupId] = {for (final m in update.messages) m.id: m};
     _groups = await store.groups();
     await _readPicks(groupId);
+    if (_look case final look? when isOwn && update.changes.isNotEmpty) {
+      await _keepLook(
+        look.knowing(groupId, update.changes, update.result.deadlines),
+      );
+    }
     if (_isReady) notifyListeners();
     await notices?.tell(
       group: _groups.firstWhere((g) => g.id == groupId),

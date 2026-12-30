@@ -96,6 +96,7 @@ class _RadarAppState extends State<RadarApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) widget.radar.leave();
     if (state != AppLifecycleState.resumed) return;
     widget.radar
       ..refresh()

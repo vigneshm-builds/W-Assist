@@ -2,6 +2,7 @@ import 'package:deadline_engine/deadline_engine.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/category.dart';
+import '../core/changes.dart';
 import '../core/home_list.dart';
 import '../core/radar.dart';
 import '../core/wording.dart';
@@ -12,6 +13,7 @@ import '../ui/scope.dart';
 import '../ui/week_strip.dart';
 import 'backup.dart';
 import 'deadline_row.dart';
+import 'detail_screen.dart';
 import 'due_screen.dart';
 import 'findings.dart';
 import 'import_screen.dart';
@@ -207,6 +209,7 @@ class _DueState extends State<_Due> {
     final radar = RadarScope.of(context);
     final now = radar.now;
     final questions = radar.questions;
+    final missed = radar.missed;
     final open = [
       for (final d in radar.deadlines)
         if ((sectionOf(d, now) ?? Section.done).index <= Section.later.index) d,
@@ -286,6 +289,7 @@ class _DueState extends State<_Due> {
             ),
           ),
         ] else ...[
+          if (missed.isNotEmpty) _Missed(missed),
           if (questions.isNotEmpty) ...[
             PanelHeading('Needs your answer', count: questions.length),
             Padding(
@@ -347,6 +351,79 @@ class _DueState extends State<_Due> {
 }
 
 /// What is done, cancelled or long over.
+/// What changed while the student was away, until they put it away.
+class _Missed extends StatefulWidget {
+  final List<Change> changes;
+
+  const _Missed(this.changes);
+
+  @override
+  State<_Missed> createState() => _MissedState();
+}
+
+class _MissedState extends State<_Missed> {
+  static const _few = 4;
+  var _isWhole = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final radar = RadarScope.of(context);
+    final colors = Theme.of(context).colorScheme;
+    final all = widget.changes;
+    final isCut = !_isWhole && all.length > _few + 1;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PanelHeading('What you missed', count: all.length),
+        PanelNote('Since ${momentInWords(radar.lookedAt!, radar.now)}'),
+        Panel(
+          children: [
+            for (final c in isCut ? all.take(_few) : all)
+              ListTile(
+                title: Text(titleInWords(c.title)),
+                subtitle: Text(
+                  changeInWords(c, radar.now),
+                  style: c.kind == ChangeKind.earlier
+                      ? TextStyle(
+                          color: colors.error,
+                          fontWeight: FontWeight.w600,
+                        )
+                      : null,
+                ),
+                trailing: c.deadlineId == null
+                    ? null
+                    : const Icon(Icons.chevron_right),
+                onTap: c.deadlineId == null
+                    ? null
+                    : () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => DetailScreen(c.deadlineId!),
+                        ),
+                      ),
+              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Wrap(
+                children: [
+                  TextButton(
+                    onPressed: radar.seeAll,
+                    child: const Text('Got it'),
+                  ),
+                  if (isCut)
+                    TextButton(
+                      onPressed: () => setState(() => _isWhole = true),
+                      child: Text('Show all ${all.length}'),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 class _Past extends StatelessWidget {
   const _Past({super.key});
 
