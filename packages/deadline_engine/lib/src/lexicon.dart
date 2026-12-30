@@ -4,6 +4,7 @@ library;
 import 'dart:convert';
 
 import 'model.dart';
+import 'tanglish.dart';
 
 /// A letter, mark or digit: what a word is made of, in any script.
 const _wordChar = r'[\p{L}\p{M}\p{N}]';
@@ -122,22 +123,26 @@ class Lexicon {
 
   /// Lower case, marks for bold and the like dropped (see [_formatMarks]), runs
   /// of three or more of a letter cut to one (see [_longRun]), a joined "ku"
-  /// split from a weekday, and variant spellings replaced. Other punctuation,
+  /// split from a weekday, and variant spellings replaced, those of Tamil words
+  /// by their sound (see [spellTanglish]). Other punctuation,
   /// digits and line breaks are kept.
-  String normalise(String text) => text
-      .toLowerCase()
-      .replaceAll(_formatMarks, '')
-      .replaceAllMapped(_longRun, _shortenRun)
-      .replaceAllMapped(
-        _joinedKu,
-        (m) => '${m[1]} ${m[2] == 'kulla' ? 'kulla' : 'ku'}',
-      )
-      .replaceAllMapped(
-        _variant,
-        (m) => _variants[m[0]!.replaceAll(RegExp(r'[ \t]+'), ' ')]!,
-      )
-      .replaceAllMapped(_weekendDay, (m) => _weekend[m[0]]!)
-      .replaceAllMapped(_shortMonth, (m) => _months[m[0]]!);
+  String normalise(String text) =>
+      spellTanglish(
+            text
+                .toLowerCase()
+                .replaceAll(_formatMarks, '')
+                .replaceAllMapped(_longRun, _shortenRun)
+                .replaceAllMapped(
+                  _joinedKu,
+                  (m) => '${m[1]} ${m[2] == 'kulla' ? 'kulla' : 'ku'}',
+                )
+                .replaceAllMapped(
+                  _variant,
+                  (m) => _variants[m[0]!.replaceAll(RegExp(r'[ \t]+'), ' ')]!,
+                ),
+          )
+          .replaceAllMapped(_weekendDay, (m) => _weekend[m[0]]!)
+          .replaceAllMapped(_shortMonth, (m) => _months[m[0]]!);
 
   /// Whether [normalisedText] holds a word or phrase of [category].
   bool has(String category, String normalisedText) =>
@@ -151,7 +156,10 @@ class Lexicon {
   TaskKind? kindOf(String word) => _kinds[word];
 
   /// Whether the file uses [word] anywhere, alone or inside a phrase.
-  bool knows(String word) => _known.contains(word.toLowerCase());
+  bool knows(String word) {
+    final lower = word.toLowerCase();
+    return _known.contains(lower) || spellTanglish(lower) != lower;
+  }
 
   late final Set<String> _known = {
     for (final phrase in [

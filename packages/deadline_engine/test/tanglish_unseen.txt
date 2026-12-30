@@ -1,0 +1,33 @@
+# As in tanglish_known.txt. Written before the rules and not looked at while
+# they were made: 11 of 30 were wrong before them and 1 after them, "cancel
+# aagalaya", which has a rule now too.
+Maths assignment naalaikki submit panniduga => Maths 5
+Maths record naalaikke kudutharanum => Maths 5
+maths test nalaiku irukkam => Maths 5
+Maths observation innikki submit pannirunga => Maths 4
+Maths quiz naalanaiku nadakum => Maths 6
+Maths assignment velli kilamai kulla mudichudunga => Maths 8
+Maths record puthan kizhamai submit pannanum => Maths 6
+Maths test viyalan kizhamai iruku machi => Maths 7
+maths quiz thingal kizhamai nu solli irukaru => Maths 4
+OS quiz cancel pannitaru sir => OS off
+OS quiz cancel panniyaachu pa => OS off
+os quiz cancel aagirichu guys => OS off
+OS quiz postpone aagiruchu => OS ?
+OS quiz postpone pannitaangha => OS ?
+OS quiz 12 jan ku maathitaanga => OS 12
+OS quiz 6 jan ke mathitanga => OS 6
+OS quiz 6 jan ku prepone pannirukaru => OS 6
+DBMS assignment 2 13 jan ku extend aayiruchu => DBMS 13
+DBMS assignment 2 13 jan ku postpone panittaru => DBMS 13
+DBMS assignment 2 13 jan ku thalli vechirukanga => DBMS 13
+DBMS assignment 2 13 jan ku shift pannirukanga => DBMS 13
+OS quiz cancel aagalaya => same
+OS quiz cancel aagathu => same
+OS quiz cancel panniteengala => same
+DBMS assignment 2 extend panna mattaru => same
+DBMS assignment 2 extend panniduvangala => same
+OS quiz postpone pannunga sir => same
+Maths record kadaisi naal velli kizhamai => Maths 8
+Maths assignment sevvaikizhamai kulla submit pannanum => Maths 5
+Maths quiz naalaiku saayangalam 4 maniku => Maths 5
