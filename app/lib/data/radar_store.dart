@@ -10,6 +10,7 @@ import 'package:deadline_engine/deadline_engine.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../core/changes.dart';
+import 'backup.dart';
 import 'edit_codec.dart';
 
 /// A chosen WhatsApp group. The [ownGroup] holds what the student adds without
@@ -342,7 +343,50 @@ class RadarStore {
     await _db.execute('VACUUM');
   }
 
-  Future<void> _deleteAll() => _db.transaction((txn) async {
+  /// Everything that a backup holds.
+  Future<Backup> backup(DateTime madeAt) => _db.transaction(
+    (txn) async => Backup(
+      madeAt: madeAt,
+      tables: {
+        for (final MapEntry(key: table, value: columns) in backupTables.entries)
+          table: await txn.query(
+            table,
+            columns: [...columns.keys],
+            orderBy: const {'edit', 'queue'}.contains(table) ? 'seq' : 'rowid',
+          ),
+      },
+      settings: {
+        for (final row in await txn.query('setting'))
+          if (backupSettings.contains(row['name']))
+            row['name']! as String: jsonDecode(row['value']! as String),
+      },
+    ),
+  );
+
+  /// Puts [backup] in the place of everything, or changes nothing at all.
+  Future<void> restore(Backup backup) => _db.transaction((txn) async {
+    await _empty(txn);
+    await txn.delete('chat_group');
+    final batch = txn.batch();
+    for (final MapEntry(key: table, value: rows) in backup.tables.entries) {
+      for (final row in rows) {
+        batch.insert(table, row);
+      }
+    }
+    // Every list needs it, whatever the file says.
+    batch.insert('chat_group', {
+      'id': ownGroup.id,
+      'name': ownGroup.name,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    for (final MapEntry(:key, :value) in backup.settings.entries) {
+      batch.insert('setting', {'name': key, 'value': jsonEncode(value)});
+    }
+    await batch.commit(noResult: true);
+  });
+
+  Future<void> _deleteAll() => _db.transaction(_empty);
+
+  static Future<void> _empty(Transaction txn) async {
     for (final table in const [
       'setting',
       'queue',
@@ -355,7 +399,7 @@ class RadarStore {
       await txn.delete(table);
     }
     await txn.insert('chat_group', {'id': ownGroup.id, 'name': ownGroup.name});
-  });
+  }
 
   static DateTime? _time(Object? value) =>
       value == null ? null : DateTime.fromMicrosecondsSinceEpoch(value as int);

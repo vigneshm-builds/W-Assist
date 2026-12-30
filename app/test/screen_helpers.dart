@@ -21,6 +21,18 @@ class FakeFiles extends ChatFiles {
   RawFile? sent;
   void Function()? share;
 
+  /// The last file that was saved, which is also the one that is opened.
+  Uint8List? saved;
+
+  @override
+  Future<bool> save(String name, Uint8List bytes) async {
+    saved = bytes;
+    return true;
+  }
+
+  @override
+  Future<Uint8List?> open() async => saved;
+
   @override
   void onShared(void Function() listener) => share = listener;
 

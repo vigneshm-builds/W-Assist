@@ -10,6 +10,7 @@ import '../ui/category_look.dart';
 import '../ui/panel.dart';
 import '../ui/scope.dart';
 import '../ui/week_strip.dart';
+import 'backup.dart';
 import 'deadline_row.dart';
 import 'due_screen.dart';
 import 'findings.dart';
@@ -619,6 +620,11 @@ class _Empty extends StatelessWidget {
               OutlinedButton(
                 onPressed: onAdd,
                 child: const Text('Add a deadline by hand'),
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: () => restoreBackup(context),
+                child: const Text('Restore a backup'),
               ),
             ],
           ),

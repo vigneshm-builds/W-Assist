@@ -7,6 +7,7 @@ import '../data/phone.dart';
 import '../data/radar_store.dart';
 import '../ui/panel.dart';
 import '../ui/scope.dart';
+import 'backup.dart';
 import 'calendar_screen.dart';
 import 'groups_list.dart';
 import 'learned_screen.dart';
@@ -210,7 +211,19 @@ class SettingsScreen extends StatelessWidget {
             'internet.',
           ),
           Panel(
+            indent: 56,
             children: [
+              ListTile(
+                leading: const Icon(Icons.save_alt),
+                title: const Text('Save a backup'),
+                subtitle: const Text('For a new phone, or to be safe'),
+                onTap: () => saveBackup(context),
+              ),
+              ListTile(
+                leading: const Icon(Icons.settings_backup_restore),
+                title: const Text('Restore a backup'),
+                onTap: () => restoreBackup(context),
+              ),
               ListTile(
                 leading: Icon(
                   Icons.delete_forever_outlined,

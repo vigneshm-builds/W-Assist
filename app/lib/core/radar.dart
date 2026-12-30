@@ -10,6 +10,7 @@ import 'category.dart';
 
 import 'package:flutter/foundation.dart' hide Category;
 
+import '../data/backup.dart';
 import '../data/phone.dart';
 import '../data/radar_store.dart';
 import 'changes.dart';
@@ -659,6 +660,31 @@ class Radar extends ChangeNotifier {
     await _synced;
     await store.deleteAll();
     await notices?.forget();
+    _forgetList();
+    await _readStore();
+    notifyListeners();
+  });
+
+  Future<Backup> backup() async {
+    late final Backup backup;
+    await _inTurn(() async => backup = await store.backup(now));
+    return backup;
+  }
+
+  /// Puts [backup] in the place of everything in the app.
+  Future<void> restore(Backup backup) async {
+    await _inTurn(() async {
+      await _synced;
+      await store.restore(backup);
+      await notices?.forget();
+      _forgetList();
+    });
+    await load();
+    // Whether the phone lets the app read is not in the file.
+    await check();
+  }
+
+  void _forgetList() {
     _updates.clear();
     _picks.clear();
     _summaries.clear();
@@ -666,9 +692,7 @@ class Radar extends ChangeNotifier {
     _editCounts.clear();
     _failed.clear();
     _lastSeq.clear();
-    await _readStore();
-    notifyListeners();
-  });
+  }
 
   // Reminders.
 

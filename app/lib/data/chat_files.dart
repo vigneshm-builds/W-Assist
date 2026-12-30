@@ -20,6 +20,17 @@ class ChatFiles {
   /// The file the app was opened with, once.
   Future<RawFile?> shared() => _get('takeShared');
 
+  /// Asks for a place and writes a file there. False when none was chosen.
+  Future<bool> save(String name, Uint8List bytes) async =>
+      await _channel.invokeMethod<bool>('save', {
+        'name': name,
+        'bytes': bytes,
+      }) ??
+      false;
+
+  /// Any file the student picks, or null.
+  Future<Uint8List?> open() => _channel.invokeMethod<Uint8List>('open');
+
   Future<RawFile?> _get(String method) async {
     final file = await _channel.invokeMapMethod<String, Object?>(method);
     if (file == null) return null;

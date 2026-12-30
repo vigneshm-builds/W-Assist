@@ -1,6 +1,7 @@
 package app.deadlineradar.deadline_radar
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
@@ -25,6 +26,9 @@ class MainActivity : FlutterActivity() {
     private var shared: List<Uri> = emptyList()
     private var picking: MethodChannel.Result? = null
 
+    /** A backup that waits for the student to choose its place. */
+    private var toSave: ByteArray? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         answerPhoneCalls(flutterEngine)
@@ -42,6 +46,17 @@ class MainActivity : FlutterActivity() {
                         if (files.isEmpty()) result.success(null) else read(files, result)
                     }
                     "pick" -> pick(result)
+                    "save" -> {
+                        toSave = call.argument<ByteArray>("bytes")
+                        ask(
+                            SAVE,
+                            Intent(Intent.ACTION_CREATE_DOCUMENT)
+                                .setType("application/json")
+                                .putExtra(Intent.EXTRA_TITLE, call.argument<String>("name")),
+                            result,
+                        )
+                    }
+                    "open" -> ask(OPEN, Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), result)
                     else -> result.notImplemented()
                 }
             }
@@ -89,31 +104,59 @@ class MainActivity : FlutterActivity() {
         else -> emptyList()
     }.filter { it.scheme == ContentResolver.SCHEME_CONTENT }
 
-    private fun pick(result: MethodChannel.Result) {
+    private fun pick(result: MethodChannel.Result) = ask(
+        PICK,
+        Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").putExtra(
+            Intent.EXTRA_MIME_TYPES,
+            arrayOf("text/*", "application/zip", "application/x-zip-compressed", "application/octet-stream"),
+        ),
+        result,
+    )
+
+    /** Lets the student choose a file or a place. */
+    private fun ask(code: Int, intent: Intent, result: MethodChannel.Result) {
         picking?.success(null)
         picking = result
-        val open = Intent(Intent.ACTION_OPEN_DOCUMENT)
-            .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("*/*")
-            .putExtra(
-                Intent.EXTRA_MIME_TYPES,
-                arrayOf("text/*", "application/zip", "application/x-zip-compressed", "application/octet-stream"),
-            )
-        @Suppress("DEPRECATION")
-        startActivityForResult(open, PICK)
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent.addCategory(Intent.CATEGORY_OPENABLE), code)
+        } catch (e: ActivityNotFoundException) {
+            picking = null
+            result.error("no_files", "This phone has no app to choose files with.", null)
+        }
     }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode != PICK) {
+        if (requestCode !in listOf(PICK, SAVE, OPEN)) {
             @Suppress("DEPRECATION")
             super.onActivityResult(requestCode, resultCode, data)
             return
         }
         val result = picking ?: return
         picking = null
+        val bytes = toSave
+        toSave = null
         val file = data?.data
-        if (resultCode != Activity.RESULT_OK || file == null) result.success(null) else read(listOf(file), result)
+        when {
+            resultCode != Activity.RESULT_OK || file == null -> result.success(null)
+            requestCode == PICK -> read(listOf(file), result)
+            requestCode == OPEN -> work(result, "The file could not be opened.") {
+                contentResolver.openInputStream(file)!!.use(::textOf)
+            }
+            else -> work(result, "The backup could not be saved. Try another place.") {
+                // "wt" also empties a longer file that is written over.
+                contentResolver.openOutputStream(file, "wt")!!.use { it.write(bytes!!) }
+                true
+            }
+        }
+    }
+
+    private fun work(result: MethodChannel.Result, failed: String, work: () -> Any) = reader.execute {
+        val answer = runCatching(work)
+        runOnUiThread {
+            if (answer.isSuccess) result.success(answer.getOrNull()) else result.error("failed", failed, null)
+        }
     }
 
     private fun read(files: List<Uri>, result: MethodChannel.Result) = reader.execute {
@@ -180,6 +223,8 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val PICK = 1
+        const val SAVE = 2
+        const val OPEN = 3
         const val MOST_BYTES = 40 * 1024 * 1024
     }
 }
