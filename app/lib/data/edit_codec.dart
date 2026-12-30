@@ -55,6 +55,18 @@ Map<String, Object?> editToJson(StudentEdit edit) => {
       'title': title,
       'due': dueToJson(due),
     },
+    Rename(:final id, :final title) => {
+      'kind': 'rename',
+      'id': id,
+      'title': title,
+    },
+    PickSummary() => {
+      'kind': 'pickSummary',
+      'message': edit.messageId,
+      'sender': edit.sender,
+      'wanted': edit.wanted,
+      'unwanted': edit.unwanted,
+    },
   },
 };
 
@@ -96,6 +108,14 @@ StudentEdit editFromJson(Map<String, Object?> json) {
       groupId: text('group'),
       title: text('title'),
       due: due(),
+    ),
+    'rename' => Rename(madeAt: madeAt, id: text('id'), title: text('title')),
+    'pickSummary' => PickSummary(
+      madeAt: madeAt,
+      messageId: text('message'),
+      sender: text('sender'),
+      wanted: (json['wanted']! as List).cast<String>(),
+      unwanted: (json['unwanted']! as List).cast<String>(),
     ),
     final kind => throw FormatException('Unknown kind of edit: $kind'),
   };

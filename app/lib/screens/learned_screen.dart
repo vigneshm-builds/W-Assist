@@ -118,6 +118,8 @@ class _LearnedScreenState extends State<LearnedScreen> {
   Widget build(BuildContext context) {
     final radar = RadarScope.of(context);
     final rules = _rules;
+    final words = radar.words;
+    final picked = radar.pickedSenders;
 
     /// A chat goes by the id of its group.
     String from(String sender) {
@@ -146,16 +148,58 @@ class _LearnedScreenState extends State<LearnedScreen> {
                 bottom: 32 + MediaQuery.paddingOf(context).bottom,
               ),
               children: [
-                if (rules.isEmpty)
+                if (words.isNotEmpty) ...[
+                  const PanelHeading('Words of your groups'),
+                  Panel(
+                    indent: 56,
+                    children: [
+                      for (final MapEntry(key: word, value: meaning)
+                          in words.entries)
+                        ListTile(
+                          leading: const Icon(Icons.translate),
+                          title: Text('“$word”'),
+                          subtitle: Text('Means ${dayNameInWords(meaning)}'),
+                          trailing: IconButton(
+                            onPressed: () => radar.teachWord(word, null),
+                            tooltip: 'Forget: $word',
+                            icon: const Icon(Icons.close),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+                if (picked.isNotEmpty) ...[
+                  const PanelHeading('Summaries'),
+                  Panel(
+                    indent: 56,
+                    children: [
+                      for (final sender in picked)
+                        ListTile(
+                          leading: const Icon(Icons.short_text),
+                          title: Text('Mails from $sender'),
+                          subtitle: const Text('Like the ones you chose'),
+                          trailing: IconButton(
+                            onPressed: () => radar.forgetPicks(sender),
+                            tooltip: 'Forget the summaries of $sender',
+                            icon: const Icon(Icons.close),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+                if (rules.isNotEmpty && (words.isNotEmpty || picked.isNotEmpty))
+                  const PanelHeading('What matters to you'),
+                if (rules.isEmpty && words.isEmpty && picked.isEmpty)
                   const Hint(
                     icon: Icons.school_outlined,
                     title: 'Nothing learned yet',
                     text:
                         'Tap Important or Not important on a mail, or swipe '
                         'it away. The app then does the same with others like '
-                        'it.',
-                  )
-                else ...[
+                        'it. What you put right with “This is wrong” is '
+                        'listed here too.',
+                  ),
+                if (rules.isNotEmpty) ...[
                   const PanelNote(
                     'From your own choices, on this phone only. Mails about '
                     'exams, fees, interviews and forms are never left out for '

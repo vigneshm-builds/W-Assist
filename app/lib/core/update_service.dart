@@ -14,6 +14,7 @@ typedef ReplayInput = ({
   List<StudentEdit> edits,
   List<Subject> subjects,
   String lexicon,
+  Map<String, String> words,
   Map<String, SenderRule> senders,
   Learned learned,
 });
@@ -24,7 +25,7 @@ ReplayResult replayNow(ReplayInput input) => replayAll(
   messages: input.messages,
   edits: input.edits,
   subjects: input.subjects,
-  lexicon: Lexicon.fromJson(input.lexicon),
+  lexicon: Lexicon.fromJson(input.lexicon, taught: input.words),
   senders: input.senders,
   learned: input.learned,
 );
@@ -60,7 +61,14 @@ class UpdateService {
   final DateTime Function() clock;
   Future<void> _last = Future.value();
 
-  late final sorter = MailSorter(Lexicon.fromJson(lexicon));
+  late MailSorter sorter = MailSorter(lexiconWith(const {}));
+
+  Lexicon lexiconWith(Map<String, String> words) =>
+      Lexicon.fromJson(lexicon, taught: words);
+
+  /// Makes [sorter] read with the words the student taught.
+  Future<void> readWords() async =>
+      sorter = MailSorter(lexiconWith(await store.words()));
 
   UpdateService({
     required this.store,
@@ -105,6 +113,7 @@ class UpdateService {
       edits: await store.edits(groupId),
       subjects: await store.subjects(),
       lexicon: lexicon,
+      words: await store.words(),
       senders: await store.senders(),
       learned: await learned(groupId),
     ));

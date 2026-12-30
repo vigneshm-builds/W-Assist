@@ -14,6 +14,7 @@ import 'due_screen.dart';
 import 'findings.dart';
 import 'question_card.dart';
 import 'reminders_tile.dart';
+import 'wrong_screens.dart';
 
 class DetailScreen extends StatelessWidget {
   final String id;
@@ -58,6 +59,14 @@ class DetailScreen extends StatelessWidget {
         // Not those that only might be about it.
         if (asked.about.length == 1 && asked.about.single.id == d.id) asked,
     ];
+    void remove() => _do(
+      context,
+      radar,
+      d,
+      'Removed from your list',
+      () => radar.dismiss(d),
+      closes: true,
+    );
     return Scaffold(
       appBar: AppBar(),
       body: ListView(
@@ -181,21 +190,23 @@ class DetailScreen extends StatelessWidget {
                 if (isMail)
                   NeverTile(sender, onDone: () => Navigator.of(context).pop()),
                 if (isOpen)
+                  WrongTile(
+                    deadline: d,
+                    mail: isMail
+                        ? d.messageIds
+                              .map((m) => radar.message(d.groupId, m))
+                              .nonNulls
+                              .firstOrNull
+                        : null,
+                    onNone: isMail ? null : remove,
+                  ),
+                if (isOpen && isMail)
                   ListTile(
                     leading: const Icon(Icons.close),
                     iconColor: theme.colorScheme.error,
                     textColor: theme.colorScheme.error,
-                    title: Text(
-                      isMail ? 'Not important' : 'This is not a deadline',
-                    ),
-                    onTap: () => _do(
-                      context,
-                      radar,
-                      d,
-                      'Removed from your list',
-                      () => radar.dismiss(d),
-                      closes: true,
-                    ),
+                    title: const Text('Not important'),
+                    onTap: remove,
                   ),
               ],
             ),

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/wording.dart';
 import '../data/radar_store.dart';
 import '../ui/scope.dart';
+import 'wrong_screens.dart';
 
 /// Adds a deadline, or gives [deadline] another date.
 class DueScreen extends StatefulWidget {
@@ -74,7 +75,18 @@ class _DueScreenState extends State<DueScreen> {
     if (deadline == null) {
       await radar.add(groupId, title, due);
     } else if (due != deadline.due) {
+      final (:words, :meanings) = due.day == deadline.due.day
+          ? (words: const <String>[], meanings: const <String>[])
+          : radar.wordsFor(deadline, due.day);
       await radar.setDate(deadline, due);
+      if (words.isNotEmpty && mounted) {
+        final told = await askForWord(
+          context,
+          words: words,
+          meanings: meanings,
+        );
+        if (told != null) await radar.teachWord(told.word, told.meaning);
+      }
     } else {
       navigator.pop();
       return;

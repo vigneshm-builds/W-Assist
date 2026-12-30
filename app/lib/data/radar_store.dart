@@ -216,6 +216,10 @@ class RadarStore {
       key as String: DateTime.fromMicrosecondsSinceEpoch(value as int),
   };
 
+  /// Words of the student's groups, each with one that the app knows.
+  Future<Map<String, String>> words() async =>
+      (await setting('words') as Map? ?? const {}).cast<String, String>();
+
   Future<void> setSetting(String name, Object? value) => _db.insert('setting', {
     'name': name,
     'value': jsonEncode(value),
@@ -249,6 +253,16 @@ class RadarStore {
 
   Future<void> removeEdit(int seq) =>
       _db.delete('edit', where: 'seq = ?', whereArgs: [seq]);
+
+  /// Forgets the summaries the student picked for mails of [sender].
+  Future<void> removePicks(String sender) async {
+    for (final row in await _db.query('edit')) {
+      if (editFromJson(_object(row['json']))
+          case PickSummary(sender: final other) when other == sender) {
+        await removeEdit(row['seq']! as int);
+      }
+    }
+  }
 
   // Updates.
 

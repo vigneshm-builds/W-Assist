@@ -480,6 +480,53 @@ class AddByHand extends StudentEdit {
   List<Object?> get _content => [id, groupId, title, due];
 }
 
+/// What the student said about the list without changing any date in it. The
+/// messages are read as if it had not been said.
+sealed class Remark extends StudentEdit {
+  const Remark({required super.madeAt});
+}
+
+/// The student gave something in the list another name.
+class Rename extends Remark {
+  final String id;
+  final String title;
+
+  const Rename({required super.madeAt, required this.id, required this.title});
+
+  @override
+  List<Object?> get _content => [id, title];
+}
+
+/// The student said which sentences of a mail tell what matters. It holds all
+/// that is learned from it, for the mail itself is not kept for ever.
+class PickSummary extends Remark {
+  final String messageId;
+  final String sender;
+
+  /// The keys of the sentences, see [sentenceKey].
+  final List<String> wanted;
+
+  /// The keys of those that were shown and do not matter.
+  final List<String> unwanted;
+
+  const PickSummary({
+    required super.madeAt,
+    required this.messageId,
+    required this.sender,
+    required this.wanted,
+    required this.unwanted,
+  });
+
+  @override
+  List<Object?> get _content => [
+    messageId,
+    sender,
+    ...wanted,
+    '|',
+    ...unwanted,
+  ];
+}
+
 /// Something worth knowing, or worth a look, that has no date.
 class Finding {
   final String id;
@@ -499,6 +546,16 @@ class Finding {
     required this.at,
     this.ticked = false,
   });
+
+  Finding named(String title) => Finding(
+    id: id,
+    groupId: groupId,
+    messageId: messageId,
+    title: title,
+    sender: sender,
+    at: at,
+    ticked: ticked,
+  );
 
   @override
   bool operator ==(Object other) =>

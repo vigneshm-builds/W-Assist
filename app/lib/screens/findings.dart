@@ -8,6 +8,7 @@ import '../ui/closing_row.dart';
 import '../ui/mail_text.dart';
 import '../ui/panel.dart';
 import '../ui/scope.dart';
+import 'wrong_screens.dart';
 
 String _when(DateTime at, DateTime now) => dueInWords(
   DueDate(
@@ -336,6 +337,11 @@ class FindingScreen extends StatelessWidget {
                   NeverTile(
                     f.sender,
                     onDone: () => Navigator.of(context).pop(),
+                  ),
+                if (!isUnsure || isMail)
+                  WrongTile(
+                    finding: f,
+                    mail: isMail ? radar.message(f.groupId, f.messageId) : null,
                   ),
                 if (!isUnsure)
                   ListTile(

@@ -144,7 +144,44 @@ ReplayResult replayAll({
   final reader = _GeneralReader(lexicon, edits, senders, learned);
   mails.forEach(reader.addMail);
   final titled = reader.addChats(chats, work);
-  return reader.result(titled, work.questions);
+  return _renamed(reader.result(titled, work.questions), edits);
+}
+
+/// [result] with the names that the student gave.
+ReplayResult _renamed(ReplayResult result, List<StudentEdit> edits) {
+  final names = <String, String>{
+    for (final e
+        in edits.whereType<Rename>().toList()
+          ..sort((a, b) => a.madeAt.compareTo(b.madeAt)))
+      e.id: e.title,
+  };
+  if (names.isEmpty) return result;
+  final known = {for (final d in result.deadlines) d.id};
+  // An older message can have given a deadline another id.
+  final moved = {
+    for (final MapEntry(key: id, value: name) in names.entries)
+      if (!known.contains(id) && id.contains('#'))
+        id.substring(0, id.lastIndexOf('#')): name,
+  };
+  List<Finding> found(List<Finding> all) => [
+    for (final f in all)
+      if (names[f.id] case final name?) f.named(name) else f,
+  ];
+  return ReplayResult(
+    deadlines: [
+      for (final d in result.deadlines)
+        if (names[d.id] ??
+                d.messageIds.map((m) => moved[m]).nonNulls.firstOrNull
+            case final name?)
+          d.copyWith(title: name)
+        else
+          d,
+    ],
+    questions: result.questions,
+    notices: found(result.notices),
+    unsure: found(result.unsure),
+    leftOut: found(result.leftOut),
+  );
 }
 
 /// Sorts mails as they come in, before anything of them is stored.
@@ -176,9 +213,18 @@ class MailSorter {
   MailSummary summary(
     ChatMessage mail, {
     Iterable<ChatMessage> others = const [],
+    Iterable<PickSummary> picks = const [],
   }) => summarise(
     mail.text,
     usual: _usual(mail, others),
+    picks: [
+      for (final p in picks)
+        if (p.sender == mail.sender) p,
+    ],
+    own: ([
+      for (final p in picks)
+        if (p.messageId == mail.id) p,
+    ]..sort((a, b) => a.madeAt.compareTo(b.madeAt))).lastOrNull,
     daysIn: (s) => [for (final d in _reader._days(s, mail.sentAt)) d.due],
   );
 

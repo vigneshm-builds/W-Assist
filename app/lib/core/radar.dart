@@ -374,7 +374,124 @@ class Radar extends ChangeNotifier {
           for (final m in _messages[mail.groupId]?.values ?? <ChatMessage>[])
             if (m.sender == mail.sender && m.id != mail.id) m,
         ],
+        picks: _picks.values.expand((all) => all),
       );
+
+  // What the student corrected.
+
+  /// The summaries the student picked, by mail account.
+  final _picks = <String, List<PickSummary>>{};
+  Map<String, String> _words = const {};
+
+  /// Words of the groups that the student explained.
+  Map<String, String> get words => _words;
+
+  /// The senders whose summaries follow what the student picked.
+  Set<String> get pickedSenders => {
+    for (final all in _picks.values)
+      for (final p in all) p.sender,
+  };
+
+  Future<void> _readPicks(String groupId) async {
+    if (!isMailGroup(groupId)) return;
+    final picks = (await store.edits(groupId)).whereType<PickSummary>();
+    if (listEquals(_picks[groupId] ?? const [], [...picks])) return;
+    _picks[groupId] = [...picks];
+    _summaries.clear();
+  }
+
+  /// Gives a deadline or a [Finding] another name.
+  Future<void> rename(String groupId, String id, String title) =>
+      _edit(groupId, Rename(madeAt: _editTime(), id: id, title: title));
+
+  /// Names [d] and, when its [subject] was a word nobody knew, remembers what
+  /// that word means. Gives the way back.
+  Future<Future<void> Function()> correctName(
+    Deadline d,
+    String title, {
+    Subject? subject,
+  }) async {
+    final before = _subjects;
+    final word = d.topic.unknownSubject;
+    final isTaught = subject != null && word != null && d.topic.subject == null;
+    if (isTaught) {
+      await setSubjects([
+        for (final s in before)
+          s.name == subject.name
+              ? Subject(name: s.name, aliases: [...s.aliases, word])
+              : s,
+      ]);
+    }
+    final now = deadline(d.id);
+    final isNamed =
+        now != null &&
+        titleInWords(now.title).toLowerCase() == title.toLowerCase();
+    if (!isNamed) await rename(d.groupId, now?.id ?? d.id, title);
+    return () async {
+      if (!isNamed) await takeBack(d.groupId);
+      if (isTaught) await setSubjects(before);
+    };
+  }
+
+  /// Makes the sentences with the keys [wanted] the summary of [mail], and
+  /// prefers such sentences in the next mails of its sender.
+  Future<void> pickSummary(ChatMessage mail, Set<String> wanted) => _edit(
+    mail.groupId,
+    PickSummary(
+      madeAt: _editTime(),
+      messageId: mail.id,
+      sender: mail.sender,
+      wanted: [...wanted],
+      unwanted: [
+        for (final key in summaryOf(mail).keys)
+          if (!wanted.contains(key)) key,
+      ],
+    ),
+  );
+
+  Future<void> forgetPicks(String sender) => _inTurn(() async {
+    await store.removePicks(sender);
+    for (final account in _groups.where((g) => isMailGroup(g.id))) {
+      await _update(account.id);
+    }
+    notifyListeners();
+  });
+
+  /// Explains [word] with one that the app knows, or with null forgets it.
+  Future<void> teachWord(String word, String? meaning) => _inTurn(() async {
+    _words = {..._words}..remove(word);
+    if (meaning != null) _words[word] = meaning;
+    await store.setSetting('words', _words);
+    await service.readWords();
+    _summaries.clear();
+    for (final group in _groups) {
+      await _update(group.id);
+    }
+    notifyListeners();
+    _syncReminders();
+  });
+
+  /// The words of the message that gave [d] its date which may stand for
+  /// [day], and what they would mean.
+  ({List<String> words, List<String> meanings}) wordsFor(
+    Deadline d,
+    DateTime day,
+  ) {
+    final said = d.history.reversed
+        .map((h) => message(d.groupId, h.messageId))
+        .nonNulls
+        .firstOrNull;
+    if (said == null) return (words: const [], meanings: const []);
+    return (
+      words: dayWords(
+        said,
+        day,
+        (more) => service.lexiconWith({..._words, ...more}),
+        _subjects,
+      ),
+      meanings: namesOfDay(day, said.sentAt),
+    );
+  }
 
   /// Empty for what was said in a chat: its title says it.
   String summaryOfFinding(Finding f) {
@@ -462,6 +579,8 @@ class Radar extends ChangeNotifier {
       ...(await store.setting('not-read') as List? ?? const []).cast<String>(),
     };
     await _readMailSettings();
+    _words = await store.words();
+    await service.readWords();
     _isReadingWanted = await store.setting('reading') == true;
     _isSetupPutOff = await store.setting('setup-later') == true;
     if (notices case final notices?) {
@@ -524,6 +643,7 @@ class Radar extends ChangeNotifier {
   Future<void> removeGroup(Group group) async {
     await store.removeGroup(group.id);
     _updates.remove(group.id);
+    if (_picks.remove(group.id) != null) _summaries.clear();
     _messages.remove(group.id);
     _editCounts.remove(group.id);
     _failed.remove(group.id);
@@ -540,6 +660,7 @@ class Radar extends ChangeNotifier {
     await store.deleteAll();
     await notices?.forget();
     _updates.clear();
+    _picks.clear();
     _summaries.clear();
     _messages.clear();
     _editCounts.clear();
@@ -725,6 +846,7 @@ class Radar extends ChangeNotifier {
     _updates[groupId] = update;
     _messages[groupId] = {for (final m in update.messages) m.id: m};
     _groups = await store.groups();
+    await _readPicks(groupId);
     if (_isReady) notifyListeners();
     await notices?.tell(
       group: _groups.firstWhere((g) => g.id == groupId),

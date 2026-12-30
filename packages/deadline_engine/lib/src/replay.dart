@@ -34,7 +34,7 @@ ReplayResult replay({
     ));
   }
 
-  final ordered = StudentEdits.inOrder(edits);
+  final ordered = StudentEdits.inOrder(edits.where((e) => e is! Remark));
   for (final edit in ordered) {
     if (edit is AddByHand) groups.putIfAbsent(edit.groupId, () => []);
   }

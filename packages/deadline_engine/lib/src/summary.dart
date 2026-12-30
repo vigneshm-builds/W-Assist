@@ -18,8 +18,12 @@ class MailSummary {
   /// Whether the mail says more than this.
   final bool isPart;
 
+  /// The keys of the sentences it is made of.
+  final List<String> keys;
+
   const MailSummary({
     required this.text,
+    required this.keys,
     required this.days,
     required this.amount,
     required this.isPart,
@@ -84,6 +88,21 @@ String sentenceKey(String sentence) => _letters
     .map((w) => w[0]!)
     .where((w) => !RegExp(r'\d').hasMatch(w))
     .join(' ');
+
+/// The sentences of [mail] that say something, for the student to pick from.
+List<String> sentencesOf(String mail) => [
+  for (final part in mailParts(mail).preview.split(_split))
+    if (!_filler.hasMatch(part))
+      if (_clean(part) case final s when sentenceKey(s).isNotEmpty) s,
+];
+
+/// Whether two sentences say the same thing about another day or number.
+bool _isAlike(String a, String b) {
+  if (a == b) return true;
+  final (one, other) = (a.split(' ').toSet(), b.split(' ').toSet());
+  final both = one.intersection(other).length;
+  return both / (one.length + other.length - both) >= 0.6;
+}
 
 /// The sentences of [mail], to know what its sender says every time.
 Set<String> sentenceKeys(String mail) => {
@@ -183,20 +202,38 @@ double _worth(
 }
 
 /// [daysIn] reads the days that a sentence names. [usual] holds what the
-/// sender also says in other mails.
+/// sender also says in other mails. [picks] holds what the student picked in
+/// mails of the same sender, and [own] in this one.
 MailSummary summarise(
   String mail, {
   required List<DueDate> Function(String sentence) daysIn,
   Set<String> usual = const {},
+  List<PickSummary> picks = const [],
+  PickSummary? own,
 }) {
   final (:subject, :preview) = mailParts(mail);
   final about = _namesIn(subject);
-  double worth(String s) => _worth(
-    s,
-    about: about,
-    hasDay: daysIn(s).isNotEmpty,
-    isUsual: usual.contains(sentenceKey(s)),
-  );
+  final lately = [...picks]..sort((a, b) => b.madeAt.compareTo(a.madeAt));
+
+  /// What the latest pick that knows a sentence like this one says of it.
+  double taught(String key) {
+    for (final p in lately) {
+      if (p.wanted.any((k) => _isAlike(k, key))) return 8;
+      if (p.unwanted.any((k) => _isAlike(k, key))) return -6;
+    }
+    return 0;
+  }
+
+  double worth(String s) {
+    final key = sentenceKey(s);
+    return _worth(
+          s,
+          about: about,
+          hasDay: daysIn(s).isNotEmpty,
+          isUsual: usual.contains(key),
+        ) +
+        taught(key);
+  }
 
   final known = {
     for (final w in _letters.allMatches(subject.toLowerCase())) w[0]!,
@@ -205,9 +242,11 @@ MailSummary summarise(
       _letters.allMatches(s.toLowerCase()).any((w) => !known.contains(w[0]));
 
   final sentences = [
-    for (final part in preview.split(_split))
-      if (!_filler.hasMatch(part))
-        if (_clean(part) case final s when s.length > 2 && isNew(s)) s,
+    for (final s in sentencesOf(mail))
+      if (own == null
+          ? s.length > 2 && isNew(s)
+          : own.wanted.contains(sentenceKey(s)))
+        s,
   ];
   // The earlier of two that are worth the same.
   final ranked = [
@@ -221,6 +260,7 @@ MailSummary summarise(
     // What is the matter and what to do about it: two are enough.
     if (chosen.length == 2) break;
     if (chosen.isNotEmpty &&
+        own == null &&
         (s.worth < 2 || length + s.text.length > _limitOfTwo)) {
       continue;
     }
@@ -251,6 +291,7 @@ MailSummary summarise(
   }
   return MailSummary(
     text: text,
+    keys: [for (final s in chosen) sentenceKey(s.text)],
     days: days.values.toList()..sort((a, b) => a.compareTo(b)),
     amount: _amount.firstMatch(mail)?[0]?.trim(),
     isPart:

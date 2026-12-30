@@ -131,6 +131,7 @@ int _rank(StudentEdit edit) => switch (edit) {
   AnswerDeadline(isNew: false, deadlineId: null) => 7,
   AnswerDeadline(isNew: false) => 8,
   AnswerDeadline() => 9,
+  Remark() => 10,
 };
 
 String? _deadlineOf(StudentEdit edit) => switch (edit) {
@@ -139,7 +140,7 @@ String? _deadlineOf(StudentEdit edit) => switch (edit) {
   Dismiss(:final deadlineId) ||
   UndoChange(:final deadlineId) => deadlineId,
   AnswerDeadline(:final deadlineId) => deadlineId,
-  AnswerDate() || AddByHand() => null,
+  AnswerDate() || AddByHand() || Remark() => null,
 };
 
 /// The id of the clause that raised the question with [questionId].

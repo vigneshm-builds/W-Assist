@@ -23,6 +23,8 @@ extension StudentAnswers on DeadlineBook {
   /// then, so it was other work, which only now looks the same.
   bool apply(StudentEdit edit, {required int position}) {
     switch (edit) {
+      case Remark():
+        return true;
       case AddByHand(:final id):
         if (tracked.containsKey(id)) return true;
         _addByHand(edit, position);

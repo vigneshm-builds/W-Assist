@@ -176,6 +176,7 @@ void main() {
       edits: const <StudentEdit>[],
       subjects: await store.subjects(),
       lexicon: lexiconJson,
+      words: const <String, String>{},
       senders: const <String, SenderRule>{},
       learned: Learned.nothing,
     );

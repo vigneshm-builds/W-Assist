@@ -64,3 +64,8 @@ String titleInWords(String title) =>
 
 String count(int n, String one, [String? many]) =>
     '$n ${n == 1 ? one : many ?? '${one}s'}';
+
+/// "tomorrow" stays as it is, "monday" becomes "Monday".
+String dayNameInWords(String name) => name.endsWith('day') && name != 'today'
+    ? name[0].toUpperCase() + name.substring(1)
+    : name;

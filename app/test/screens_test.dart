@@ -139,7 +139,8 @@ void main() {
     expect(edits!.single, isA<UndoChange>());
     expect(find.textContaining('Fri 8 Jan'), findsWidgets);
     expect(find.text('Undo: back to Fri 8 Jan'), findsNothing);
-    await tapText(tester, 'This is not a deadline');
+    await tapText(tester, 'This is wrong');
+    await tapText(tester, 'It is not a deadline');
     expect(find.text('Deadlines'), findsWidgets);
     expect(find.text('DBMS quiz'), findsNothing);
   });

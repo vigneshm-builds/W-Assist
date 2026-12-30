@@ -98,8 +98,12 @@ class Lexicon {
       _variant = _regExp(_wholeWords(_variants.keys));
 
   /// Reads the text of `lexicon.json`. Throws [FormatException] when it is
-  /// not valid JSON or a section is missing or has the wrong shape.
-  factory Lexicon.fromJson(String json) {
+  /// not valid JSON or a section is missing or has the wrong shape. [taught]
+  /// holds words of the student's own groups, each with a word it knows.
+  factory Lexicon.fromJson(
+    String json, {
+    Map<String, String> taught = const {},
+  }) {
     final Object? root;
     try {
       root = jsonDecode(json);
@@ -110,7 +114,7 @@ class Lexicon {
       throw const FormatException('lexicon must be a JSON object');
     }
     return Lexicon._(
-      _section(root, 'variants', _string),
+      {..._section(root, 'variants', _string), ...taught},
       _section(root, 'kinds', _kind),
       _section(root, 'categories', _wordList),
     );

@@ -259,7 +259,7 @@ void _expectOthersKept(
     AnswerDeadline(:final questionId, :final deadlineId) =>
       deadlineId == null ? askedBy(questionId) : [deadlineId],
     AnswerDate(:final questionId) => askedBy(questionId),
-    AddByHand() => const <String>[],
+    AddByHand() || Remark() => const <String>[],
   };
   for (final kept in before.deadlines) {
     if (edited.contains(kept.id) || kept.status == DeadlineStatus.cancelled) {
@@ -392,7 +392,7 @@ void _expectHeld(
         isEmpty,
         reason: story,
       );
-    case AddByHand():
+    case AddByHand() || Remark():
       break;
   }
 }
