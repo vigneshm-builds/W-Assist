@@ -9,6 +9,7 @@ import 'core/buttons.dart';
 import 'core/notices.dart';
 import 'core/radar.dart';
 import 'core/update_service.dart';
+import 'core/updates.dart';
 import 'data/alerts.dart';
 import 'data/chat_files.dart';
 import 'data/phone.dart';
@@ -34,7 +35,14 @@ Future<void> _start() async {
   final radar = await _openRadar(phone, onTap: taps.add, isVisible: _isVisible);
   final opened = await radar.notices!.alerts.openedBy();
   if (opened != null) taps.add(opened);
-  runApp(RadarApp(radar: radar, files: ChatFiles(), taps: taps));
+  runApp(
+    RadarApp(
+      radar: radar,
+      files: ChatFiles(),
+      taps: taps,
+      updates: Updates(store: radar.store, phone: phone),
+    ),
+  );
 }
 
 bool _isVisible() => switch (WidgetsBinding.instance.lifecycleState) {

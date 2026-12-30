@@ -32,6 +32,13 @@ class PhoneState {
 enum PhonePage { access, appInfo, battery, notifications }
 
 /// The Android side: the messages it heard, and the phone's settings.
+/// This app: [folder] is where a new version of it is loaded to.
+typedef AppVersion = ({int code, String name, String folder});
+
+/// Android asks the student now, or they have to allow it first, or the file
+/// is no newer version of this app.
+enum InstallStep { asked, allowFirst, refused }
+
 class Phone {
   static const _channel = MethodChannel('radar/phone');
 
@@ -116,6 +123,20 @@ class Phone {
 
   /// Deletes what the listener kept.
   Future<void> forget() => _channel.invokeMethod<void>('forget');
+
+  Future<AppVersion> version() async {
+    final v = (await _channel.invokeMapMethod<String, Object?>('version'))!;
+    return (
+      code: v['code']! as int,
+      name: v['name']! as String,
+      folder: v['folder']! as String,
+    );
+  }
+
+  /// Has Android install the app file at [path].
+  Future<InstallStep> install(String path) async => InstallStep.values.byName(
+    (await _channel.invokeMethod<String>('install', path))!,
+  );
 
   /// Opens the share sheet with [text]. False when no app takes it.
   Future<bool> shareText(String text) async =>

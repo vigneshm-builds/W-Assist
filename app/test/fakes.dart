@@ -142,6 +142,19 @@ class FakePhone extends Phone {
 
   String? next, tapped;
 
+  AppVersion own = (code: 2, name: '0.2.0', folder: 'none');
+  final given = <String>[];
+  InstallStep step = InstallStep.asked;
+
+  @override
+  Future<AppVersion> version() async => own;
+
+  @override
+  Future<InstallStep> install(String path) async {
+    given.add(path);
+    return step;
+  }
+
   @override
   Future<void> showNext(String json) async => next = json;
 

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/radar.dart';
+import 'core/updates.dart';
 import 'core/home_list.dart';
 import 'core/wording.dart';
 import 'data/alerts.dart';
@@ -48,11 +49,13 @@ class RadarApp extends StatefulWidget {
   final Radar radar;
   final ChatFiles files;
   final Taps taps;
+  final Updates? updates;
 
   const RadarApp({
     required this.radar,
     required this.files,
     required this.taps,
+    this.updates,
     super.key,
   });
 
@@ -72,6 +75,7 @@ class _RadarAppState extends State<RadarApp> with WidgetsBindingObserver {
     widget.radar
       ..load()
       ..check();
+    widget.updates?.open();
     WidgetsBinding.instance
       ..addObserver(this)
       ..addPostFrameCallback((_) {
@@ -101,6 +105,7 @@ class _RadarAppState extends State<RadarApp> with WidgetsBindingObserver {
     widget.radar
       ..refresh()
       ..check();
+    widget.updates?.open();
     _openWanted();
   }
 
@@ -177,6 +182,7 @@ class _RadarAppState extends State<RadarApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) => RadarScope(
     radar: widget.radar,
     files: widget.files,
+    updates: widget.updates,
     child: MaterialApp(
       title: 'Deadline Radar',
       debugShowCheckedModeBanner: false,

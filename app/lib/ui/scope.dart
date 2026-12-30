@@ -1,15 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/radar.dart';
+import '../core/updates.dart';
 import '../data/chat_files.dart';
 
 /// Gives the screens the [Radar] and redraws them when it changes.
 class RadarScope extends InheritedNotifier<Radar> {
   final ChatFiles files;
+  final Updates? updates;
 
   const RadarScope({
     required Radar radar,
     required this.files,
+    this.updates,
     required super.child,
     super.key,
   }) : super(notifier: radar);
@@ -19,6 +22,9 @@ class RadarScope extends InheritedNotifier<Radar> {
 
   static ChatFiles filesOf(BuildContext context) =>
       context.getInheritedWidgetOfExactType<RadarScope>()!.files;
+
+  static Updates? updatesOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<RadarScope>()!.updates;
 }
 
 /// Says what was done, with a way back.

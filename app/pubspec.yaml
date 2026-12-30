@@ -1,12 +1,13 @@
 name: deadline_radar
 description: "Finds the deadlines in a WhatsApp class group and reminds you of them."
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: ^3.14.2
 
 dependencies:
+  crypto: ^3.0.0
   deadline_engine:
     path: ../packages/deadline_engine
   flutter:

@@ -78,6 +78,15 @@ object PhoneCalls {
                 NextWidget.show(context, call.arguments as String)
                 result.success(null)
             }
+            "version" -> {
+                val own = context.packageManager.getPackageInfo(context.packageName, 0)
+                @Suppress("DEPRECATION")
+                val code = own.versionCode
+                result.success(
+                    mapOf("code" to code, "name" to own.versionName, "folder" to File(context.cacheDir, "update").path),
+                )
+            }
+            "install" -> result.success(install(context, File(call.arguments as String)))
             "shareText" -> result.success(shareText(context, call.arguments as String))
             "sendCalendar" -> result.success(
                 sendCalendar(context, call.argument<String>("ics")!!, call.argument<Boolean>("open")!!),
@@ -106,6 +115,30 @@ object PhoneCalls {
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: ActivityNotFoundException) {
             context.startActivity(info.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    /** Android itself also refuses a file that has another key than this app. */
+    private fun install(context: Context, file: File): String {
+        val packages = context.packageManager
+        val new = packages.getPackageArchiveInfo(file.path, 0)
+        @Suppress("DEPRECATION")
+        val isNewer = new != null && new.packageName == context.packageName &&
+            new.versionCode > packages.getPackageInfo(context.packageName, 0).versionCode
+        if (!isNewer) return "refused"
+        val isAllowed = packages.canRequestPackageInstalls()
+        val intent = if (isAllowed) {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+            Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } else {
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", context.packageName, null))
+        }
+        return try {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            if (isAllowed) "asked" else "allowFirst"
+        } catch (_: ActivityNotFoundException) {
+            "refused"
         }
     }
 

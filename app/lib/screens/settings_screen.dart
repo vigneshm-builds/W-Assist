@@ -14,6 +14,7 @@ import 'learned_screen.dart';
 import 'mail_screen.dart';
 import 'setup_screen.dart';
 import 'subjects_screen.dart';
+import 'update_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -205,10 +206,32 @@ class SettingsScreen extends StatelessWidget {
               ),
             ],
           ),
+          if (RadarScope.updatesOf(context) case final updates?) ...[
+            const PanelHeading('This app'),
+            Panel(
+              children: [
+                ListenableBuilder(
+                  listenable: updates,
+                  builder: (context, _) => ListTile(
+                    leading: const Icon(Icons.system_update_outlined),
+                    title: Text('Version ${updates.name}'),
+                    subtitle: Text(
+                      updates.found == null
+                          ? 'Look for a new version'
+                          : 'Version ${updates.found!.name} is there',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => _open(context, const UpdateScreen()),
+                  ),
+                ),
+              ],
+            ),
+          ],
           const PanelHeading('Your data'),
           const PanelNote(
-            'All of it is on this phone only. The app has no access to the '
-            'internet.',
+            'All of it is on this phone only. The app uses the internet for one '
+            'thing: to look for a new version of itself on GitHub and to '
+            'download it. It sends none of your chats, mails or deadlines.',
           ),
           Panel(
             indent: 56,

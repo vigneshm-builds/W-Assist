@@ -87,8 +87,9 @@ class _SetupScreenState extends State<SetupScreen> {
                 'also when it is closed.',
               ),
               const _Text(
-                'It keeps only messages of the groups you choose. It cannot '
-                'use the internet, so nothing leaves this phone.',
+                'It keeps only messages of the groups you choose, and they '
+                'never leave this phone. The internet is only used to look '
+                'for a new version of the app.',
               ),
               if (isDone)
                 const _Done('The app can read new messages')

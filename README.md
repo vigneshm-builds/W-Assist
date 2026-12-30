@@ -8,7 +8,18 @@ English and Tanglish.
 - Moves a date when the group moves it, shows who said so, and can undo it.
 - Reads the text in photos of notices.
 - Learns what matters to you from your own choices.
-- Free, without an account. Chats and mails never leave the phone.
+- Shows the next deadlines on the home screen, and what changed while you were
+  away.
+- Writes what is due as one message for the class, which you check and send.
+- Saves everything to a file and restores it, for a new phone.
+- Free, without an account. Chats and mails never leave the phone. The internet
+  is only used to look for a new version of the app and to download it.
+
+## Get it
+
+Open the [newest release](https://github.com/Vignesh150606/W-Assist/releases/latest)
+on an Android phone (8.0 or later) and tap `DeadlineRadar.apk`. After that the
+app finds its updates itself.
 
 ## What is where
 
@@ -26,5 +37,16 @@ You need Flutter 3.50 or later.
 ```
 cd packages/deadline_engine && dart test
 cd ../../app && flutter test
-flutter build apk --release --target-platform android-arm64
+flutter build apk --release --target-platform android-arm,android-arm64
 ```
+
+## Release a new version
+
+1. Raise `version` in `app/pubspec.yaml`, both parts: `0.2.0+2` to `0.3.0+3`.
+2. Commit and push to `main`.
+3. `bash tool/release.sh "What is new, a line each"`
+
+The script tests, builds and publishes. Every phone is told within a day of
+opening the app. It needs `app/android/key.properties` with the key that every
+version is signed with. **Keep a copy of the key and its password somewhere
+safe.** Without it no phone can update again. It is never in git.

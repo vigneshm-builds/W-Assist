@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:deadline_radar/app.dart';
 import 'package:deadline_radar/core/radar.dart';
+import 'package:deadline_radar/core/updates.dart';
 import 'package:deadline_radar/data/alerts.dart';
 import 'package:deadline_radar/data/chat_files.dart';
 import 'package:deadline_radar/data/phone.dart';
@@ -109,6 +110,7 @@ Future<Radar> openApp(
   List<(String, DateTime, String)>? texts, {
   FakeFiles? files,
   Taps? taps,
+  Updates Function(Radar)? updates,
   Phone? phone,
   Alerts? alerts,
   DateTime? now,
@@ -140,7 +142,12 @@ Future<Radar> openApp(
           ),
   );
   await tester.pumpWidget(
-    RadarApp(radar: radar, files: files ?? FakeFiles(), taps: taps ?? Taps()),
+    RadarApp(
+      radar: radar,
+      files: files ?? FakeFiles(),
+      taps: taps ?? Taps(),
+      updates: updates?.call(radar),
+    ),
   );
   await settle(tester);
   return radar;

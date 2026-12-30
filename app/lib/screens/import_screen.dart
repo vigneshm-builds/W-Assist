@@ -175,7 +175,7 @@ class _ImportScreenState extends State<ImportScreen> {
       ),
       const SizedBox(height: 12),
       Text(
-        'The chat stays on this phone. This app cannot use the internet.',
+        'The chat stays on this phone. The app sends it nowhere.',
         style: theme.textTheme.bodyMedium,
       ),
     ];

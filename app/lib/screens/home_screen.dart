@@ -23,6 +23,7 @@ import 'question_card.dart';
 import 'settings_screen.dart';
 import 'share_screen.dart';
 import 'setup_screen.dart';
+import 'update_screen.dart';
 
 /// After how long a new export is suggested.
 const _freshDays = 7;
@@ -516,6 +517,23 @@ class _Notes extends StatelessWidget {
             action: 'Set it up',
             onAction: onSetup,
             onLater: radar.putOffSetup,
+          )
+        else if (RadarScope.updatesOf(context) case final updates?)
+          ListenableBuilder(
+            listenable: updates,
+            builder: (context, _) => updates.found == null || updates.isPutOff
+                ? const SizedBox.shrink()
+                : _Banner(
+                    title: 'Version ${updates.found!.name} of the app is there',
+                    text: 'Your deadlines and choices stay when you update.',
+                    action: 'See what is new',
+                    onAction: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const UpdateScreen(),
+                      ),
+                    ),
+                    onLater: updates.putOff,
+                  ),
           ),
       ],
     );

@@ -1,10 +1,14 @@
 import com.android.build.api.artifact.SingleArtifact
+import java.util.Properties
 
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+/** Never in git: where the key of the releases is, and its passwords. */
+val keyFile = rootProject.file("key.properties")
 
 android {
     namespace = "app.deadlineradar.deadline_radar"
@@ -32,11 +36,23 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (keyFile.exists()) {
+            val key = Properties().apply { keyFile.inputStream().use(::load) }
+            create("own") {
+                storeFile = file(key.getProperty("storeFile"))
+                storePassword = key.getProperty("storePassword")
+                keyAlias = key.getProperty("keyAlias")
+                keyPassword = key.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Android only updates an app with one that has the same key. Without
+            // key.properties it is the debug key of this computer.
+            signingConfig = signingConfigs.getByName(if (keyFile.exists()) "own" else "debug")
         }
     }
 }
@@ -84,6 +100,7 @@ androidComponents {
                 listOf(
                     "POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED", "WAKE_LOCK", "VIBRATE",
                     "SCHEDULE_EXACT_ALARM", "USE_EXACT_ALARM",
+                    "INTERNET", "REQUEST_INSTALL_PACKAGES",
                 )
                     .map { "android.permission.$it" } +
                     "app.deadlineradar.deadline_radar.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",

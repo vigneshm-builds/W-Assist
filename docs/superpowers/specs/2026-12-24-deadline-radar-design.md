@@ -245,7 +245,7 @@ Reminders use Android's approximate scheduling, so they may arrive somewhat late
 
 ## 10. Privacy
 
-- The release build does not request Android's internet permission, and a build check fails if a plugin adds it. The app then has no direct network access.
+- The release build does not request Android's internet permission, and a build check fails if a plugin adds it. The app then has no direct network access. (Changed on 30 Dec 2026: the app may use the internet for one thing, to look for a new version of itself on GitHub and to download it. The build check stays for every other permission, and a test allows only `lib/data/releases.dart` to use the network.)
 - No analytics, ads, accounts or crash uploads.
 - Data sits in the app's private storage and is excluded from Android cloud backup. "Delete all data" removes everything.
 - Chat text leaves the app only when the student exports or shares something. Calendar events contain the title and date, not the source messages.

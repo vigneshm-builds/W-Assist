@@ -393,14 +393,23 @@ void main() {
     await shoot(tester, 'light-0-empty');
   });
 
-  test('the app asks for no internet', () {
+  test('the internet is only there for new versions of the app', () {
     final manifest = File('android/app/src/main/AndroidManifest.xml')
         .readAsStringSync();
-    // The build checks the whole list. Here: it is named only to take it away.
-    final named = RegExp('<uses-permission[^>]*(?:INTERNET|NETWORK)[^>]*>')
-        .allMatches(manifest)
-        .map((m) => m[0]!);
-    expect(named, hasLength(2));
-    expect(named, everyElement(contains('tools:node="remove"')));
+    // The build checks the list of permissions. Without these the reader of
+    // photos cannot tell Google how it is used.
+    expect(
+      RegExp('<[^>]*(?:datatransport|ACCESS_NETWORK_STATE)[^>]*>')
+          .allMatches(manifest)
+          .map((m) => m[0]),
+      allOf(hasLength(4), everyElement(contains('tools:node="remove"'))),
+    );
+    final users = [
+      for (final f in Directory('lib').listSync(recursive: true))
+        if (f is File &&
+            RegExp('HttpClient|Socket|https?:').hasMatch(f.readAsStringSync()))
+          f.uri.pathSegments.last,
+    ];
+    expect(users, ['releases.dart']);
   });
 }
