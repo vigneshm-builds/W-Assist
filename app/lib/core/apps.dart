@@ -6,6 +6,9 @@ import '../data/radar_store.dart';
 const whatsApp = 'com.whatsapp';
 const _whatsAppBusiness = 'com.whatsapp.w4b';
 
+/// Both have the same groups for this app, and one switch.
+const whatsApps = {whatsApp, _whatsAppBusiness};
+
 /// Which most students need, in the order they are offered.
 const suggestedApps = [
   whatsApp,
@@ -35,7 +38,7 @@ const chatApps = {
   'com.discord',
 };
 
-bool isWhatsApp(String app) => app == whatsApp || app == _whatsAppBusiness;
+bool isWhatsApp(String app) => whatsApps.contains(app);
 
 /// What is read of an app that is on.
 String howRead(String app) => isWhatsApp(app)

@@ -24,6 +24,9 @@ class _SetupScreenState extends State<SetupScreen> {
   Set<String>? _picked;
   final _names = <String, PhoneApp>{};
 
+  /// Whether it is known which apps are there. Before that nothing is kept.
+  bool _isListed = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -31,20 +34,40 @@ class _SetupScreenState extends State<SetupScreen> {
     final radar = RadarScope.of(context);
     final isNew = radar.chats.isEmpty && radar.mailApps.isEmpty;
     _picked = isNew ? {...suggestedApps} : radar.readApps;
-    radar.phone?.apps().then((apps) {
-      if (!mounted) return;
-      setState(() {
-        _names.addAll({for (final a in apps) a.id: a});
-        _picked!.removeWhere((id) => !_names.containsKey(id));
-      });
+    _list();
+  }
+
+  Future<void> _list() async {
+    final apps = await RadarScope.of(context).phone?.apps();
+    if (!mounted) return;
+    setState(() {
+      _isListed = true;
+      if (apps == null) return;
+      _names.addAll({for (final a in apps) a.id: a});
+      _picked!.removeWhere((id) => !_names.containsKey(id));
     });
   }
 
+  void _pick(PhoneApp app, bool isOn) => setState(() {
+    _names[app.id] = app;
+    final all = isWhatsApp(app.id)
+        ? whatsApps.where(_names.containsKey)
+        : [app.id];
+    isOn ? _picked!.addAll(all) : _picked!.removeAll(all.toList());
+  });
+
   Future<void> _keepApps() async {
     final radar = RadarScope.of(context);
-    for (final id in {...radar.readApps, ..._picked!}) {
-      final isOn = _picked!.contains(id);
-      if (isOn == radar.readApps.contains(id)) continue;
+    final picked = {..._picked!};
+    final before = radar.readApps;
+    final hasWhatsApp = picked.any(isWhatsApp);
+    // Without WhatsApp on the phone there was no card to turn it off with.
+    if (_names.keys.any(isWhatsApp) && hasWhatsApp != before.any(isWhatsApp)) {
+      await radar.setApp((id: whatsApp, name: 'WhatsApp'), hasWhatsApp);
+    }
+    for (final id in {...before, ...picked}) {
+      final isOn = picked.contains(id);
+      if (isWhatsApp(id) || isOn == before.contains(id)) continue;
       await radar.setApp(_names[id] ?? (id: id, name: id), isOn);
     }
   }
@@ -105,13 +128,7 @@ class _SetupScreenState extends State<SetupScreen> {
                 'and you can change this any time in the settings.',
               ),
               const SizedBox(height: 4),
-              AppsGrid(
-                chosen: _picked!,
-                onChanged: (app, on) => setState(() {
-                  _names[app.id] = app;
-                  on ? _picked!.add(app.id) : _picked!.remove(app.id);
-                }),
-              ),
+              AppsGrid(chosen: _picked!, onChanged: _pick),
             ],
             _Step.reminders => [
               const _Title('Allow reminders'),
@@ -228,7 +245,12 @@ class _SetupScreenState extends State<SetupScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             child: isDone || isLast
-                ? FilledButton(onPressed: () => _go(1), child: Text(next))
+                ? FilledButton(
+                    onPressed: _step == _Step.apps && !_isListed
+                        ? null
+                        : () => _go(1),
+                    child: Text(next),
+                  )
                 : OutlinedButton(onPressed: () => _go(1), child: Text(next)),
           ),
         ),

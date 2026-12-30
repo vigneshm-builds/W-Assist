@@ -38,7 +38,7 @@ void main() {
     expect(phone.read, isEmpty);
     await tapText(tester, 'Next');
     expect(phone.read, {_insta, _classroom});
-    expect(radar.readApps, {whatsApp, _insta, _classroom});
+    expect(radar.readApps, {...whatsApps, _insta, _classroom});
   });
 
   testWidgets('an app is turned off later in the settings', (tester) async {
@@ -56,6 +56,51 @@ void main() {
     expect(phone.groups, isEmpty);
     expect(radar.readApps, {_gmail});
     await tapText(tester, 'WhatsApp');
+    expect(phone.groups, isNotEmpty);
+  });
+
+  testWidgets('both kinds of WhatsApp have one switch', (tester) async {
+    final phone = FakePhone();
+    phone.installed = [
+      ...phone.installed,
+      (id: 'com.whatsapp.w4b', name: 'WhatsApp Business'),
+    ];
+    final radar = await openApp(tester, [
+      ('OS record submission on 8 Jan 5 pm', at(4, 9), 'Priya'),
+    ], phone: phone);
+    await tester.tap(find.byTooltip('Settings'));
+    await settle(tester);
+    await tapText(tester, 'Choose the apps');
+    expect(find.text('The groups you choose'), findsNWidgets(2));
+    await tapText(tester, 'WhatsApp Business');
+    expect(find.text('The groups you choose'), findsNothing);
+    expect(radar.readApps, isEmpty);
+    expect(phone.groups, isEmpty);
+    expect(phone.off, {whatsApp});
+    await tapText(tester, 'WhatsApp Business');
+    expect(phone.off, isEmpty);
+    expect(phone.groups, isNotEmpty);
+  });
+
+  testWidgets('with only WhatsApp Business the setup leaves it on', (
+    tester,
+  ) async {
+    final phone = FakePhone()
+      ..installed = [(id: 'com.whatsapp.w4b', name: 'WhatsApp Business')]
+      ..now = const PhoneState(
+        canRead: false,
+        isListening: false,
+        isBatteryFree: false,
+      );
+    final radar = await openApp(
+      tester,
+      [('OS record submission on 8 Jan 5 pm', at(4, 9), 'Priya')],
+      phone: phone,
+      alerts: FakeAlerts(),
+    );
+    await tapText(tester, 'Set it up');
+    await tapText(tester, 'Next');
+    expect(radar.readApps, whatsApps);
     expect(phone.groups, isNotEmpty);
   });
 

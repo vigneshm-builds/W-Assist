@@ -81,6 +81,8 @@ class WhatsAppListener : NotificationListenerService() {
         val title = (conversation
             ?: extras.getCharSequence(Notification.EXTRA_TITLE))?.toString()?.trim() ?: return false
         val inbox = Inbox.of(this)
+        // WhatsApp as a whole is turned off: not even the names are kept.
+        if ("com.whatsapp" in inbox.mailOff) return false
         if (extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION)) {
             inbox.sawGroup(GroupName.withoutCount(title))
         }

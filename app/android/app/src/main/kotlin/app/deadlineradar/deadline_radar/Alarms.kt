@@ -109,6 +109,12 @@ object Alarms {
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val due = Alarms.take(context)
-        if (due.isNotEmpty()) RingService.start(context, due)
+        if (due.isEmpty()) return
+        try {
+            RingService.start(context, due)
+        } catch (_: IllegalStateException) {
+            // Without exact alarms Android 12 may not let it ring from here.
+            due.forEach { RingService.tell(context, it, "Alarm") }
+        }
     }
 }

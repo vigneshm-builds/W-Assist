@@ -30,7 +30,7 @@ class RingService : Service() {
         val now = System.currentTimeMillis()
         val (more, missed) = ringing.partition { it.unanswered(now) != null }
         if (more.isNotEmpty()) Alarms.add(this, more.mapNotNull { it.unanswered(now) })
-        missed.filter { it.round > 0 }.forEach(::tellMissed)
+        missed.filter { it.round > 0 }.forEach { tell(this, it, "Missed alarm") }
         end()
     }
 
@@ -131,20 +131,6 @@ class RingService : Service() {
         ),
     ).build()
 
-    private fun tellMissed(alarm: Alarm) {
-        val open = PendingIntent.getActivity(
-            this, alarm.deadline.hashCode(),
-            Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(MainActivity.DEADLINE, alarm.deadline),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        getSystemService(NotificationManager::class.java).notify(
-            "missed", alarm.deadline.hashCode(),
-            builder(this).setContentTitle("Missed alarm: ${alarm.title}").setContentText(alarm.body)
-                .setAutoCancel(true).setContentIntent(open).build(),
-        )
-    }
-
     private fun end() {
         ringing = emptyList()
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -184,6 +170,21 @@ class RingService : Service() {
 
         fun tell(context: Context, action: String) {
             if (ringing.isNotEmpty()) context.startService(Intent(context, RingService::class.java).setAction(action))
+        }
+
+        /** A notification that stays, for an alarm that does not ring. */
+        fun tell(context: Context, alarm: Alarm, what: String) {
+            val open = PendingIntent.getActivity(
+                context, alarm.deadline.hashCode(),
+                Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(MainActivity.DEADLINE, alarm.deadline),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            context.getSystemService(NotificationManager::class.java).notify(
+                "missed", alarm.deadline.hashCode(),
+                builder(context).setContentTitle("$what: ${alarm.title}").setContentText(alarm.body)
+                    .setAutoCancel(true).setContentIntent(open).build(),
+            )
         }
 
         /** Falls silent for what is done or has no alarm any more. */

@@ -170,7 +170,7 @@ class Radar extends ChangeNotifier {
   var _isWhatsAppOff = false;
 
   /// All the apps that are read.
-  Set<String> get readApps => {if (!_isWhatsAppOff) whatsApp, ..._mailApps};
+  Set<String> get readApps => {if (!_isWhatsAppOff) ...whatsApps, ..._mailApps};
 
   /// Whether the app that [group] is in is read at all.
   bool isAppRead(Group group) =>
@@ -180,6 +180,7 @@ class Radar extends ChangeNotifier {
     if (isWhatsApp(app.id)) {
       _isWhatsAppOff = !isRead;
       await store.setSetting('whatsapp-off', _isWhatsAppOff);
+      await _tellMail();
       await _tellGroups();
       notifyListeners();
       return;
@@ -260,8 +261,10 @@ class Radar extends ChangeNotifier {
     _syncReminders();
   });
 
-  Future<void> _tellMail() async =>
-      phone?.setMail(apps: _mailApps, off: _mailOff);
+  Future<void> _tellMail() async => phone?.setMail(
+    apps: _mailApps,
+    off: {..._mailOff, if (_isWhatsAppOff) whatsApp},
+  );
 
   /// Counts what becomes of a mail. True when it is kept, if only for the days
   /// it can be brought back. A code never is.

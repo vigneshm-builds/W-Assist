@@ -156,7 +156,6 @@ class Notices {
     List<DateTime> mails,
     Set<String> failed,
   ) async {
-    await _setAlarms(deadlines, failed);
     final stored = await store.setting('told') as List? ?? const [];
     final told = {...stored.cast<int>()};
     final plan = planReminders(
@@ -193,6 +192,8 @@ class Notices {
     await store.setSetting('told', [
       ...{...plan.told, if (failed.isNotEmpty) ...told},
     ]);
+    // Last, so that the reminders are set whatever becomes of the alarms.
+    await _setAlarms(deadlines, failed);
   }
 
   /// Tells what an update changed in [group]. With [isSeen] the student is

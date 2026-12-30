@@ -11,6 +11,15 @@ import 'screen_helpers.dart';
 
 const _chat = 'OS record submission on 8 Jan 5 pm';
 
+class _NoAlarms extends FakeAlerts {
+  @override
+  Future<void> setAlarms(
+    List<AlarmCall> alarms, {
+    required Set<String> kept,
+    required Set<String> unknown,
+  }) => Future.error(StateError('no alarms'));
+}
+
 void main() {
   setUpAll(loadFonts);
 
@@ -117,6 +126,19 @@ void main() {
     await radar.synced;
     expect(alerts.alarms, hasLength(1));
     await settle(tester);
+  });
+
+  testWidgets('reminders are set also when the alarms cannot be', (
+    tester,
+  ) async {
+    final alerts = _NoAlarms();
+    await openApp(
+      tester,
+      [(_chat, at(4, 9), 'Priya')],
+      phone: FakePhone(),
+      alerts: alerts,
+    );
+    expect(alerts.waiting, isNotEmpty);
   });
 
   testWidgets('"Done" on a reminder keeps the alarm silent', (tester) async {

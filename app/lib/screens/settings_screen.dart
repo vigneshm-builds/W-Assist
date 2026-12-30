@@ -150,12 +150,10 @@ class SettingsScreen extends StatelessWidget {
                 subtitle: Text(
                   radar.readApps.isEmpty
                       ? 'None'
-                      : radar.readApps
-                            .map(
-                              (a) =>
-                                  isWhatsApp(a) ? 'WhatsApp' : mailAppName(a),
-                            )
-                            .join(', '),
+                      : {
+                          for (final a in radar.readApps)
+                            isWhatsApp(a) ? 'WhatsApp' : mailAppName(a),
+                        }.join(', '),
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _open(context, const AppsScreen()),
