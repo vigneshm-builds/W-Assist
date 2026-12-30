@@ -84,7 +84,7 @@ void main() {
       rig.phone.hear(codeMark, at(4, 9, 4), by: '', group: _own);
       await rig.refresh();
       final radar = rig.radar;
-      expect(rig.phone.apps, {_gmail});
+      expect(rig.phone.read, {_gmail});
       expect(radar.deadlines.single.title, 'Exam fee');
       expect(radar.important.single.title, 'Results published');
       expect(radar.unsure.single.title, 'Hello');
@@ -211,9 +211,12 @@ void main() {
       );
       await tester.tap(find.byTooltip('Settings'));
       await settle(tester);
-      await tapText(tester, 'Read important mails');
+      await tapText(tester, 'What was listed and left out');
+      await tapText(tester, 'Choose the apps');
       await tapText(tester, 'Gmail');
-      expect(phone.apps, {_gmail});
+      await tester.pageBack();
+      await settle(tester);
+      expect(phone.read, {_gmail});
       phone
         ..hear(
           'Semester fee reminder\nThe last date to pay is 12 Jan, 5 pm.',
@@ -246,7 +249,7 @@ void main() {
       await tester.pageBack();
       await settle(tester);
       await shoot(tester, '$name-41-home');
-      await openTab(tester, 'Important');
+      await openTab(tester, 'Notices');
       await shoot(tester, '$name-45-important');
       await tapText(tester, 'Results published');
       await shoot(tester, '$name-42-finding');
@@ -294,7 +297,7 @@ void main() {
       await settle(tester);
       await tester.pageBack();
       await settle(tester);
-      await openTab(tester, 'Deadlines');
+      await openTab(tester, 'Week');
       await tapText(tester, 'Semester fee reminder');
       await shoot(tester, '$name-44-detail');
       await tapText(tester, 'Open Gmail');

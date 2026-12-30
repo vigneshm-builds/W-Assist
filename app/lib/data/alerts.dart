@@ -2,10 +2,14 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter/services.dart';
+import 'package:sqflite/sqflite.dart' show getDatabasesPath;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import '../core/alarms.dart';
 import '../core/notices.dart';
 import '../core/reminders.dart';
 
@@ -69,6 +73,20 @@ abstract class Alerts {
   Future<void> showNotice(Notice notice);
   Future<void> cancel(int id);
   Future<void> cancelAll();
+
+  /// The [alarms] still to come. An alarm that was put off goes on only when
+  /// its deadline is one of the [kept], or in a group in [unknown].
+  Future<void> setAlarms(
+    List<AlarmCall> alarms, {
+    required Set<String> kept,
+    required Set<String> unknown,
+  });
+
+  /// Rings at once, to see how it is.
+  Future<void> tryAlarm(AlarmCall alarm);
+
+  /// The deadline is done, told where only a part of the app runs.
+  Future<void> dropAlarm(String deadlineId);
   Future<bool> isAllowed();
 
   /// Asks for the permission. False when the student said no.
@@ -227,6 +245,33 @@ class PhoneAlerts implements Alerts {
 
   @override
   Future<void> cancelAll() => _plugin.cancelAll();
+
+  static const _phone = MethodChannel('radar/phone');
+
+  @override
+  Future<void> setAlarms(
+    List<AlarmCall> alarms, {
+    required Set<String> kept,
+    required Set<String> unknown,
+  }) => _phone.invokeMethod<void>('setAlarms', {
+    'alarms': jsonEncode(alarms),
+    'kept': [...kept],
+    'unknown': [...unknown],
+  });
+
+  @override
+  Future<void> tryAlarm(AlarmCall alarm) => _phone.invokeMethod<void>(
+    'tryAlarm',
+    jsonEncode([
+      {...alarm.toJson(), 'round': 0},
+    ]),
+  );
+
+  /// Alarms.kt looks into this file before it rings.
+  @override
+  Future<void> dropAlarm(String deadlineId) async =>
+      File('${await getDatabasesPath()}/done-alarms')
+          .writeAsString('$deadlineId\n', mode: FileMode.append, flush: true);
 
   @override
   Future<bool> isAllowed() async =>

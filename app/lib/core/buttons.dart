@@ -30,6 +30,7 @@ Future<void> pressButton(
           await Future<void>.delayed(const Duration(milliseconds: 250));
         }
       }
+      await alerts.dropAlarm(deadline);
       for (final p in await alerts.pending()) {
         if (p.deadlineId == deadline) await alerts.cancel(p.id);
       }

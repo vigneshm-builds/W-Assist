@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/reminders.dart';
 import '../core/wording.dart';
+import '../ui/panel.dart';
 import '../ui/scope.dart';
 
 /// When the student is reminded of [deadline], and a way to change it.
@@ -72,7 +73,7 @@ class _Sheet extends StatelessWidget {
             ),
           ),
           for (final kind in times.kindsFor(deadline, deadline.due))
-            SwitchListTile(
+            SwitchRow(
               title: Text(switch (kind) {
                 ReminderKind.week =>
                   'A week before, ${timeInWords(times.early)}',

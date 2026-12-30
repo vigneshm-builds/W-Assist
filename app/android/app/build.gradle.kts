@@ -100,6 +100,7 @@ androidComponents {
                 listOf(
                     "POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED", "WAKE_LOCK", "VIBRATE",
                     "SCHEDULE_EXACT_ALARM", "USE_EXACT_ALARM",
+                    "USE_FULL_SCREEN_INTENT", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SYSTEM_EXEMPTED",
                     "INTERNET", "REQUEST_INSTALL_PACKAGES",
                 )
                     .map { "android.permission.$it" } +

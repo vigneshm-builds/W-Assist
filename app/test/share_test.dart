@@ -56,6 +56,7 @@ void main() {
       ('DBMS quiz on 8 Jan', at(4, 9), 'Priya'),
       ('OS record due 9 Jan', at(4, 10), 'Arun'),
     ], phone: phone);
+    await openTab(tester, 'Week');
     await tester.tap(find.byTooltip('Share with class'));
     await settle(tester);
     await shoot(tester, 'share-1');

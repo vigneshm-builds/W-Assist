@@ -33,6 +33,7 @@ Future<void> _start() async {
   await phone.claim();
   final taps = Taps();
   final radar = await _openRadar(phone, onTap: taps.add, isVisible: _isVisible);
+  await radar.readStyle();
   final opened = await radar.notices!.alerts.openedBy();
   if (opened != null) taps.add(opened);
   runApp(

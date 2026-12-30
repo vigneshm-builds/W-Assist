@@ -121,7 +121,7 @@ class UpdateScreen extends StatelessWidget {
               Panel(
                 margin: EdgeInsets.zero,
                 children: [
-                  SwitchListTile(
+                  SwitchRow(
                     title: const Text('Look by itself'),
                     subtitle: const Text(
                       'Once a day when you open the app. It asks GitHub for '

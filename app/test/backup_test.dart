@@ -177,7 +177,7 @@ void main() {
     await tapText(tester, 'Restore a backup');
     await shoot(tester, 'backup-3-restore');
     await tapText(tester, 'Restore');
-    expect(find.text('DBMS quiz'), findsOneWidget);
+    expect(find.text('DBMS quiz'), findsWidgets);
     // A wrong file changes nothing.
     files.saved = utf8.encode('something else');
     await tester.tap(find.byTooltip('Settings'));

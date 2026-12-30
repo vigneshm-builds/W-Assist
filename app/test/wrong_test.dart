@@ -118,7 +118,7 @@ void main() {
     hear(41, 8);
     await radar.refresh();
     await settle(tester);
-    await openTab(tester, 'Important');
+    await openTab(tester, 'Notices');
     await tapText(tester, 'Results published');
     await tapText(tester, 'This is wrong');
     await tapText(tester, 'The summary');

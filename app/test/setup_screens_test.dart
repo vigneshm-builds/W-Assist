@@ -54,6 +54,8 @@ void main() {
       await back(tester);
       alerts.allowed = false;
       await tapText(tester, 'Set it up');
+      await shoot(tester, '$name-19-apps');
+      await tapText(tester, 'Next');
 
       await back(tester);
       await tester.tap(find.widgetWithText(FilledButton, 'Allow reminders'));
@@ -84,7 +86,7 @@ void main() {
 
       await shoot(tester, '$name-23-battery');
       await tapText(tester, 'Finish');
-      expect(find.text('Deadlines'), findsWidgets);
+      expect(find.text('Radar'), findsWidgets);
       expect(find.text('Let the app read new messages'), findsNothing);
 
       await tester.tap(find.byTooltip('Settings'));

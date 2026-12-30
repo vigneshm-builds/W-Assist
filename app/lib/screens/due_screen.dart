@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/wording.dart';
 import '../data/radar_store.dart';
 import '../ui/scope.dart';
+import '../ui/touch.dart';
 import 'wrong_screens.dart';
 
 /// Adds a deadline, or gives [deadline] another date.
@@ -60,7 +61,12 @@ class _DueScreenState extends State<DueScreen> {
     setState(() => _isTried = true);
     final title = _title.text.trim();
     final day = _day;
-    if (title.isEmpty || day == null || _isSaving) return;
+    if (_isSaving) return;
+    if (title.isEmpty || day == null) {
+      Touch.refuse();
+      return;
+    }
+    Touch.done();
     setState(() => _isSaving = true);
     final radar = RadarScope.of(context);
     final navigator = Navigator.of(context);

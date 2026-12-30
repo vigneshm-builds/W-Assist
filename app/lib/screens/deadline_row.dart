@@ -6,9 +6,9 @@ import '../core/home_list.dart';
 import '../core/wording.dart';
 import '../ui/category_look.dart';
 import '../ui/closing_row.dart';
-import '../ui/date_leaf.dart';
 import '../ui/panel.dart';
 import '../ui/scope.dart';
+import '../ui/theme.dart';
 import 'detail_screen.dart';
 
 bool isUrgent(Deadline d, DateTime now) =>
@@ -153,48 +153,84 @@ class _NearLine extends StatelessWidget {
   }
 }
 
-/// What is due on one day, beside the leaf of that day.
+/// What is due on one day, on the line that runs through the days.
 class DayCard extends StatelessWidget {
   final List<Deadline> deadlines;
 
   /// Whether there are others to tell it from.
   final bool showsCategory;
 
-  const DayCard(this.deadlines, {this.showsCategory = true, super.key});
+  /// Whether to name the day above.
+  final bool showsDay;
+
+  const DayCard(
+    this.deadlines, {
+    this.showsCategory = true,
+    this.showsDay = true,
+    super.key,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final now = RadarScope.of(context).now;
+    final radar = RadarScope.of(context);
+    final now = radar.now;
+    final theme = Theme.of(context);
     final first = deadlines.first;
-    return Panel(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+    final rows = Panel(
+      margin: EdgeInsets.only(left: showsDay ? 0 : 16, right: 16),
+      indent: 68,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-              child: DateLeaf(
-                day: first.due.day,
-                isUrgent: deadlines.any((d) => isUrgent(d, now)),
-              ),
+        for (final d in deadlines)
+          DeadlineRow(
+            d,
+            hasSign: true,
+            showsCategory: showsCategory,
+            key: ValueKey(d.id),
+          ),
+      ],
+    );
+    if (!showsDay) return rows;
+    return Stack(
+      children: [
+        Positioned(
+          left: 25,
+          top: 14,
+          bottom: 0,
+          width: 4,
+          child: ColoredBox(color: theme.colorScheme.outlineVariant),
+        ),
+        Positioned(
+          left: 18,
+          top: 4,
+          child: Container(
+            width: 18,
+            height: 18,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: deadlines.any((d) => isUrgent(d, now))
+                  ? Hues.coral
+                  : radar.categoryOfDeadline(first).hue,
+              border: Border.all(color: theme.colorScheme.surface, width: 3),
             ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (i, d) in deadlines.indexed) ...[
-                    if (i > 0) const Divider(height: 1, endIndent: 16),
-                    DeadlineRow(
-                      d,
-                      showsCategory: showsCategory,
-                      key: ValueKey(d.id),
-                    ),
-                  ],
-                ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 46, bottom: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8, right: 16),
+                child: Text(
+                  dayInWords(first.due.day, now),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
-            ),
-          ],
+              rows,
+            ],
+          ),
         ),
       ],
     );
@@ -204,14 +240,18 @@ class DayCard extends StatelessWidget {
 class DeadlineRow extends StatelessWidget {
   final Deadline deadline;
 
-  /// Whether the row stands by itself, not beside the leaf of its day.
+  /// Whether the row stands by itself, not below the name of its day.
   final bool isAlone;
+
+  /// Whether the sign of its category is in front.
+  final bool hasSign;
 
   final bool showsCategory;
 
   const DeadlineRow(
     this.deadline, {
     this.isAlone = false,
+    this.hasSign = false,
     this.showsCategory = true,
     super.key,
   });
@@ -262,11 +302,14 @@ class DeadlineRow extends StatelessWidget {
               context,
             ).push(MaterialPageRoute<void>(builder: (_) => DetailScreen(d.id))),
             child: Padding(
-              padding: EdgeInsets.fromLTRB(isAlone ? 12 : 0, 12, 4, 12),
+              padding: EdgeInsets.fromLTRB(12, 12, 4, 12),
               child: Row(
                 children: [
-                  if (isAlone) ...[
-                    CategoryIcon(category),
+                  if (isAlone || hasSign) ...[
+                    CategoryIcon(
+                      category,
+                      hue: isUrgent(d, now) ? Hues.coral : null,
+                    ),
                     const SizedBox(width: 12),
                   ],
                   Expanded(
@@ -334,7 +377,6 @@ class _Source extends StatelessWidget {
   Widget build(BuildContext context) {
     final radar = RadarScope.of(context);
     final theme = Theme.of(context);
-    final (ink, _) = category.inks(theme.brightness);
     final style = theme.textTheme.bodySmall;
     final source = radar.hasSources ? radar.sourceName(deadline.groupId) : '';
     if (!showsCategory && source.isEmpty) return const SizedBox.shrink();
@@ -342,10 +384,6 @@ class _Source extends StatelessWidget {
       padding: const EdgeInsets.only(top: 5),
       child: Row(
         children: [
-          if (showsCategory) ...[
-            Icon(category.icon, size: 16, color: ink),
-            const SizedBox(width: 5),
-          ],
           Expanded(
             child: Text.rich(
               TextSpan(
@@ -353,7 +391,7 @@ class _Source extends StatelessWidget {
                   if (showsCategory)
                     TextSpan(
                       text: category.label,
-                      style: TextStyle(color: ink, fontWeight: FontWeight.w500),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                   if (showsCategory && source.isNotEmpty)
                     const TextSpan(text: ' in '),

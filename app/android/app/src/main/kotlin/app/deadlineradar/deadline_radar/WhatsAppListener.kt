@@ -15,7 +15,7 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import java.util.concurrent.Executors
 
-/** Keeps the messages of the chosen groups and mail accounts. All others are dropped here, unread. */
+/** Keeps what the chosen groups, mail accounts and other apps say. All others are dropped here, unread. */
 class WhatsAppListener : NotificationListenerService() {
     override fun onListenerConnected() {
         running = this
@@ -73,7 +73,7 @@ class WhatsAppListener : NotificationListenerService() {
     @Suppress("DEPRECATION")
     private fun read(sbn: StatusBarNotification, isSettled: Boolean): Boolean {
         if (sbn.packageName in MailNotice.APPS) return readMail(sbn, isSettled)
-        if (sbn.packageName != "com.whatsapp" && sbn.packageName != "com.whatsapp.w4b") return false
+        if (sbn.packageName != "com.whatsapp" && sbn.packageName != "com.whatsapp.w4b") return readOther(sbn)
         val notification = sbn.notification
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return false
         val extras = notification.extras
@@ -84,7 +84,8 @@ class WhatsAppListener : NotificationListenerService() {
         if (extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION)) {
             inbox.sawGroup(GroupName.withoutCount(title))
         }
-        val group = GroupName.find(title, inbox.chosen, inbox.groupNames(), hasSender = conversation == null) ?: return false
+        val groups = inbox.chosen.filterKeys { !it.startsWith("chat:") }
+        val group = GroupName.find(title, groups, inbox.groupNames(), hasSender = conversation == null) ?: return false
 
         val held = extras.getParcelableArray(Notification.EXTRA_MESSAGES)?.filterIsInstance<Bundle>().orEmpty()
         var isNew = false
@@ -140,6 +141,48 @@ class WhatsAppListener : NotificationListenerService() {
             } ?: return@execute
             if (Inbox.of(this).add(group, sender, text, time)) later.post { Updater.start(this) }
         }
+    }
+
+    /** True when it held something new of another app that is read. */
+    @Suppress("DEPRECATION")
+    private fun readOther(sbn: StatusBarNotification): Boolean {
+        val inbox = Inbox.of(this)
+        val app = sbn.packageName
+        if (app == packageName || app !in inbox.mailApps || sbn.isOngoing) return false
+        val notification = sbn.notification
+        if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return false
+        if (OtherNotice.isRunning(notification.category)) return false
+        val extras = notification.extras
+        if (extras.getInt(Notification.EXTRA_PROGRESS_MAX) > 0) return false
+        fun said(key: String) = extras.getCharSequence(key)?.toString()
+        val held = extras.getParcelableArray(Notification.EXTRA_MESSAGES)?.filterIsInstance<Bundle>().orEmpty()
+        val isChat = held.isNotEmpty() || notification.category == Notification.CATEGORY_MESSAGE
+        if (!isChat) {
+            if (app in OtherNotice.CHAT_APPS) return false
+            val group = "mail:$app:"
+            if (group in inbox.mailOff) return false
+            val label = packageManager.getApplicationLabel(packageManager.getApplicationInfo(app, 0)).toString()
+            val told = OtherNotice.read(
+                label, said(Notification.EXTRA_TITLE), said(Notification.EXTRA_TEXT), said(Notification.EXTRA_BIG_TEXT),
+            ) ?: return false
+            val isCode = MailNotice.isCode(told)
+            return inbox.addMail(group, told, sbn.postTime, isCode) && !isCode
+        }
+        val name = OtherNotice.chatName(said(Notification.EXTRA_CONVERSATION_TITLE) ?: said(Notification.EXTRA_TITLE)) ?: return false
+        val chat = OtherNotice.chatId(app, name)
+        // Only the name, so that the student can choose it.
+        inbox.sawGroup(chat)
+        if (chat !in inbox.chosen) return false
+        var isNew = false
+        fun keep(sender: String, text: String, sent: Long) {
+            if (!MailNotice.isCode(MailNotice.Mail(sender, text)) && inbox.add(chat, sender, text, sent)) isNew = true
+        }
+        for (message in held) {
+            val text = message.getCharSequence("text")?.toString() ?: continue
+            keep(personIn(message) ?: message.getCharSequence("sender")?.toString() ?: "You", text, message.getLong("time"))
+        }
+        if (held.isEmpty()) said(Notification.EXTRA_TEXT)?.let { keep(name, it, sbn.postTime) }
+        return isNew
     }
 
     /** True when it held a new mail of an account that is read. */

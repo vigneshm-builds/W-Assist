@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/apps.dart';
 import '../data/phone.dart';
 import '../ui/scope.dart';
+import 'apps_screen.dart';
 import 'groups_list.dart';
 import 'subjects_screen.dart';
 
-enum _Step { reminders, access, groups, subjects, battery }
+enum _Step { apps, reminders, access, groups, subjects, battery }
 
 /// What the app needs to work by itself, one thing on each page.
 class SetupScreen extends StatefulWidget {
@@ -18,7 +20,37 @@ class SetupScreen extends StatefulWidget {
 class _SetupScreenState extends State<SetupScreen> {
   _Step _step = _Step.values.first;
 
+  /// What is lit up on the first page. Nothing is read before "Next".
+  Set<String>? _picked;
+  final _names = <String, PhoneApp>{};
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_picked != null) return;
+    final radar = RadarScope.of(context);
+    final isNew = radar.chats.isEmpty && radar.mailApps.isEmpty;
+    _picked = isNew ? {...suggestedApps} : radar.readApps;
+    radar.phone?.apps().then((apps) {
+      if (!mounted) return;
+      setState(() {
+        _names.addAll({for (final a in apps) a.id: a});
+        _picked!.removeWhere((id) => !_names.containsKey(id));
+      });
+    });
+  }
+
+  Future<void> _keepApps() async {
+    final radar = RadarScope.of(context);
+    for (final id in {...radar.readApps, ..._picked!}) {
+      final isOn = _picked!.contains(id);
+      if (isOn == radar.readApps.contains(id)) continue;
+      await radar.setApp(_names[id] ?? (id: id, name: id), isOn);
+    }
+  }
+
   void _go(int by) {
+    if (_step == _Step.apps && by > 0) _keepApps();
     final next = _step.index + by;
     if (next < 0 || next == _Step.values.length) {
       Navigator.of(context).pop();
@@ -41,6 +73,7 @@ class _SetupScreenState extends State<SetupScreen> {
     final canRead = state?.canRead ?? false;
     final isLast = _step == _Step.values.last;
     final isDone = switch (_step) {
+      _Step.apps => _picked!.isNotEmpty,
       _Step.reminders => radar.canRemind,
       _Step.access => canRead,
       _Step.groups => radar.chats.any(radar.isRead),
@@ -65,6 +98,21 @@ class _SetupScreenState extends State<SetupScreen> {
           key: ValueKey(_step),
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: switch (_step) {
+            _Step.apps => [
+              const _Title('What should it listen to?'),
+              const _Text(
+                'Only the apps you light up. All others are dropped unread, '
+                'and you can change this any time in the settings.',
+              ),
+              const SizedBox(height: 4),
+              AppsGrid(
+                chosen: _picked!,
+                onChanged: (app, on) => setState(() {
+                  _names[app.id] = app;
+                  on ? _picked!.add(app.id) : _picked!.remove(app.id);
+                }),
+              ),
+            ],
             _Step.reminders => [
               const _Title('Allow reminders'),
               const _Text(
@@ -82,13 +130,14 @@ class _SetupScreenState extends State<SetupScreen> {
             _Step.access => [
               const _Title('Let the app read new messages'),
               const _Text(
-                'WhatsApp shows a notification for each message. With '
+                'Your apps show a notification for each message. With '
                 'notification access the app sees a changed date at once, '
                 'also when it is closed.',
               ),
               const _Text(
-                'It keeps only messages of the groups you choose, and they '
-                'never leave this phone. The internet is only used to look '
+                'It keeps only what comes from the apps, groups and chats you '
+                'choose, and that '
+                'never leaves this phone. The internet is only used to look '
                 'for a new version of the app.',
               ),
               if (isDone)

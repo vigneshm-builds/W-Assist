@@ -20,19 +20,29 @@ class PhoneState {
   /// The maker, for the hints about its own battery settings.
   final String brand;
 
+  /// Whether an alarm may show over the lock screen.
+  final bool canFillScreen;
+
+  /// Whether the alarm volume is above zero.
+  final bool isAlarmLoud;
+
   const PhoneState({
     required this.canRead,
     required this.isListening,
     required this.isBatteryFree,
     this.brand = '',
+    this.canFillScreen = true,
+    this.isAlarmLoud = true,
   });
 }
 
 /// The settings pages of Android that the setup leads to.
-enum PhonePage { access, appInfo, battery, notifications }
+enum PhonePage { access, appInfo, battery, notifications, fullScreen }
 
 /// The Android side: the messages it heard, and the phone's settings.
 /// This app: [folder] is where a new version of it is loaded to.
+typedef PhoneApp = ({String id, String name});
+
 typedef AppVersion = ({int code, String name, String folder});
 
 /// Android asks the student now, or they have to allow it first, or the file
@@ -80,16 +90,24 @@ class Phone {
   Future<void> setGroups(Map<String, String> groups) =>
       _channel.invokeMethod<void>('setGroups', groups);
 
-  /// The mail [apps] to read, and the accounts in them that are [off].
+  /// The [apps] to read besides WhatsApp, and the mail accounts in them that are [off].
   Future<void> setMail({required Set<String> apps, required Set<String> off}) =>
       _channel.invokeMethod<void>('setMail', {
         'apps': [...apps],
         'off': [...off],
       });
 
-  /// The mail apps on this phone that can be read.
-  Future<List<String>> mailApps() async =>
-      await _channel.invokeListMethod<String>('mailApps') ?? const [];
+  /// The apps on this phone, by name.
+  Future<List<PhoneApp>> apps() async => [
+    for (final a
+        in await _channel.invokeListMethod<Map<Object?, Object?>>('apps') ??
+            const <Map<Object?, Object?>>[])
+      (id: a['id']! as String, name: a['name']! as String),
+  ];
+
+  /// The icon of an app as a PNG, or null when there is none.
+  Future<Uint8List?> appIcon(String app) =>
+      _channel.invokeMethod<Uint8List>('appIcon', app);
 
   Future<void> openApp(String app) =>
       _channel.invokeMethod<void>('openApp', app);
@@ -105,6 +123,8 @@ class Phone {
       isListening: map['isListening']! as bool,
       isBatteryFree: map['isBatteryFree']! as bool,
       brand: map['brand']! as String,
+      canFillScreen: map['canFillScreen']! as bool,
+      isAlarmLoud: map['isAlarmLoud']! as bool,
     );
   }
 

@@ -2,6 +2,7 @@ import 'package:deadline_engine/deadline_engine.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../ui/scope.dart';
+import '../ui/touch.dart';
 
 /// The student's subjects and the short names the group uses for them.
 class SubjectsScreen extends StatefulWidget {
@@ -49,6 +50,7 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
       ...short,
     ].where((n) => taken.containsKey(n.toLowerCase())).firstOrNull;
     if (name.isEmpty || clash != null) {
+      Touch.refuse();
       setState(
         () => _problem = clash == null
             ? 'Write the name of the subject'

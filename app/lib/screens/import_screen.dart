@@ -8,6 +8,7 @@ import '../core/wording.dart';
 import '../data/chat_files.dart';
 import '../ui/date_leaf.dart';
 import '../ui/scope.dart';
+import '../ui/theme.dart';
 import 'subjects_screen.dart';
 
 /// Pick an export, say which group it is, then see what it changed.
@@ -155,14 +156,27 @@ class _ImportScreenState extends State<ImportScreen> {
             'below.',
       ].indexed)
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
+          padding: const EdgeInsets.symmetric(vertical: 8),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                width: MediaQuery.textScalerOf(context).scale(26),
-                child: Text('${i + 1}.', style: theme.textTheme.bodyLarge),
+              Container(
+                width: 42,
+                height: 42,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: const [Hues.mint, Hues.sun, Hues.mint, Hues.coral][i],
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  '${i + 1}',
+                  textScaler: TextScaler.noScaling,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: Hues.ink,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ),
+              const SizedBox(width: 14),
               Expanded(child: Text(step, style: theme.textTheme.bodyLarge)),
             ],
           ),

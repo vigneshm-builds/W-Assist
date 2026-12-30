@@ -1,15 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/apps.dart';
 import '../core/mail.dart';
+import '../core/radar.dart';
 import '../core/reminders.dart';
+import '../core/style.dart';
 import '../core/wording.dart';
 import '../data/phone.dart';
 import '../data/radar_store.dart';
 import '../ui/panel.dart';
 import '../ui/scope.dart';
+import '../ui/theme.dart';
+import '../ui/touch.dart';
+import 'apps_screen.dart';
 import 'backup.dart';
 import 'calendar_screen.dart';
-import 'groups_list.dart';
 import 'learned_screen.dart';
 import 'mail_screen.dart';
 import 'setup_screen.dart';
@@ -98,9 +103,12 @@ class SettingsScreen extends StatelessWidget {
           bottom: 32 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
+          _Health(radar),
+          const PanelHeading('Look and feel'),
+          const _Feel(),
           const PanelHeading('Is everything working?'),
           Panel(
-            indent: 56,
+            indent: 74,
             children: [
               _Check(
                 title: 'Reading new messages',
@@ -126,20 +134,41 @@ class SettingsScreen extends StatelessWidget {
                 onFix: () => radar.phone?.open(PhonePage.battery),
               ),
               ListTile(
-                leading: const Icon(Icons.checklist),
+                leading: const Sign(Icons.checklist),
                 title: const Text('Go through the setup'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _open(context, const SetupScreen()),
               ),
             ],
           ),
+          const PanelHeading('Apps to read'),
+          Panel(
+            children: [
+              ListTile(
+                leading: const Sign(Icons.apps),
+                title: const Text('Choose the apps'),
+                subtitle: Text(
+                  radar.readApps.isEmpty
+                      ? 'None'
+                      : radar.readApps
+                            .map(
+                              (a) =>
+                                  isWhatsApp(a) ? 'WhatsApp' : mailAppName(a),
+                            )
+                            .join(', '),
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _open(context, const AppsScreen()),
+              ),
+            ],
+          ),
           const PanelHeading('Groups'),
           Panel(
-            indent: 56,
+            indent: 74,
             children: [
               for (final group in radar.chats)
                 ListTile(
-                  leading: const Icon(Icons.chat_outlined),
+                  leading: const Sign(Icons.chat_outlined),
                   title: Text(group.name),
                   subtitle: Text(
                     radar.isRead(group)
@@ -153,13 +182,13 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
               ListTile(
-                leading: const Icon(Icons.playlist_add_check),
+                leading: const Sign(Icons.playlist_add_check, hue: Hues.sun),
                 title: const Text('Choose the groups to read'),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => _open(context, const _GroupsScreen()),
+                onTap: () => _open(context, const GroupsScreen()),
               ),
               ListTile(
-                leading: const Icon(Icons.menu_book_outlined),
+                leading: const Sign(Icons.menu_book_outlined, hue: Hues.sun),
                 title: const Text('Your subjects'),
                 subtitle: radar.subjects.isEmpty
                     ? const Text('None yet')
@@ -169,13 +198,13 @@ class SettingsScreen extends StatelessWidget {
               ),
             ],
           ),
-          const PanelHeading('Mail'),
+          const PanelHeading('Mails and other apps'),
           Panel(
-            indent: 56,
+            indent: 74,
             children: [
               ListTile(
-                leading: const Icon(Icons.mail_outline),
-                title: const Text('Read important mails'),
+                leading: const Sign(Icons.mail_outline, hue: Hues.coral),
+                title: const Text('What was listed and left out'),
                 subtitle: Text(
                   radar.mailApps.isEmpty
                       ? 'Off'
@@ -185,7 +214,7 @@ class SettingsScreen extends StatelessWidget {
                 onTap: () => _open(context, const MailScreen()),
               ),
               ListTile(
-                leading: const Icon(Icons.school_outlined),
+                leading: const Sign(Icons.school_outlined),
                 title: const Text('What the app learned'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _open(context, const LearnedScreen()),
@@ -196,10 +225,13 @@ class SettingsScreen extends StatelessWidget {
           const Panel(children: [_Times()]),
           const PanelHeading('Calendar'),
           Panel(
-            indent: 56,
+            indent: 74,
             children: [
               ListTile(
-                leading: const Icon(Icons.calendar_month_outlined),
+                leading: const Sign(
+                  Icons.calendar_month_outlined,
+                  hue: Hues.sun,
+                ),
                 title: const Text('Send the deadlines to a calendar'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _open(context, const CalendarScreen()),
@@ -213,7 +245,7 @@ class SettingsScreen extends StatelessWidget {
                 ListenableBuilder(
                   listenable: updates,
                   builder: (context, _) => ListTile(
-                    leading: const Icon(Icons.system_update_outlined),
+                    leading: const Sign(Icons.system_update_outlined),
                     title: Text('Version ${updates.name}'),
                     subtitle: Text(
                       updates.found == null
@@ -234,16 +266,19 @@ class SettingsScreen extends StatelessWidget {
             'download it. It sends none of your chats, mails or deadlines.',
           ),
           Panel(
-            indent: 56,
+            indent: 74,
             children: [
               ListTile(
-                leading: const Icon(Icons.save_alt),
+                leading: const Sign(Icons.save_alt),
                 title: const Text('Save a backup'),
                 subtitle: const Text('For a new phone, or to be safe'),
                 onTap: () => saveBackup(context),
               ),
               ListTile(
-                leading: const Icon(Icons.settings_backup_restore),
+                leading: const Sign(
+                  Icons.settings_backup_restore,
+                  hue: Hues.sun,
+                ),
                 title: const Text('Restore a backup'),
                 onTap: () => restoreBackup(context),
               ),
@@ -266,22 +301,113 @@ class SettingsScreen extends StatelessWidget {
   }
 }
 
-class _GroupsScreen extends StatelessWidget {
-  const _GroupsScreen();
+/// In one glance whether the student can rely on the app.
+class _Health extends StatelessWidget {
+  final Radar radar;
+
+  const _Health(this.radar);
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Groups to read')),
-    body: ListView(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        8,
-        16,
-        32 + MediaQuery.paddingOf(context).bottom,
+  Widget build(BuildContext context) {
+    final isGood =
+        radar.isReading &&
+        radar.canRemind &&
+        (radar.phoneState?.isBatteryFree ?? false);
+    final ink = isGood ? Colors.white : Hues.coralInk;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: isGood ? Hues.pine : Hues.coral,
+        borderRadius: BorderRadius.circular(26),
       ),
-      children: const [GroupsList()],
-    ),
-  );
+      child: Row(
+        children: [
+          Icon(
+            isGood ? Icons.verified_user_outlined : Icons.error_outline,
+            size: 40,
+            color: isGood ? Hues.mint : ink,
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isGood ? 'Everything is working' : 'Something needs you',
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontSize: 19, color: ink),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  isGood
+                      ? 'Your messages stay on this phone'
+                      : 'See what is marked below',
+                  style: TextStyle(color: ink),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Light or dark, and whether a touch is felt.
+class _Feel extends StatelessWidget {
+  const _Feel();
+
+  @override
+  Widget build(BuildContext context) {
+    final radar = RadarScope.of(context);
+    return ValueListenableBuilder(
+      valueListenable: radar.style,
+      builder: (context, style, _) => Panel(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Light or dark',
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+                const SizedBox(height: 10),
+                SegmentedButton<Shade>(
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final s in Shade.values)
+                      ButtonSegment(
+                        value: s,
+                        label: Text(s.label, textAlign: TextAlign.center),
+                      ),
+                  ],
+                  selected: {style.shade},
+                  onSelectionChanged: (chosen) {
+                    Touch.pick();
+                    radar.setStyle(style.copyWith(shade: chosen.single));
+                  },
+                ),
+              ],
+            ),
+          ),
+          SwitchRow(
+            title: const Text('Touch feedback'),
+            subtitle: const Text('A short tick when you mark, swipe or choose'),
+            value: style.hasTouch,
+            onChanged: (on) {
+              radar.setStyle(style.copyWith(hasTouch: on));
+              if (!on) return;
+              Touch.isOn = true;
+              Touch.pick();
+            },
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _Check extends StatelessWidget {
@@ -350,7 +476,7 @@ class _Times extends StatelessWidget {
     const usual = ReminderTimes();
     return Column(
       children: [
-        SwitchListTile(
+        SwitchRow(
           title: const Text('Earlier for exams and projects'),
           subtitle: Text(
             'Also a week and 3 days before, ${timeInWords(times.early)}. '
@@ -369,7 +495,7 @@ class _Times extends StatelessWidget {
               pick(times.evening!, (minute) => change(evening: () => minute)),
         ),
         if (times.evening != null)
-          SwitchListTile(
+          SwitchRow(
             title: const Text('All of an evening in one'),
             subtitle: const Text(
               'What is due tomorrow and the mails to check, in one '
@@ -444,7 +570,13 @@ class _Time extends StatelessWidget {
     onTap: isOn ? onTap : null,
     trailing: Semantics(
       label: title,
-      child: Switch(value: isOn, onChanged: onSwitch),
+      child: Switch(
+        value: isOn,
+        onChanged: (on) {
+          Touch.pick();
+          onSwitch(on);
+        },
+      ),
     ),
   );
 }

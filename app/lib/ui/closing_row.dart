@@ -1,5 +1,6 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'touch.dart';
 
 /// A row that closes once it is done. It is also done by a swipe to the right
 /// and removed by a swipe to the left.
@@ -52,7 +53,7 @@ class _ClosingRowState extends State<ClosingRow>
 
   void _close() {
     if (_pending != null) return;
-    HapticFeedback.lightImpact();
+    Touch.done();
     setState(() => _pending = widget.onDone);
     _closing
       ..duration = MediaQuery.disableAnimationsOf(context)
@@ -119,9 +120,12 @@ class _ClosingRowState extends State<ClosingRow>
                   : onRemove == null
                   ? DismissDirection.startToEnd
                   : DismissDirection.horizontal,
+              onUpdate: (swipe) {
+                if (swipe.reached != swipe.previousReached) Touch.reach();
+              },
               // The list drops the row itself, once the change is saved.
               confirmDismiss: (direction) async {
-                HapticFeedback.lightImpact();
+                Touch.done();
                 direction == DismissDirection.startToEnd
                     ? await widget.onDone()
                     : await onRemove!();

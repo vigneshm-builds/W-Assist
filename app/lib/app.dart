@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/radar.dart';
+import 'core/style.dart';
 import 'core/updates.dart';
 import 'core/home_list.dart';
 import 'core/wording.dart';
@@ -18,6 +19,7 @@ import 'screens/photo_screen.dart';
 import 'screens/settings_screen.dart';
 import 'ui/scope.dart';
 import 'ui/theme.dart';
+import 'ui/touch.dart';
 
 /// Shown while an update without a screen ends.
 class Starting extends StatelessWidget {
@@ -183,14 +185,25 @@ class _RadarAppState extends State<RadarApp> with WidgetsBindingObserver {
     radar: widget.radar,
     files: widget.files,
     updates: widget.updates,
-    child: MaterialApp(
-      title: 'Deadline Radar',
-      debugShowCheckedModeBanner: false,
-      navigatorKey: _navigator,
-      scaffoldMessengerKey: _messenger,
-      theme: radarTheme(Brightness.light),
-      darkTheme: radarTheme(Brightness.dark),
-      home: const HomeScreen(),
+    child: ValueListenableBuilder(
+      valueListenable: widget.radar.style,
+      builder: (context, style, _) {
+        Touch.isOn = style.hasTouch;
+        return MaterialApp(
+          title: 'Deadline Radar',
+          debugShowCheckedModeBanner: false,
+          navigatorKey: _navigator,
+          scaffoldMessengerKey: _messenger,
+          theme: radarTheme(Brightness.light),
+          darkTheme: radarTheme(Brightness.dark),
+          themeMode: switch (style.shade) {
+            Shade.phone => ThemeMode.system,
+            Shade.light => ThemeMode.light,
+            Shade.dark => ThemeMode.dark,
+          },
+          home: const HomeScreen(),
+        );
+      },
     ),
   );
 }

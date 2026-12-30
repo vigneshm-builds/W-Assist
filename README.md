@@ -5,6 +5,11 @@ keeps them in one list and reminds you before they are due. It understands
 English and Tanglish.
 
 - Reads new messages by itself from the groups you choose, and important mails.
+- You choose the apps it reads: WhatsApp, Instagram, mail, or any other. What is
+  off is dropped unread.
+- An alarm for a deadline you must not miss, only when you set one: it rings or
+  just vibrates until you stop it.
+- Light and dark look.
 - Moves a date when the group moves it, shows who said so, and can undo it.
 - Reads the text in photos of notices.
 - Learns what matters to you from your own choices.

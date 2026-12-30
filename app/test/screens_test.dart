@@ -32,6 +32,8 @@ void main() {
 
   testWidgets('home shows each group of deadlines', (tester) async {
     await openApp(tester, week);
+    expect(find.text('Overdue (1)'), findsOneWidget);
+    await openTab(tester, 'Week');
     for (final text in [
       'Overdue (1)',
       'OS record',
@@ -55,6 +57,7 @@ void main() {
       ...week,
       ('Hostel fee last date 14 Jan', at(5, 9), 'Priya'),
     ]);
+    await openTab(tester, 'Week');
     await tester.tap(find.bySemanticsLabel('Thu 7 Jan, 1 due'));
     await settle(tester);
     expect(find.text('In 2 days, Thu 7 Jan'), findsOneWidget);
@@ -62,11 +65,17 @@ void main() {
     expect(find.text('OS record'), findsNothing);
     await tapText(tester, 'Show all days');
     expect(find.text('OS record'), findsOneWidget);
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Fees and bills'));
+    final fees = find.widgetWithText(ChoiceChip, 'Fees and bills');
+    await tester.ensureVisible(fees);
+    await settle(tester);
+    await tester.tap(fees);
     await settle(tester);
     expect(find.text('OS record'), findsNothing);
     expect(find.text('Hostel fee'), findsOneWidget);
-    await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
+    final all = find.widgetWithText(ChoiceChip, 'All');
+    await tester.ensureVisible(all);
+    await settle(tester);
+    await tester.tap(all);
     await settle(tester);
     expect(find.text('OS record'), findsOneWidget);
   });
@@ -141,7 +150,7 @@ void main() {
     expect(find.text('Undo: back to Fri 8 Jan'), findsNothing);
     await tapText(tester, 'This is wrong');
     await tapText(tester, 'It is not a deadline');
-    expect(find.text('Deadlines'), findsWidgets);
+    expect(find.text('Radar'), findsWidgets);
     expect(find.text('DBMS quiz'), findsNothing);
   });
 
@@ -207,6 +216,7 @@ void main() {
     expect(find.text('2 changes to your deadlines'), findsOneWidget);
     expect(find.text('New, due Sat 16 Jan'), findsOneWidget);
     await tapText(tester, 'See my deadlines');
+    await openTab(tester, 'Week');
     expect(find.text('DBMS quiz'), findsOneWidget);
     expect(find.text('CSE-B'), findsOneWidget);
 
@@ -348,6 +358,8 @@ void main() {
         await tester.pageBack();
         await settle(tester);
       }
+      await openTab(tester, 'Week');
+      await shoot(tester, '$name-12-week');
       final row = find.widgetWithText(DeadlineRow, 'DBMS quiz');
       await tester.scrollUntilVisible(row, 150, scrollable: page.first);
       await settle(tester);
@@ -371,9 +383,9 @@ void main() {
       await settle(tester);
       await openTab(tester, 'Done');
       await shoot(tester, '$name-10-done');
-      await openTab(tester, 'Important');
+      await openTab(tester, 'Notices');
       await shoot(tester, '$name-11-nothing');
-      await openTab(tester, 'Deadlines');
+      await openTab(tester, 'Radar');
       await tester.tap(find.byIcon(Icons.upload_file_outlined));
       await settle(tester);
       await shoot(tester, '$name-6-import');

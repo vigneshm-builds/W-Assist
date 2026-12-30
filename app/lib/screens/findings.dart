@@ -8,6 +8,7 @@ import '../ui/closing_row.dart';
 import '../ui/mail_text.dart';
 import '../ui/panel.dart';
 import '../ui/scope.dart';
+import '../ui/theme.dart';
 import 'wrong_screens.dart';
 
 String _when(DateTime at, DateTime now) => dueInWords(
@@ -51,19 +52,33 @@ class NewsList extends StatelessWidget {
       padding: const EdgeInsets.only(top: 8, bottom: 32),
       children: [
         if (radar.unsure.isNotEmpty)
-          Panel(
-            children: [
-              ListTile(
-                contentPadding: const EdgeInsets.fromLTRB(12, 4, 16, 4),
-                leading: const Icon(Icons.mark_email_unread_outlined),
-                title: Text('${count(radar.unsure.length, 'mail')} to check'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            child: Material(
+              color: Hues.pine,
+              borderRadius: BorderRadius.circular(28),
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                contentPadding: const EdgeInsets.fromLTRB(18, 12, 16, 12),
+                leading: const Sign(
+                  Icons.mark_email_unread_outlined,
+                  hue: Hues.sun,
+                ),
+                title: Text(
+                  '${count(radar.unsure.length, 'mail')} to check',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 subtitle: const Text(
                   'The app is not sure whether they matter.',
+                  style: TextStyle(color: Color(0xFFC4E2D8)),
                 ),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: const Icon(Icons.chevron_right, color: Colors.white),
                 onTap: onUnsure,
               ),
-            ],
+            ),
           ),
         if (all.isEmpty)
           Hint(
@@ -71,7 +86,7 @@ class NewsList extends StatelessWidget {
             title: 'Nothing new',
             text:
                 'Results, room changes and mails that matter are listed here '
-                'when they name no date. Those with a date are under Deadlines.',
+                'when they name no date. Those with a date are on your radar.',
             action: hasMail
                 ? null
                 : FilledButton.icon(
@@ -94,7 +109,7 @@ class NewsList extends StatelessWidget {
           Panel(
             children: [
               ListTile(
-                leading: const Icon(Icons.filter_alt_outlined),
+                leading: const Sign(Icons.filter_alt_outlined),
                 title: Text('${radar.leftOut.length} left out'),
                 subtitle: const Text('Look here when you miss something.'),
                 trailing: const Icon(Icons.chevron_right),
@@ -143,7 +158,7 @@ class FindingRow extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
             child: Row(
               children: [
-                CategoryIcon(radar.categoryOfNews(f)),
+                CategoryIcon(radar.categoryOfNews(f), hue: Hues.mint),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(

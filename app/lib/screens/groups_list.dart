@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/apps.dart';
+import '../core/mail.dart';
+import '../ui/panel.dart';
 import '../ui/scope.dart';
 
 /// The groups that can be read, each with a switch.
@@ -50,33 +53,51 @@ class _GroupsListState extends State<GroupsList> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final radar = RadarScope.of(context);
     final text = Theme.of(context).textTheme;
-    final known = {for (final group in radar.chats) group.name};
+    final shown = [
+      for (final group in radar.chats)
+        if (radar.isAppRead(group)) group,
+    ];
+    final known = {
+      for (final group in radar.chats)
+        isAppChat(group.id) ? group.id : group.name,
+    };
     final others = [
       for (final name in _seen)
-        if (!known.contains(name)) name,
+        if (!known.contains(name) &&
+            (isAppChat(name)
+                ? radar.readApps.contains(appChat(name).app)
+                : radar.readApps.contains(whatsApp)))
+          name,
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final group in radar.chats)
-          SwitchListTile(
+        for (final group in shown)
+          SwitchRow(
             contentPadding: EdgeInsets.zero,
             title: Text(group.name),
+            subtitle: isAppChat(group.id)
+                ? Text(mailAppName(appOf(group)))
+                : null,
             value: radar.isRead(group),
             onChanged: (on) => radar.setRead(group, on),
           ),
         for (final name in others)
-          SwitchListTile(
+          SwitchRow(
             contentPadding: EdgeInsets.zero,
-            title: Text(name),
+            title: Text(isAppChat(name) ? appChat(name).name : name),
+            subtitle: isAppChat(name)
+                ? Text(mailAppName(appChat(name).app))
+                : null,
             value: false,
-            onChanged: (_) => radar.addGroup(name),
+            onChanged: (_) =>
+                isAppChat(name) ? radar.addAppChat(name) : radar.addGroup(name),
           ),
         const SizedBox(height: 8),
         Text(
           others.isEmpty && known.isEmpty
-              ? 'A group shows up here when its next message comes in. Or enter '
-                    'its name exactly as in WhatsApp.'
+              ? 'A group or chat shows up here when its next message comes in. '
+                    'Or enter the name of a group exactly as in WhatsApp.'
               : 'Not in the list? Enter its name exactly as in WhatsApp.',
           style: text.bodyLarge,
         ),

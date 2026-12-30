@@ -7,45 +7,28 @@ import '../core/wording.dart';
 import '../data/phone.dart';
 import '../ui/panel.dart';
 import '../ui/scope.dart';
+import 'apps_screen.dart';
 
 /// Which mails are read, and what became of them.
-class MailScreen extends StatefulWidget {
+class MailScreen extends StatelessWidget {
   const MailScreen({super.key});
-
-  @override
-  State<MailScreen> createState() => _MailScreenState();
-}
-
-class _MailScreenState extends State<MailScreen> {
-  List<String>? _installed;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final apps = await RadarScope.of(context).phone?.mailApps();
-      if (mounted) setState(() => _installed = apps ?? const []);
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
     final radar = RadarScope.of(context);
-    final apps = {...?_installed, ...radar.mailApps}.toList()..sort();
     final accounts = radar.mailAccounts;
     final senders = radar.senders.entries.toList()
       ..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase()));
     return Scaffold(
-      appBar: AppBar(title: const Text('Mail')),
+      appBar: AppBar(title: const Text('Mails and other apps')),
       body: ListView(
         padding: EdgeInsets.only(
           bottom: 32 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
           PanelNote(
-            'The app reads the notifications of your mail app, as it does for '
-            'WhatsApp. It needs no password and no internet. A mail without a '
-            'notification is not seen.',
+            'Only what a notification shows can be read. That needs no password '
+            'and no internet. A mail without a notification is not seen.',
           ),
           if (radar.phoneState?.canRead == false)
             Panel(
@@ -61,40 +44,32 @@ class _MailScreenState extends State<MailScreen> {
                 ),
               ],
             ),
-          PanelHeading('Mail apps to read'),
-          if (_installed != null && apps.isEmpty)
-            PanelNote(
-              'No mail app that can be read was found. Gmail, Outlook, Yahoo '
-              'Mail and Samsung Email work.',
-            ),
-          if (apps.isNotEmpty)
-            Panel(
-              indent: 64,
-              children: [
-                for (final app in apps)
-                  SwitchListTile(
-                    secondary: const Icon(Icons.mail_outline),
-                    title: Text(mailAppName(app)),
-                    value: radar.mailApps.contains(app),
-                    onChanged: (on) => radar.setMailApp(app, on),
-                  ),
-              ],
-            ),
+          Panel(
+            children: [
+              ListTile(
+                leading: const Sign(Icons.apps),
+                title: const Text('Choose the apps'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const AppsScreen()),
+                ),
+              ),
+            ],
+          ),
           if (radar.mailApps.isNotEmpty) ...[
-            PanelHeading('Mail check'),
+            PanelHeading('What came in'),
             PanelNote(
               accounts.isEmpty
-                  ? 'No mail has come in yet. Each account appears here with '
-                        'its first new mail. If one does not, turn on its '
-                        'notifications in the mail app.'
-                  : 'Turn off the accounts that should not be read. Compare '
-                        'this with your inbox now and then.',
+                  ? 'Nothing has come in yet. Each account and app appears here '
+                        'with its first notification.'
+                  : 'Turn off what should not be read. Compare this with your '
+                        'inbox now and then.',
             ),
             if (accounts.isNotEmpty)
               Panel(
                 children: [
                   for (final account in accounts)
-                    SwitchListTile(
+                    SwitchRow(
                       title: Text(account.name),
                       subtitle: Text(_seen(radar, account.id)),
                       value: radar.isMailRead(account),
@@ -139,7 +114,7 @@ class _MailScreenState extends State<MailScreen> {
       radar.now,
     );
     int n(MailFate fate) => seen.counts[fate] ?? 0;
-    return 'Last mail $last: ${seen.fate.words}.\n'
+    return 'Last one $last: ${seen.fate.words}.\n'
         'So far ${n(MailFate.important)} important, '
         '${n(MailFate.unsure)} not sure, '
         '${n(MailFate.promotion) + n(MailFate.code)} left out.';

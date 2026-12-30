@@ -19,7 +19,10 @@ const _names = {
   'com.samsung.android.email.provider': 'Samsung Email',
 };
 
-String mailAppName(String app) => _names[app] ?? app;
+/// What the phone calls the other apps that are read.
+Map<String, String> appNames = const {};
+
+String mailAppName(String app) => _names[app] ?? appNames[app] ?? app;
 
 /// The app and the address in the id of a mail group.
 ({String app, String account}) mailAccount(String groupId) {

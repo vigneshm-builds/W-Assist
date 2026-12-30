@@ -55,6 +55,7 @@ const backupTables = <String, Map<String, String>>{
 const backupSettings = {
   'reminders',
   'reminders-off',
+  'alarms',
   'mail-apps',
   'mail-off',
   'mail-seen',
@@ -62,6 +63,9 @@ const backupSettings = {
   'forgotten',
   'words',
   'not-read',
+  'style',
+  'whatsapp-off',
+  'app-names',
 };
 
 class Backup {

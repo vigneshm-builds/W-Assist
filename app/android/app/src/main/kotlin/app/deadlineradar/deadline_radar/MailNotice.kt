@@ -27,6 +27,8 @@ object MailNotice {
         RegexOption.IGNORE_CASE,
     )
 
+    fun saysNothing(text: String) = noMail.matches(text)
+
     private const val NAMES = "otp|one[- ]?time (?:password|passcode|pin|code)|" +
         "(?:verification|security|login|log[- ]in|sign[- ]?in|authentication) code"
     private val codeSubject = Regex(

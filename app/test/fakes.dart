@@ -1,9 +1,11 @@
+import 'package:deadline_radar/core/alarms.dart';
 import 'package:deadline_radar/core/notices.dart';
 import 'package:deadline_radar/core/radar.dart';
 import 'package:deadline_radar/core/reminders.dart';
 import 'package:deadline_radar/data/alerts.dart';
 import 'package:deadline_radar/data/phone.dart';
 import 'package:deadline_radar/data/radar_store.dart';
+import 'package:flutter/services.dart';
 
 import 'helpers.dart';
 
@@ -58,6 +60,28 @@ class FakeAlerts implements Alerts {
     inBar.clear();
   }
 
+  List<AlarmCall> alarms = [];
+  Set<String> kept = {}, unknown = {};
+  final tried = <AlarmCall>[];
+  final dropped = <String>[];
+
+  @override
+  Future<void> setAlarms(
+    List<AlarmCall> alarms, {
+    required Set<String> kept,
+    required Set<String> unknown,
+  }) async {
+    this.alarms = alarms;
+    this.kept = kept;
+    this.unknown = unknown;
+  }
+
+  @override
+  Future<void> tryAlarm(AlarmCall alarm) async => tried.add(alarm);
+
+  @override
+  Future<void> dropAlarm(String deadlineId) async => dropped.add(deadlineId);
+
   @override
   Future<bool> isAllowed() async => allowed;
 
@@ -72,8 +96,13 @@ class FakeAlerts implements Alerts {
 class FakePhone extends Phone {
   final inbox = <Heard>[];
   Map<String, String> groups = {};
-  Set<String> apps = {}, off = {};
-  List<String> installed = ['com.google.android.gm'];
+  Set<String> read = {}, off = {};
+  List<PhoneApp> installed = [
+    (id: 'com.whatsapp', name: 'WhatsApp'),
+    (id: 'com.google.android.gm', name: 'Gmail'),
+    (id: 'com.instagram.android', name: 'Instagram'),
+    (id: 'com.google.android.apps.classroom', name: 'Classroom'),
+  ];
   List<String> seen = [];
   PhoneState now = const PhoneState(
     canRead: true,
@@ -116,12 +145,15 @@ class FakePhone extends Phone {
     required Set<String> apps,
     required Set<String> off,
   }) async {
-    this.apps = apps;
+    read = apps;
     this.off = off;
   }
 
   @override
-  Future<List<String>> mailApps() async => installed;
+  Future<List<PhoneApp>> apps() async => installed;
+
+  @override
+  Future<Uint8List?> appIcon(String app) async => null;
 
   @override
   Future<void> openApp(String app) async => started.add(app);
@@ -169,7 +201,7 @@ class FakePhone extends Phone {
   Future<void> forget() async {
     inbox.clear();
     groups = {};
-    apps = {};
+    read = {};
     off = {};
   }
 

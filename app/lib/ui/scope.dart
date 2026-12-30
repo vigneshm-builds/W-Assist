@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/radar.dart';
 import '../core/updates.dart';
 import '../data/chat_files.dart';
+import 'touch.dart';
 
 /// Gives the screens the [Radar] and redraws them when it changes.
 class RadarScope extends InheritedNotifier<Radar> {
@@ -42,7 +43,13 @@ void showDone(
         duration: const Duration(seconds: 6),
         action: onUndo == null
             ? null
-            : SnackBarAction(label: 'Undo', onPressed: onUndo),
+            : SnackBarAction(
+                label: 'Undo',
+                onPressed: () {
+                  Touch.pick();
+                  onUndo();
+                },
+              ),
       ),
     );
 }

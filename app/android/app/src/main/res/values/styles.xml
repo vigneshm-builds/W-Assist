@@ -15,4 +15,10 @@
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
+    <!-- The screen of an alarm. -->
+    <style name="RingTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0B2621</item>
+        <item name="android:statusBarColor">#0B2621</item>
+        <item name="android:navigationBarColor">#0B2621</item>
+    </style>
 </resources>

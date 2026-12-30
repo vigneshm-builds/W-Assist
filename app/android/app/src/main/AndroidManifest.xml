@@ -8,6 +8,11 @@
     <!-- Reminders at the minute. Up to Android 12 the first, after it the second. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
     <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+    <!-- For the alarms the student sets: to ring until they are stopped, and to
+         show that over the lock screen. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED"/>
     <!-- Only to look for a new version of this app and to load it, see
          lib/data/releases.dart. -->
     <uses-permission android:name="android.permission.INTERNET"/>
@@ -88,6 +93,19 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
             </intent-filter>
         </receiver>
+        <receiver android:name=".AlarmReceiver" android:exported="false"/>
+        <service
+            android:name=".RingService"
+            android:exported="false"
+            android:foregroundServiceType="systemExempted"/>
+        <activity
+            android:name=".RingActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity="app.deadlineradar.ring"
+            android:excludeFromRecents="true"
+            android:screenOrientation="portrait"
+            android:theme="@style/RingTheme"/>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"
@@ -109,11 +127,11 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
-        <!-- To offer only the mail apps that are there. -->
-        <package android:name="com.google.android.gm"/>
-        <package android:name="com.microsoft.office.outlook"/>
-        <package android:name="com.yahoo.mobile.client.android.mail"/>
-        <package android:name="com.samsung.android.email.provider"/>
+        <!-- To let the student choose among the apps that are there. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.LAUNCHER"/>
+        </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

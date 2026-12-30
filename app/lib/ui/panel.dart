@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'theme.dart';
+import 'touch.dart';
+
 /// A sheet of paper on the page that holds what belongs together, with a line
 /// between its rows.
 class Panel extends StatelessWidget {
@@ -21,7 +24,7 @@ class Panel extends StatelessWidget {
     padding: margin,
     child: Material(
       color: Theme.of(context).colorScheme.surfaceContainerLowest,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(22),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -62,8 +65,8 @@ class PanelHeading extends StatelessWidget {
         header: true,
         child: Text(
           count == null ? text : '$text ($count)',
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w700,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontSize: 20,
             color: color ?? theme.colorScheme.onSurface,
           ),
         ),
@@ -138,4 +141,58 @@ class Hint extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The sign in front of a row, on its own colour.
+class Sign extends StatelessWidget {
+  final IconData icon;
+  final Color hue;
+
+  const Sign(this.icon, {this.hue = Hues.mint, super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 42,
+    height: 42,
+    decoration: BoxDecoration(
+      color: hue,
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Icon(icon, size: 23, color: Hues.ink),
+  );
+}
+
+/// A row with a switch that answers with a tick.
+class SwitchRow extends StatelessWidget {
+  final Widget title;
+  final Widget? subtitle;
+  final Widget? leading;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final EdgeInsetsGeometry? contentPadding;
+
+  const SwitchRow({
+    required this.title,
+    required this.value,
+    required this.onChanged,
+    this.subtitle,
+    this.leading,
+    this.contentPadding,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+    title: title,
+    subtitle: subtitle,
+    secondary: leading,
+    contentPadding: contentPadding,
+    value: value,
+    onChanged: onChanged == null
+        ? null
+        : (on) {
+            Touch.pick();
+            onChanged!(on);
+          },
+  );
 }

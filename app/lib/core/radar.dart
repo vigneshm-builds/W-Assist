@@ -6,6 +6,8 @@ import 'dart:isolate';
 
 import 'package:deadline_engine/deadline_engine.dart';
 
+import 'alarms.dart';
+import 'apps.dart';
 import 'category.dart';
 
 import 'package:flutter/foundation.dart' hide Category;
@@ -20,6 +22,7 @@ import 'last_look.dart';
 import 'mail.dart';
 import 'notices.dart';
 import 'reminders.dart';
+import 'style.dart';
 import 'update_service.dart';
 import 'wording.dart';
 
@@ -107,6 +110,19 @@ class Radar extends ChangeNotifier {
 
   static bool _always() => true;
 
+  /// How the app looks and feels.
+  final style = ValueNotifier(const Style());
+
+  Future<void> readStyle() async {
+    final kept = await store.setting('style') as Map?;
+    style.value = kept == null ? const Style() : Style.fromJson(kept.cast());
+  }
+
+  Future<void> setStyle(Style chosen) async {
+    style.value = chosen;
+    await store.setSetting('style', chosen.toJson());
+  }
+
   List<Group> _groups = const [];
   List<Subject> _subjects = const [];
   final _updates = <String, Update>{};
@@ -115,6 +131,7 @@ class Radar extends ChangeNotifier {
   Set<String> _notRead = const {};
   ReminderTimes _times = const ReminderTimes();
   Overrides _overrides = const {};
+  AlarmChoices _alarms = const {};
   bool _isReady = false;
   Future<void> _last = Future.value();
   Future<void> _synced = Future.value();
@@ -149,6 +166,40 @@ class Radar extends ChangeNotifier {
 
   /// The mail apps that are read.
   Set<String> get mailApps => _mailApps;
+
+  var _isWhatsAppOff = false;
+
+  /// All the apps that are read.
+  Set<String> get readApps => {if (!_isWhatsAppOff) whatsApp, ..._mailApps};
+
+  /// Whether the app that [group] is in is read at all.
+  bool isAppRead(Group group) =>
+      isAppChat(group.id) ? _mailApps.contains(appOf(group)) : !_isWhatsAppOff;
+
+  Future<void> setApp(PhoneApp app, bool isRead) async {
+    if (isWhatsApp(app.id)) {
+      _isWhatsAppOff = !isRead;
+      await store.setSetting('whatsapp-off', _isWhatsAppOff);
+      await _tellGroups();
+      notifyListeners();
+      return;
+    }
+    if (isRead && !appNames.containsKey(app.id)) {
+      appNames = {...appNames, app.id: app.name};
+      await store.setSetting('app-names', appNames);
+    }
+    await setMailApp(app.id, isRead);
+    await _tellGroups();
+  }
+
+  /// Starts to read a chat of another app than WhatsApp.
+  Future<void> addAppChat(String id) async {
+    await store.addGroup(Group(id: id, name: appChat(id).name));
+    _groups = await store.groups();
+    await setRead(_groups.firstWhere((g) => g.id == id), true);
+    await _update(id);
+  }
+
   Map<String, SenderRule> get senders => _senders;
 
   /// The accounts that had a mail since their app is read.
@@ -166,6 +217,10 @@ class Radar extends ChangeNotifier {
       ...(await store.setting(name) as List? ?? const []).cast<String>(),
     };
     _mailApps = await names('mail-apps');
+    _isWhatsAppOff = await store.setting('whatsapp-off') == true;
+    appNames = {
+      ...(await store.setting('app-names') as Map? ?? const {}).cast(),
+    };
     _mailOff = await names('mail-off');
     _senders = await store.senders();
     _mailSeen = {
@@ -615,6 +670,7 @@ class Radar extends ChangeNotifier {
       ...(await store.setting('not-read') as List? ?? const []).cast<String>(),
     };
     await _readMailSettings();
+    await readStyle();
     _words = await store.words();
     final look = await store.setting('last-look') as Map?;
     _look = look == null ? null : LastLook.fromJson(look.cast());
@@ -624,6 +680,7 @@ class Radar extends ChangeNotifier {
     if (notices case final notices?) {
       _times = await notices.times();
       _overrides = await notices.overrides();
+      _alarms = await notices.alarms();
     }
   }
 
@@ -657,7 +714,7 @@ class Radar extends ChangeNotifier {
 
   Future<void> _tellGroups() async => phone?.setGroups({
     for (final group in chats)
-      if (isRead(group)) group.id: group.name,
+      if (isRead(group) && isAppRead(group)) group.id: group.name,
   });
 
   Future<void> setRead(Group group, bool isRead) async {
@@ -763,6 +820,28 @@ class Radar extends ChangeNotifier {
     _overrides = await notices.overrides();
     notifyListeners();
     _syncReminders();
+  }
+
+  /// How the student wants to be called for [d], if not by notifications only.
+  AlarmChoice? alarmFor(Deadline d) => alarmOf(d, _alarms);
+
+  Future<void> setAlarm(Deadline d, AlarmChoice? choice) async {
+    final notices = this.notices;
+    if (notices == null) return;
+    await notices.setAlarm(d, choice);
+    _alarms = await notices.alarms();
+    notifyListeners();
+    _syncReminders();
+  }
+
+  Future<void> tryAlarm(Deadline d, AlarmChoice choice) async =>
+      notices?.alerts.tryAlarm(AlarmCall.of(d, choice, at: now));
+
+  /// Asks for the permission. False when the student said no.
+  Future<bool> allowReminders() async {
+    await notices?.alerts.ask();
+    await check();
+    return canRemind;
   }
 
   List<Question> get _allQuestions => [
@@ -1098,7 +1177,7 @@ class Radar extends ChangeNotifier {
   /// The id of the chosen group called [name], made when there is none yet.
   Future<String> chooseGroup(String name) async {
     for (final group in chats) {
-      if (group.name == name) return group.id;
+      if (group.name == name && !isAppChat(group.id)) return group.id;
     }
     final id = 'chat-${now.microsecondsSinceEpoch}';
     await store.addGroup(Group(id: id, name: name));

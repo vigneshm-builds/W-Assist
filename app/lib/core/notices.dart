@@ -9,6 +9,7 @@ import '../data/radar_store.dart';
 import 'changes.dart';
 import 'choices.dart';
 import 'home_list.dart';
+import 'alarms.dart';
 import 'reminders.dart';
 import 'wording.dart';
 
@@ -79,6 +80,35 @@ class Notices {
     });
   }
 
+  Future<AlarmChoices> alarms() async => {
+    for (final MapEntry(:key, :value)
+        in (await store.setting('alarms') as Map? ?? const {}).entries)
+      key as String: AlarmChoice.fromJson((value as Map).cast()),
+  };
+
+  /// Null turns the alarm of [d] off.
+  Future<void> setAlarm(Deadline d, AlarmChoice? choice) async {
+    final all = await alarms()
+      ..removeWhere((id, _) => id == d.id || d.messageIds.any(id.startsWith));
+    if (choice != null) all[d.id] = choice;
+    await store.setSetting('alarms', {
+      for (final MapEntry(:key, :value) in all.entries) key: value.toJson(),
+    });
+  }
+
+  Future<void> _setAlarms(List<Deadline> deadlines, Set<String> failed) async {
+    final now = clock();
+    final set = alarmsIn(deadlines, await alarms(), now);
+    await alerts.setAlarms(
+      [
+        for (final MapEntry(key: d, value: choice) in set.entries)
+          if (choice.at(d.due).isAfter(now)) AlarmCall.of(d, choice),
+      ],
+      kept: {for (final d in set.keys) d.id},
+      unknown: failed,
+    );
+  }
+
   /// Sets the reminders for all [deadlines]. One run after another.
   /// Those of the [failed] groups, whose list is not known, are left alone.
   Future<void> sync(
@@ -126,6 +156,7 @@ class Notices {
     List<DateTime> mails,
     Set<String> failed,
   ) async {
+    await _setAlarms(deadlines, failed);
     final stored = await store.setting('told') as List? ?? const [];
     final told = {...stored.cast<int>()};
     final plan = planReminders(

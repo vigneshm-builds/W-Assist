@@ -1,22 +1,65 @@
 package app.deadlineradar.deadline_radar
 
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.Executors
 
 /** What the Dart side can ask, with or without a screen. */
 object PhoneCalls {
     const val CHANNEL = "radar/phone"
+
+    private val slow = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+
+    private fun inBackground(result: MethodChannel.Result, work: () -> Any?) = slow.execute {
+        val found = runCatching(work)
+        main.post { found.fold(result::success) { result.error("failed", it.message, null) } }
+    }
+
+    /** The apps the student can open, by name. */
+    private fun apps(context: Context): List<Map<String, String>> {
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        @Suppress("DEPRECATION")
+        return context.packageManager.queryIntentActivities(launcher, 0)
+            .map { it.activityInfo.applicationInfo }
+            .filter { it.packageName != context.packageName }
+            .distinctBy { it.packageName }
+            .map { mapOf("id" to it.packageName, "name" to context.packageManager.getApplicationLabel(it).toString()) }
+            .sortedBy { it.getValue("name").lowercase() }
+    }
+
+    private fun icon(context: Context, app: String): ByteArray? {
+        val drawable = try {
+            context.packageManager.getApplicationIcon(app)
+        } catch (_: PackageManager.NameNotFoundException) {
+            return null
+        }
+        val picture = Bitmap.createBitmap(ICON, ICON, Bitmap.Config.ARGB_8888)
+        drawable.setBounds(0, 0, ICON, ICON)
+        drawable.draw(Canvas(picture))
+        return ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }
+
+    private const val ICON = 126
 
     fun answer(context: Context, call: MethodCall, result: MethodChannel.Result) {
         val inbox = Inbox.of(context)
@@ -43,9 +86,8 @@ object PhoneCalls {
                 result.success(null)
                 if (isNew) WhatsAppListener.readAgain()
             }
-            "mailApps" -> result.success(
-                MailNotice.APPS.filter { context.packageManager.getLaunchIntentForPackage(it) != null },
-            )
+            "apps" -> inBackground(result) { apps(context) }
+            "appIcon" -> inBackground(result) { icon(context, call.arguments as String) }
             "openApp" -> {
                 context.packageManager.getLaunchIntentForPackage(call.arguments as String)?.let(context::startActivity)
                 result.success(null)
@@ -58,6 +100,9 @@ object PhoneCalls {
                     "isBatteryFree" to (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
                         .isIgnoringBatteryOptimizations(context.packageName),
                     "brand" to Build.MANUFACTURER,
+                    "canFillScreen" to canFillScreen(context),
+                    "isAlarmLoud" to ((context.getSystemService(Context.AUDIO_SERVICE) as AudioManager)
+                        .getStreamVolume(AudioManager.STREAM_ALARM) > 0),
                 ),
             )
             "restart" -> {
@@ -72,6 +117,18 @@ object PhoneCalls {
                 inbox.forget()
                 calendarFile(context).delete()
                 NextWidget.forget(context)
+                Alarms.forget(context)
+                result.success(null)
+            }
+            "setAlarms" -> {
+                Alarms.set(
+                    context, Alarms.fromJson(call.argument<String>("alarms")!!),
+                    call.argument<List<String>>("kept")!!.toSet(), call.argument<List<String>>("unknown")!!.toSet(),
+                )
+                result.success(null)
+            }
+            "tryAlarm" -> {
+                RingService.start(context, Alarms.fromJson(call.arguments as String))
                 result.success(null)
             }
             "showNext" -> {
@@ -95,6 +152,10 @@ object PhoneCalls {
         }
     }
 
+    /** Whether an alarm may show over the lock screen. */
+    private fun canFillScreen(context: Context) = Build.VERSION.SDK_INT < 34 ||
+        context.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+
     private fun canRead(context: Context): Boolean {
         val own = ComponentName(context, WhatsAppListener::class.java)
         return Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
@@ -109,6 +170,7 @@ object PhoneCalls {
             "battery" -> Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
             "notifications" -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            "fullScreen" -> if (Build.VERSION.SDK_INT < 34) info else Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, app)
             else -> info
         }
         try {
