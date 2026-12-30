@@ -9,6 +9,7 @@ import 'package:deadline_radar/data/chat_files.dart';
 import 'package:deadline_radar/data/phone.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:deadline_radar/ui/radar_dial.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -118,6 +119,7 @@ Future<Radar> openApp(
   double textScale = 1,
   Brightness brightness = Brightness.light,
 }) async {
+  RadarDial.isTurning = false;
   tester.view
     ..physicalSize = size * 2
     ..devicePixelRatio = 2;

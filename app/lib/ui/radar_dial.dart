@@ -16,8 +16,8 @@ typedef Blip = ({Deadline deadline, Category category, bool isUrgent});
 const mostBlips = 5;
 
 /// The student in the middle and the next deadlines around: the sooner, the
-/// closer. The beam goes round twice and rests, and again after a tap on the
-/// middle.
+/// closer. The beam goes round for as long as the radar is on the screen;
+/// under another page Flutter halts it.
 class RadarDial extends StatefulWidget {
   /// The next first.
   final List<Blip> blips;
@@ -33,17 +33,26 @@ class RadarDial extends StatefulWidget {
 
   static const height = 392.0;
 
+  /// Off in most tests, which wait until nothing moves any more.
+  @visibleForTesting
+  static bool isTurning = true;
+
   @override
   State<RadarDial> createState() => _RadarDialState();
 }
 
-class _RadarDialState extends State<RadarDial>
-    with SingleTickerProviderStateMixin {
+class _RadarDialState extends State<RadarDial> with TickerProviderStateMixin {
+  /// One round of the beam.
   late final _sweep = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 4200),
+    duration: const Duration(milliseconds: 4000),
   );
-  var _hasBegun = false;
+
+  /// The deadlines come up one after the other, once.
+  late final _entry = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2000),
+  );
 
   /// From the middle, each a little further out than the one before.
   static const _places = [
@@ -57,22 +66,25 @@ class _RadarDialState extends State<RadarDial>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_hasBegun) return;
-    _hasBegun = true;
-    MediaQuery.disableAnimationsOf(context)
-        ? _sweep.value = 1
-        : _sweep.forward();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _sweep.value = 0;
+      _entry.value = 1;
+      return;
+    }
+    if (_entry.value == 0) _entry.forward();
+    if (RadarDial.isTurning && !_sweep.isAnimating) _sweep.repeat();
   }
 
   @override
   void dispose() {
     _sweep.dispose();
+    _entry.dispose();
     super.dispose();
   }
 
   void _again() {
     Touch.pick();
-    if (!MediaQuery.disableAnimationsOf(context)) _sweep.forward(from: 0);
+    if (!MediaQuery.disableAnimationsOf(context)) _entry.forward(from: 0);
   }
 
   @override
@@ -99,6 +111,7 @@ class _RadarDialState extends State<RadarDial>
                   order: i,
                   now: widget.now,
                   sweep: _sweep,
+                  entry: _entry,
                   onTap: () => widget.onOpen(blip.deadline),
                 ),
               ),
@@ -107,7 +120,7 @@ class _RadarDialState extends State<RadarDial>
               top: middle.dy - 28,
               child: Semantics(
                 button: true,
-                label: 'You. Sweep again',
+                label: 'You. Show the deadlines again',
                 excludeSemantics: true,
                 onTap: _again,
                 child: Material(
@@ -155,6 +168,7 @@ class _Blip extends StatelessWidget {
   final int order;
   final DateTime now;
   final Animation<double> sweep;
+  final Animation<double> entry;
   final VoidCallback onTap;
 
   const _Blip(
@@ -162,6 +176,7 @@ class _Blip extends StatelessWidget {
     required this.order,
     required this.now,
     required this.sweep,
+    required this.entry,
     required this.onTap,
   });
 
@@ -169,10 +184,10 @@ class _Blip extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = blip.deadline;
     final isFirst = order == 0;
-    final start = 0.06 + order * 0.07;
+    final start = 0.1 + order * 0.15;
     final shown = CurvedAnimation(
-      parent: sweep,
-      curve: Interval(start, start + 0.12, curve: Curves.easeOutBack),
+      parent: entry,
+      curve: Interval(start, start + 0.25, curve: Curves.easeOutBack),
     );
     return Semantics(
       button: true,
@@ -180,7 +195,7 @@ class _Blip extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: AnimatedBuilder(
-          animation: sweep,
+          animation: entry,
           builder: (context, child) => Opacity(
             opacity: shown.value.clamp(0, 1),
             child: Transform.scale(
@@ -258,8 +273,8 @@ class _Pulse extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: sweep,
     builder: (context, _) {
-      final beat = sweep.value * 4 % 1;
-      final isOn = sweep.isAnimating && sweep.value > 0.2;
+      final beat = sweep.value * 2 % 1;
+      final isOn = sweep.isAnimating;
       return Transform.scale(
         scale: isOn ? 1 + 0.7 * beat : 1,
         child: Opacity(
@@ -290,12 +305,12 @@ class Rings extends CustomPainter {
       final part = const [1.0, 0.8, 0.58, 0.36, 0.17][i];
       canvas.drawCircle(middle, radius * part, Paint()..color = color);
     }
-    final turned = Curves.easeInOutCubic.transform(sweep?.value ?? 1);
+    final turned = sweep?.value ?? 0;
     final circle = Rect.fromCircle(center: middle, radius: radius);
     canvas
       ..save()
       ..translate(middle.dx, middle.dy)
-      ..rotate(turned * 4 * pi + 0.35)
+      ..rotate(turned * 2 * pi + 0.35)
       ..translate(-middle.dx, -middle.dy)
       ..drawCircle(
         middle,

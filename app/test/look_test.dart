@@ -80,6 +80,54 @@ void main() {
     await shoot(tester, 'look-detail');
   });
 
+  testWidgets('the beam turns on after a visit to another page or tab', (
+    tester,
+  ) async {
+    Future<void> wait() async {
+      for (var i = 0; i < 12; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 90));
+      }
+    }
+
+    double beam() => tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint, skipOffstage: false))
+        .map((p) => p.painter)
+        .whereType<Rings>()
+        .single
+        .sweep!
+        .value;
+    Future<bool> turns() async {
+      final before = beam();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      return beam() != before;
+    }
+
+    await openApp(tester, _texts);
+    RadarDial.isTurning = true;
+    addTearDown(() => RadarDial.isTurning = false);
+    await tester.tap(find.text('Week'));
+    await wait();
+    await tester.tap(find.text('Radar'));
+    await wait();
+    expect(await turns(), isTrue);
+    await tester.pump(const Duration(minutes: 1));
+    expect(await turns(), isTrue);
+
+    await tester.tap(find.byTooltip('Settings'));
+    await wait();
+    expect(await turns(), isFalse);
+    await tester.pageBack();
+    await wait();
+    expect(await turns(), isTrue);
+    // Nothing may still move when the test ends.
+    await tester.tap(find.text('Week'));
+    await wait();
+  });
+
   testWidgets('five deadlines fit on a small phone', (tester) async {
     await openApp(
       tester,
