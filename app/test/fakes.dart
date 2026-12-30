@@ -140,6 +140,18 @@ class FakePhone extends Phone {
   @override
   Future<void> open(PhonePage page) async => opened.add(page);
 
+  String? next, tapped;
+
+  @override
+  Future<void> showNext(String json) async => next = json;
+
+  @override
+  Future<String?> wanted() async {
+    final id = tapped;
+    tapped = null;
+    return id;
+  }
+
   @override
   Future<void> forget() async {
     inbox.clear();

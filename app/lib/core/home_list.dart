@@ -1,8 +1,11 @@
 /// Which part of the home screen each deadline belongs to.
 library;
 
+import 'dart:convert';
+
 import 'package:deadline_engine/deadline_engine.dart';
 
+import '../data/edit_codec.dart';
 import 'wording.dart';
 
 enum Section { overdue, nextDays, later, earlier, done, cancelled }
@@ -47,6 +50,31 @@ Map<Section, List<Deadline>> sectionsOf(List<Deadline> all, DateTime now) {
     }
   }
   return sections;
+}
+
+/// How many deadlines the widget on the home screen is given. It shows fewer,
+/// and leaves out by itself what is over.
+const _mostNext = 12;
+
+/// What the widget shows, as JSON. Where the date is not certain it goes by the
+/// earliest, like the reminders.
+String nextJson(List<Deadline> all, DateTime now) {
+  final next = [
+    for (final d in all)
+      if ((sectionOf(d, now), maybeEarlier(d) ?? d.due)
+          case (Section.nextDays || Section.later, final due)
+          when !d.flags.contains(DeadlineFlag.postponedNoDate))
+        (deadline: d, due: due),
+  ]..sort((a, b) => a.due.compareTo(b.due));
+  return jsonEncode([
+    for (final (deadline: d, :due) in next.take(_mostNext))
+      {
+        'id': d.id,
+        'title': titleInWords(d.title),
+        ...dueToJson(due),
+        'isSure': d.reminderDates.length < 2,
+      },
+  ]);
 }
 
 /// The date before the last move, or null when the date never changed.

@@ -15,6 +15,7 @@ import '../data/phone.dart';
 import '../data/radar_store.dart';
 import 'changes.dart';
 import 'choices.dart';
+import 'home_list.dart';
 import 'mail.dart';
 import 'notices.dart';
 import 'reminders.dart';
@@ -662,6 +663,7 @@ class Radar extends ChangeNotifier {
     await notices?.forget();
     _forgetList();
     await _readStore();
+    _showNext();
     notifyListeners();
   });
 
@@ -744,7 +746,18 @@ class Radar extends ChangeNotifier {
     }
   }
 
+  String? _next;
+
+  /// Tells the widget what is due next, when that changed.
+  void _showNext() {
+    final json = nextJson(deadlines, now);
+    if (json == _next) return;
+    _next = json;
+    phone?.showNext(json).ignore();
+  }
+
   void _syncReminders() {
+    _showNext();
     final notices = this.notices;
     if (notices == null) return;
     // A reminder that could not be set is tried again at the next update.

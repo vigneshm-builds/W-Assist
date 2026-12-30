@@ -107,6 +107,13 @@ class Phone {
   Future<void> open(PhonePage page) =>
       _channel.invokeMethod<void>('open', page.name);
 
+  /// Gives the widget on the home screen what is due next, as JSON.
+  Future<void> showNext(String json) =>
+      _channel.invokeMethod<void>('showNext', json);
+
+  /// The deadline whose line in the widget opened the app, once.
+  Future<String?> wanted() => _channel.invokeMethod<String>('wanted');
+
   /// Deletes what the listener kept.
   Future<void> forget() => _channel.invokeMethod<void>('forget');
 

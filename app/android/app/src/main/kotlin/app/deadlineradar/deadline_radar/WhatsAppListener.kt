@@ -40,6 +40,14 @@ class WhatsAppListener : NotificationListenerService() {
         }
     }
 
+    /** "Done" on a reminder is stored without the app. The widget has to learn of it. */
+    override fun onNotificationRemoved(sbn: StatusBarNotification, ranking: RankingMap?, reason: Int) {
+        val isReminder = sbn.packageName == packageName && sbn.id ushr 28 == 0
+        if (!isReminder || reason != REASON_APP_CANCEL || !NextWidget.isUsed(this)) return
+        later.removeCallbacksAndMessages(packageName)
+        later.postAtTime({ Updater.start(this) }, packageName, SystemClock.uptimeMillis() + 3000)
+    }
+
     private val later = Handler(Looper.getMainLooper())
 
     private fun hasMails(summary: StatusBarNotification): Boolean = try {

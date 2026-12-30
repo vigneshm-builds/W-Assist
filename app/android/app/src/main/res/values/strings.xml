@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">Next deadlines</string>
+    <string name="widget_about">What is due next, with its date</string>
+    <string name="widget_nothing">Nothing due.</string>
+</resources>

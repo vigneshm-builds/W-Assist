@@ -16,6 +16,7 @@ class DailyCheck : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in actions) return
         plan(context)
+        NextWidget.draw(context)
         val pending = goAsync()
         var isOpen = true
         val finish = {

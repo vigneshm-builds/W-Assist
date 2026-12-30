@@ -78,6 +78,7 @@ class _RadarAppState extends State<RadarApp> with WidgetsBindingObserver {
         _openShared();
         widget.taps.listen(_openTapped);
         _openTapped();
+        _openWanted();
       });
   }
 
@@ -99,6 +100,17 @@ class _RadarAppState extends State<RadarApp> with WidgetsBindingObserver {
     widget.radar
       ..refresh()
       ..check();
+    _openWanted();
+  }
+
+  /// Goes to the deadline that was tapped in the widget.
+  Future<void> _openWanted() async {
+    final id = await widget.radar.phone?.wanted();
+    if (id == null) return;
+    await widget.radar.refresh();
+    _navigator.currentState
+      ?..popUntil((route) => route.isFirst)
+      ..push(MaterialPageRoute<void>(builder: (_) => DetailScreen(id)));
   }
 
   /// Goes where a notification leads.

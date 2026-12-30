@@ -71,6 +71,11 @@ object PhoneCalls {
             "forget" -> {
                 inbox.forget()
                 calendarFile(context).delete()
+                NextWidget.forget(context)
+                result.success(null)
+            }
+            "showNext" -> {
+                NextWidget.show(context, call.arguments as String)
                 result.success(null)
             }
             "sendCalendar" -> result.success(

@@ -24,6 +24,9 @@ class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     private var phone: MethodChannel? = null
     private var shared: List<Uri> = emptyList()
+
+    /** The deadline that was tapped in the widget. */
+    private var wanted: String? = null
     private var picking: MethodChannel.Result? = null
 
     /** A backup that waits for the student to choose its place. */
@@ -36,6 +39,7 @@ class MainActivity : FlutterActivity() {
         // Not again after a rotation or when opened from the recent apps.
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
             shared = filesIn(intent)
+            wanted = intent.getStringExtra(DEADLINE)
         }
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "radar/files").apply {
             setMethodCallHandler { call, result ->
@@ -68,7 +72,14 @@ class MainActivity : FlutterActivity() {
         val calls = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PhoneCalls.CHANNEL)
         phone = calls
         calls.setMethodCallHandler { call, result ->
-            if (call.method == "claim") Updater.claim(calls, result) else PhoneCalls.answer(this, call, result)
+            when (call.method) {
+                "claim" -> Updater.claim(calls, result)
+                "wanted" -> {
+                    result.success(wanted)
+                    wanted = null
+                }
+                else -> PhoneCalls.answer(this, call, result)
+            }
         }
     }
 
@@ -82,6 +93,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Asked for when the app comes to the front.
+        intent.getStringExtra(DEADLINE)?.let { wanted = it }
         val files = filesIn(intent)
         if (files.isEmpty()) return
         shared = files
@@ -221,10 +234,11 @@ class MainActivity : FlutterActivity() {
 
     private class NoText : Exception()
 
-    private companion object {
-        const val PICK = 1
-        const val SAVE = 2
-        const val OPEN = 3
-        const val MOST_BYTES = 40 * 1024 * 1024
+    companion object {
+        const val DEADLINE = "deadline"
+        private const val PICK = 1
+        private const val SAVE = 2
+        private const val OPEN = 3
+        private const val MOST_BYTES = 40 * 1024 * 1024
     }
 }
