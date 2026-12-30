@@ -747,7 +747,8 @@ class Radar extends ChangeNotifier {
   List<Reminder> remindersAhead(Deadline d) => [
     for (final r in remindersFor(
       d,
-      _times.without(offFor(d, _overrides)),
+      _times,
+      off: offFor(d, _overrides),
       isAsked: _askedAbout.contains(d.id),
     ))
       if (r.at.isAfter(now)) r,

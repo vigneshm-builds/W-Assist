@@ -108,6 +108,47 @@ void main() {
     expect(remindersFor(d, times, isAsked: true), hasLength(2));
   });
 
+  test('a big one is told a week and three days before as well', () async {
+    await begin(['OS exam on 14 Jan at 10 am', 'DBMS assignment due 14 Jan']);
+    final exam = rig.radar.deadlines.firstWhere((d) => d.title == 'OS exam');
+    List<DateTime> of(Deadline d) => [
+      for (final r in rig.radar.remindersAhead(d)) r.at,
+    ];
+    expect(of(exam), [at(7, 19), at(11, 19), at(13, 19), at(14, 7)]);
+    expect(
+      rig.alerts.waiting.values.firstWhere((r) => r.at == at(7, 19)).body,
+      'Due Thu 14 Jan, 10 am.',
+    );
+    final small = rig.radar.deadlines.firstWhere((d) => d != exam);
+    expect(of(small), [at(13, 19), at(14, 8)]);
+
+    // Turned off for this one, or for all.
+    await rig.radar.setOff(exam, {ReminderKind.week});
+    expect(of(exam), hasLength(3));
+    await rig.radar.setTimes(const ReminderTimes(isEarly: false));
+    expect(of(exam), [at(13, 19), at(14, 7)]);
+    await rig.radar.synced;
+    expect(rig.times, isNot(contains(at(11, 19))));
+  });
+
+  test('a big one that is read late gets what is still ahead', () async {
+    await begin(['OS exam on 8 Jan']);
+    expect(rig.times, [at(5, 19), at(7, 19), at(8, 8)]);
+    expect(rig.alerts.inBar, isEmpty);
+  });
+
+  test('settings from before the early reminders have them on', () {
+    final times = ReminderTimes.fromJson({
+      'evening': null,
+      'hours': 2,
+      'morning': 480,
+      'summary': false,
+    });
+    expect(times.isEarly, isTrue);
+    expect(times.early, 19 * 60);
+    expect(ReminderTimes.fromJson(times.toJson()).evening, isNull);
+  });
+
   test('a late reminder is kept, a lost one shown, neither twice', () async {
     await begin(['DBMS assignment due 8 Jan']);
     // Android is a little late with it.

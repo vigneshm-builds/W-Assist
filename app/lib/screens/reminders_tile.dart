@@ -16,7 +16,7 @@ class RemindersTile extends StatelessWidget {
     final radar = RadarScope.of(context);
     final now = radar.now;
     final ahead = {for (final r in radar.remindersAhead(deadline)) r.at};
-    final kinds = radar.times.kindsFor(deadline.due);
+    final kinds = radar.times.kindsFor(deadline, deadline.due);
     return ListTile(
       leading: Icon(
         ahead.isEmpty || !radar.canRemind
@@ -71,9 +71,13 @@ class _Sheet extends StatelessWidget {
               style: Theme.of(context).textTheme.titleLarge,
             ),
           ),
-          for (final kind in times.kindsFor(deadline.due))
+          for (final kind in times.kindsFor(deadline, deadline.due))
             SwitchListTile(
               title: Text(switch (kind) {
+                ReminderKind.week =>
+                  'A week before, ${timeInWords(times.early)}',
+                ReminderKind.days =>
+                  '3 days before, ${timeInWords(times.early)}',
                 ReminderKind.evening =>
                   'The evening before, ${timeInWords(times.evening!)}',
                 ReminderKind.hours =>

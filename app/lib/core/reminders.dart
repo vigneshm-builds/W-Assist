@@ -9,9 +9,21 @@ import '../data/edit_codec.dart';
 import 'home_list.dart';
 import 'wording.dart';
 
-/// [soon] is for a deadline that was read when its other reminders were over,
-/// [snooze] for "Remind me in 1 hour".
-enum ReminderKind { evening, hours, morning, soon, snooze }
+/// [week] and [days] are for what takes long to prepare, see [isBig]. [soon] is
+/// for a deadline that was read when its other reminders were over, [snooze]
+/// for "Remind me in 1 hour".
+enum ReminderKind { week, days, evening, hours, morning, soon, snooze }
+
+/// Whether an evening is too short to get ready for [d].
+bool isBig(Deadline d) => const {
+  TaskKind.exam,
+  TaskKind.retest,
+  TaskKind.project,
+  TaskKind.viva,
+  TaskKind.practical,
+  TaskKind.presentation,
+  TaskKind.seminar,
+}.contains(d.topic.kind);
 
 /// The times the student chose. Null turns a reminder off.
 class ReminderTimes {
@@ -27,11 +39,17 @@ class ReminderTimes {
   /// Whether an evening tells everything at once.
   final bool isOneSummary;
 
+  /// Whether what takes long to prepare is told a week and three days before.
+  final bool isEarly;
+
+  static const _usualEvening = 19 * 60;
+
   const ReminderTimes({
-    this.evening = 19 * 60,
+    this.evening = _usualEvening,
     this.hoursBefore = 3,
     this.morning = 8 * 60,
     this.isOneSummary = true,
+    this.isEarly = true,
   });
 
   factory ReminderTimes.fromJson(Map<String, Object?> json) => ReminderTimes(
@@ -39,6 +57,7 @@ class ReminderTimes {
     hoursBefore: json['hours'] as int?,
     morning: json['morning'] as int?,
     isOneSummary: json['summary'] as bool? ?? true,
+    isEarly: json['early'] as bool? ?? true,
   );
 
   Map<String, Object?> toJson() => {
@@ -46,22 +65,24 @@ class ReminderTimes {
     'hours': hoursBefore,
     'morning': morning,
     'summary': isOneSummary,
+    'early': isEarly,
   };
 
-  /// The kinds that a deadline due at [due] gets.
-  Set<ReminderKind> kindsFor(DueDate due) => {
+  /// The kinds that [d] gets when it is due at [due].
+  Set<ReminderKind> kindsFor(Deadline d, DueDate due) => {
+    if (isEarly &&
+        isBig(d) &&
+        !d.flags.contains(DeadlineFlag.postponedNoDate)) ...[
+      ReminderKind.week,
+      ReminderKind.days,
+    ],
     if (evening != null) ReminderKind.evening,
     if (due.minuteOfDay != null && hoursBefore != null) ReminderKind.hours,
     if (due.minuteOfDay == null && morning != null) ReminderKind.morning,
   };
 
-  /// These times without the [off] kinds.
-  ReminderTimes without(Set<ReminderKind> off) => ReminderTimes(
-    evening: off.contains(ReminderKind.evening) ? null : evening,
-    hoursBefore: off.contains(ReminderKind.hours) ? null : hoursBefore,
-    morning: off.contains(ReminderKind.morning) ? null : morning,
-    isOneSummary: isOneSummary,
-  );
+  /// The time of day for [ReminderKind.week] and [ReminderKind.days].
+  int get early => evening ?? _usualEvening;
 }
 
 /// The student chose other reminders for one deadline than for the rest.
@@ -190,6 +211,8 @@ DateTime endOf(DueDate due) => _onDay(due.day, 0, due.minuteOfDay ?? 24 * 60);
 
 DateTime? _timeOf(ReminderKind kind, DueDate due, ReminderTimes times) =>
     switch (kind) {
+      ReminderKind.week => _onDay(due.day, -7, times.early),
+      ReminderKind.days => _onDay(due.day, -3, times.early),
       ReminderKind.evening => _onDay(due.day, -1, times.evening!),
       ReminderKind.hours => _onDay(
         due.day,
@@ -206,13 +229,14 @@ List<Reminder> remindersFor(
   Deadline d,
   ReminderTimes times, {
   required bool isAsked,
+  Set<ReminderKind> off = const {},
 }) {
   if (d.ticked || d.status == DeadlineStatus.dismissed) return const [];
   final isCancelled = d.status == DeadlineStatus.cancelled;
   if (isCancelled && !isAsked) return const [];
   return [
     for (final due in d.reminderDates)
-      for (final kind in times.kindsFor(due))
+      for (final kind in times.kindsFor(d, due).difference(off))
         _reminder(d, due, kind, _timeOf(kind, due, times)!),
   ]..sort((a, b) => a.at.compareTo(b.at));
 }
@@ -294,8 +318,9 @@ ReminderPlan planReminders({
   for (final d in deadlines) {
     final all = remindersFor(
       d,
-      times.without(offFor(d, overrides)),
+      times,
       isAsked: askedAbout.contains(d.id),
+      off: offFor(d, overrides),
     );
     for (final due in {for (final r in all) r.due}) {
       if (isPast(due, now)) {

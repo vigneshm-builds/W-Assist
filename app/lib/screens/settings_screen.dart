@@ -315,16 +315,27 @@ class _Times extends StatelessWidget {
       int? Function()? hours,
       int? Function()? morning,
       bool? isOneSummary,
+      bool? isEarly,
     }) => ReminderTimes(
       evening: evening == null ? times.evening : evening(),
       hoursBefore: hours == null ? times.hoursBefore : hours(),
       morning: morning == null ? times.morning : morning(),
       isOneSummary: isOneSummary ?? times.isOneSummary,
+      isEarly: isEarly ?? times.isEarly,
     );
 
     const usual = ReminderTimes();
     return Column(
       children: [
+        SwitchListTile(
+          title: const Text('Earlier for exams and projects'),
+          subtitle: Text(
+            'Also a week and 3 days before, ${timeInWords(times.early)}. '
+            'Vivas, practicals, seminars and presentations too.',
+          ),
+          value: times.isEarly,
+          onChanged: (on) => radar.setTimes(change(isEarly: on)),
+        ),
         _Time(
           title: 'The evening before',
           value: times.evening == null ? 'Off' : timeInWords(times.evening!),
