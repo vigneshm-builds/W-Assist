@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:deadline_radar/core/apps.dart';
 import 'package:deadline_radar/data/phone.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'fakes.dart';
 import 'helpers.dart';
@@ -102,6 +105,39 @@ void main() {
     await tapText(tester, 'Next');
     expect(radar.readApps, whatsApps);
     expect(phone.groups, isNotEmpty);
+  });
+
+  testWidgets('a new app has its own icon; groups say their app is off', (
+    tester,
+  ) async {
+    final png = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwAD'
+      'hgGAWjR9awAAAABJRU5ErkJggg==',
+    );
+    final phone = FakePhone()
+      ..installed = [
+        (id: 'com.whatsapp', name: 'WhatsApp'),
+        (id: 'org.a', name: 'Alpha'),
+        (id: 'org.b', name: 'Beta'),
+      ]
+      ..icons.addAll({'org.a': png, 'org.b': png});
+    final radar = await openApp(tester, [
+      ('OS record submission on 8 Jan 5 pm', at(4, 9), 'Priya'),
+    ], phone: phone);
+    await radar.setApp((id: 'org.b', name: 'Beta'), true);
+    await tester.tap(find.byTooltip('Settings'));
+    await settle(tester);
+    await tapText(tester, 'Choose the apps');
+    expect(find.byType(Image), findsOneWidget);
+    await radar.setApp((id: 'org.a', name: 'Alpha'), true);
+    await settle(tester);
+    expect(find.byType(Image), findsNWidgets(2));
+    await tapText(tester, 'WhatsApp');
+    await tester.pageBack();
+    await settle(tester);
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await settle(tester);
+    expect(find.text('Its app is turned off'), findsOneWidget);
   });
 
   testWidgets('a chosen Instagram chat is read like a group', (tester) async {

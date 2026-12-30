@@ -153,7 +153,9 @@ class FakePhone extends Phone {
   Future<List<PhoneApp>> apps() async => installed;
 
   @override
-  Future<Uint8List?> appIcon(String app) async => null;
+  Future<Uint8List?> appIcon(String app) async => icons[app];
+
+  final icons = <String, Uint8List>{};
 
   @override
   Future<void> openApp(String app) async => started.add(app);

@@ -113,6 +113,7 @@ class _AppsGridState extends State<AppsGrid> {
               for (final app in cards)
                 SizedBox(
                   width: isWide ? box.maxWidth : (box.maxWidth - 12) / 2,
+                  key: ValueKey(app.id),
                   child: _AppCard(
                     app,
                     isOn: widget.chosen.contains(app.id),

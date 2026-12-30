@@ -33,7 +33,7 @@ class Starting extends StatelessWidget {
     theme: radarTheme(Brightness.light),
     darkTheme: radarTheme(Brightness.dark),
     home: Scaffold(
-      appBar: AppBar(title: const Text('Deadlines')),
+      appBar: AppBar(title: const Text('Deadline Radar')),
       body: hasFailed
           ? const Padding(
               padding: EdgeInsets.all(24),

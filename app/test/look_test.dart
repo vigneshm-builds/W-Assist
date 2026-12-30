@@ -128,6 +128,35 @@ void main() {
     await wait();
   });
 
+  testWidgets('the week keeps its choice, and the radar its deadlines', (
+    tester,
+  ) async {
+    await openApp(tester, _texts);
+    double shown() => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: find.descendant(
+                  of: find.byType(RadarDial),
+                  matching: find.text('OS record'),
+                ),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+    await tapText(tester, 'Week');
+    await tapText(tester, '11');
+    expect(find.text('OS record'), findsNothing);
+    await tester.tap(find.text('Radar'));
+    await tester.pump();
+    expect(shown(), 1);
+    await settle(tester);
+    await tapText(tester, 'Week');
+    expect(find.text('OS record'), findsNothing);
+    expect(find.text('DBMS assignment 2'), findsOneWidget);
+  });
+
   testWidgets('five deadlines fit on a small phone', (tester) async {
     await openApp(
       tester,

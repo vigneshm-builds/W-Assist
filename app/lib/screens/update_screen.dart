@@ -65,7 +65,12 @@ class UpdateScreen extends StatelessWidget {
           final found = updates.found;
           final part = updates.part;
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              8,
+              16,
+              32 + MediaQuery.paddingOf(context).bottom,
+            ),
             children: [
               Text(
                 found == null

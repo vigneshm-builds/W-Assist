@@ -37,7 +37,7 @@ class PhoneState {
 }
 
 /// The settings pages of Android that the setup leads to.
-enum PhonePage { access, appInfo, battery, notifications, fullScreen }
+enum PhonePage { access, appInfo, battery, notifications, fullScreen, sound }
 
 /// The Android side: the messages it heard, and the phone's settings.
 /// This app: [folder] is where a new version of it is loaded to.

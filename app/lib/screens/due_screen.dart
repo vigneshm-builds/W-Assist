@@ -117,7 +117,12 @@ class _DueScreenState extends State<DueScreen> {
         title: Text(_isNew ? 'Add a deadline' : 'Change the date'),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          16,
+          16,
+          32 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           if (_isNew)
             TextField(

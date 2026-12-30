@@ -45,7 +45,12 @@ class CalendarScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Calendar')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          8,
+          16,
+          32 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           Text(
             n == 0

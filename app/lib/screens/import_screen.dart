@@ -349,7 +349,7 @@ class _ImportScreenState extends State<ImportScreen> {
       if (questions > 0) ...[
         const SizedBox(height: 16),
         Text(
-          '${count(questions, 'question')} for you on the deadlines screen.',
+          '${count(questions, 'question')} for you on your radar.',
           style: theme.textTheme.bodyLarge,
         ),
       ],

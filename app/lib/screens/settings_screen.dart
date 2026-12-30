@@ -169,7 +169,9 @@ class SettingsScreen extends StatelessWidget {
                   leading: const Sign(Icons.chat_outlined),
                   title: Text(group.name),
                   subtitle: Text(
-                    radar.isRead(group)
+                    !radar.isAppRead(group)
+                        ? 'Its app is turned off'
+                        : radar.isRead(group)
                         ? 'New messages are kept'
                         : 'New messages are not kept',
                   ),

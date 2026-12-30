@@ -61,7 +61,9 @@ class _Sheet extends StatelessWidget {
     final times = radar.times;
     final off = radar.offForThis(deadline);
     return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.only(
+        bottom: 24 + MediaQuery.paddingOf(context).bottom,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

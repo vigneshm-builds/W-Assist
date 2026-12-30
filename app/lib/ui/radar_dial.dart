@@ -54,6 +54,8 @@ class _RadarDialState extends State<RadarDial> with TickerProviderStateMixin {
     duration: const Duration(milliseconds: 2000),
   );
 
+  static const _seen = 'radar-seen';
+
   /// From the middle, each a little further out than the one before.
   static const _places = [
     Offset(98, -44),
@@ -71,7 +73,14 @@ class _RadarDialState extends State<RadarDial> with TickerProviderStateMixin {
       _entry.value = 1;
       return;
     }
-    if (_entry.value == 0) _entry.forward();
+    if (_entry.value == 0) {
+      // Only once: not again after scrolling or a visit to another tab.
+      final kept = PageStorage.maybeOf(context);
+      kept?.readState(context, identifier: _seen) == true
+          ? _entry.value = 1
+          : _entry.forward();
+      kept?.writeState(context, true, identifier: _seen);
+    }
     if (RadarDial.isTurning && !_sweep.isAnimating) _sweep.repeat();
   }
 

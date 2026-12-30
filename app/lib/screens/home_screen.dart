@@ -454,8 +454,31 @@ class _Due extends StatefulWidget {
 }
 
 class _DueState extends State<_Due> {
+  static const _kept = 'week-choice';
+
   DateTime? _day;
   Category? _category;
+
+  /// The choice outlives a visit to another tab.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final kept = PageStorage.of(context).readState(context, identifier: _kept);
+    if (kept case (final DateTime? day, final Category? category)) {
+      _day = day;
+      _category = category;
+    }
+  }
+
+  void _choose(DateTime? day, Category? category) {
+    Touch.pick();
+    setState(() {
+      _day = day;
+      _category = category;
+    });
+    PageStorage.of(context)
+        .writeState(context, (day, category), identifier: _kept);
+  }
 
   /// One card for each day of [deadlines], which are in order.
   List<Widget> _cards(
@@ -517,10 +540,7 @@ class _DueState extends State<_Due> {
           today: DateTime(now.year, now.month, now.day),
           selected: day,
           counts: counts,
-          onSelect: (day) {
-            Touch.pick();
-            setState(() => _day = day);
-          },
+          onSelect: (day) => _choose(day, _category),
         ),
         if (kinds.length > 1)
           SingleChildScrollView(
@@ -536,10 +556,8 @@ class _DueState extends State<_Due> {
                       showCheckmark: false,
                       avatar: c == null ? null : CategoryIcon(c, size: 24),
                       selected: c == category,
-                      onSelected: (_) {
-                        Touch.pick();
-                        setState(() => _category = c == category ? null : c);
-                      },
+                      onSelected: (_) =>
+                          _choose(_day, c == category ? null : c),
                     ),
                   ),
               ],

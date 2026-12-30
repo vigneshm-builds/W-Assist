@@ -2,6 +2,7 @@ import 'package:deadline_engine/deadline_engine.dart';
 import 'package:deadline_radar/core/alarms.dart';
 import 'package:deadline_radar/core/buttons.dart';
 import 'package:deadline_radar/data/alerts.dart';
+import 'package:deadline_radar/data/phone.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -100,6 +101,30 @@ void main() {
       await shoot(tester, 'alarm-home-$name');
     });
   }
+
+  testWidgets('a silent alarm volume is told, and where to raise it', (
+    tester,
+  ) async {
+    final phone = FakePhone();
+    await openApp(
+      tester,
+      [(_chat, at(4, 9), 'Priya')],
+      phone: phone,
+      alerts: FakeAlerts(),
+    );
+    phone.now = const PhoneState(
+      canRead: true,
+      isListening: true,
+      isBatteryFree: true,
+      isAlarmLoud: false,
+    );
+    await tester.tap(find.textContaining('OS record').last);
+    await settle(tester);
+    await tapText(tester, 'Alarm');
+    await tapText(tester, 'Ring and vibrate');
+    await tapText(tester, 'Open sound settings');
+    expect(phone.opened, [PhonePage.sound]);
+  });
 
   testWidgets('it moves with the date and goes when done', (tester) async {
     final (phone, alerts) = (FakePhone(), FakeAlerts());

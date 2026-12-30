@@ -2,7 +2,7 @@
 library;
 
 enum Shade {
-  phone('Like the phone'),
+  phone('Auto'),
   light('Light'),
   dark('Dark');
 

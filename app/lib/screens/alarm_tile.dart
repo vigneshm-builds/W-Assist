@@ -48,13 +48,17 @@ class AlarmTile extends StatelessWidget {
                 : 'The time you chose is over'),
       ),
       trailing: const Icon(Icons.chevron_right),
-      onTap: () => showModalBottomSheet<void>(
-        context: context,
-        useSafeArea: true,
-        isScrollControlled: true,
-        showDragHandle: true,
-        builder: (_) => AlarmSheet(deadline.id),
-      ),
+      onTap: () {
+        // The volume can have changed since the app was opened.
+        radar.check();
+        showModalBottomSheet<void>(
+          context: context,
+          useSafeArea: true,
+          isScrollControlled: true,
+          showDragHandle: true,
+          builder: (_) => AlarmSheet(deadline.id),
+        );
+      },
     );
   }
 }
@@ -219,11 +223,19 @@ class AlarmSheet extends StatelessWidget {
               'minutes later. If the date moves, the alarm moves with it.',
               style: text.bodyMedium,
             ),
-            if (choice.how == AlarmHow.ring && state?.isAlarmLoud == false)
+            if (choice.how == AlarmHow.ring && state?.isAlarmLoud == false) ...[
               const _Hint(
                 'The alarm volume of this phone is at zero, so you would hear '
-                'nothing. Turn it up with the volume buttons.',
+                'nothing. Turn it up in the sound settings.',
               ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => radar.phone?.open(PhonePage.sound),
+                  child: const Text('Open sound settings'),
+                ),
+              ),
+            ],
             if (state?.canFillScreen == false) ...[
               const _Hint(
                 'Android does not let this app show the alarm over the lock '

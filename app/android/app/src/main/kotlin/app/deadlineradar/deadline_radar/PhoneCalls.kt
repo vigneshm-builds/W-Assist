@@ -170,6 +170,7 @@ object PhoneCalls {
             "battery" -> Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
             "notifications" -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            "sound" -> Intent(Settings.ACTION_SOUND_SETTINGS)
             "fullScreen" -> if (Build.VERSION.SDK_INT < 34) info else Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, app)
             else -> info
         }
