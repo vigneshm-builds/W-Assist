@@ -94,9 +94,8 @@ class _RadarAppState extends State<RadarApp> with WidgetsBindingObserver {
     await radar.refresh();
     if (radar.isVisible()) return;
     await radar.warnIfStopped();
-    await widget.updates?.open();
-    if (radar.notices case final notices? when !radar.isVisible()) {
-      await widget.updates?.tell(notices.alerts);
+    if (radar.notices case final notices?) {
+      await widget.updates?.lookAndTell(notices.alerts);
     }
   }
 

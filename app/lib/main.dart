@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +16,7 @@ import 'data/alerts.dart';
 import 'data/chat_files.dart';
 import 'data/phone.dart';
 import 'data/radar_store.dart';
+import 'data/releases.dart';
 
 Future<String> _storePath() async => join(await getDatabasesPath(), 'radar.db');
 
@@ -84,13 +87,19 @@ Future<void> updateInBackground() async {
   final phone = Phone();
   try {
     final radar = await _openRadar(phone, isVisible: () => false);
-    phone.onHurry(radar.hurry);
+    final hurried = Completer<void>();
+    phone.onHurry(() {
+      radar.hurry();
+      if (!hurried.isCompleted) hurried.complete();
+    });
     await radar.load();
     await radar.synced;
     await radar.warnIfStopped();
-    final updates = Updates(store: radar.store, phone: phone);
-    await updates.open();
-    await updates.tell(radar.notices!.alerts);
+    await Updates(
+      store: radar.store,
+      phone: phone,
+      releases: Releases(patience: const Duration(seconds: 8)),
+    ).lookAndTell(radar.notices!.alerts, until: hurried.future);
     await radar.store.close();
   } finally {
     // What failed stays in the inbox or the queue for the next time.

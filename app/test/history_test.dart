@@ -1,5 +1,4 @@
 import 'package:deadline_radar/core/past.dart';
-import 'package:deadline_radar/data/phone.dart';
 import 'package:deadline_radar/screens/due_screen.dart';
 import 'package:deadline_radar/screens/history_tab.dart';
 import 'package:deadline_radar/ui/bar_views.dart';

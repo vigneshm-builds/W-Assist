@@ -90,6 +90,23 @@ class Updates extends ChangeNotifier {
     }
   }
 
+  /// Looks for a new version and says so, while the app is not looked at. Gives
+  /// up when [until] is done, for the student must not wait for the internet.
+  Future<void> lookAndTell(Alerts alerts, {Future<void>? until}) async {
+    var isOver = false;
+    Future<void> work() async {
+      try {
+        await open();
+        if (!isOver) await tell(alerts);
+      } catch (_) {
+        // Told the next time.
+      }
+    }
+
+    await Future.any([work(), ?until]);
+    isOver = true;
+  }
+
   static final _noticeId = noticeId(NoticeKind.update, 'update');
 
   /// Says that a new version is there, once for each.

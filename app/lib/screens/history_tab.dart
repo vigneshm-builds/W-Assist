@@ -57,16 +57,21 @@ class _HistoryTabState extends State<HistoryTab> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed && _isLoaded) _reload();
   }
 
+  /// Whether it was today that was shown. By now it may be yesterday.
+  var _isOnToday = true;
+
   Future<void> _reload() async {
-    await _book.show(_isToday ? null : _book.day);
-    if (_book.isOn && _isToday) await _radar.sawPast();
+    await _book.show(_isOnToday ? null : _book.day);
+    if (_book.isOn && _isOnToday) await _radar.sawPast();
   }
 
   void _go(int days) {
     Touch.pick();
     final day = _book.day!;
+    final to = DateTime(day.year, day.month, day.day + days);
     setState(() => _hour = null);
-    _book.show(DateTime(day.year, day.month, day.day + days));
+    _isOnToday = daysBetween(to, _radar.now) == 0;
+    _book.show(to);
   }
 
   @override

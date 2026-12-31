@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -17,14 +18,21 @@ import 'screen_helpers.dart';
 class _Fake extends Releases {
   NewVersion? newest;
   String? trouble;
+  bool isStuck = false;
   var asked = 0;
 
   @override
   Future<NewVersion?> latest() async {
     asked++;
+    if (isStuck) await Completer<void>().future;
     if (trouble case final trouble?) throw UpdateException(trouble);
     return newest;
   }
+}
+
+class _NoVersion extends FakePhone {
+  @override
+  Future<AppVersion> version() async => throw StateError('none');
 }
 
 void main() {
@@ -269,6 +277,27 @@ void main() {
     releases.newest = NewVersion.fromJson(info(code: 6, name: '0.6.0'));
     await inBackground();
     expect(alerts.notices, hasLength(2));
+  });
+
+  test('in the background it holds up nothing and fails quietly', () async {
+    final store = await openStore();
+    addTearDown(store.close);
+    final alerts = FakeAlerts();
+    final releases = _Fake()..isStuck = true;
+    final opened = Completer<void>();
+    final work = Updates(
+      store: store,
+      phone: FakePhone(),
+      releases: releases,
+    ).lookAndTell(alerts, until: opened.future);
+    opened.complete();
+    await work.timeout(const Duration(seconds: 5));
+    await Updates(
+      store: store,
+      phone: _NoVersion(),
+      releases: _Fake(),
+    ).lookAndTell(alerts);
+    expect(alerts.notices, isEmpty);
   });
 
   testWidgets('told on the home screen, seen and put off', (tester) async {
