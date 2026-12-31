@@ -9,6 +9,7 @@ import 'package:deadline_radar/data/chat_files.dart';
 import 'package:deadline_radar/data/phone.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:deadline_radar/ui/bar_views.dart';
 import 'package:deadline_radar/ui/radar_dial.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -82,8 +83,15 @@ final page = find.byWidgetPredicate(
   (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
 );
 
-/// Opens one of the three parts of the home screen.
+/// Opens a part of the home screen. The week and what is done are in the first.
 Future<void> openTab(WidgetTester tester, String name) async {
+  if (name == 'Week' || name == 'Done') {
+    await openTab(tester, 'Radar');
+    await tester.tap(
+      find.descendant(of: find.byType(BarViews), matching: find.text(name)),
+    );
+    return settle(tester);
+  }
   await tester.tap(
     find.descendant(of: find.byType(NavigationBar), matching: find.text(name)),
   );

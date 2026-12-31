@@ -30,8 +30,9 @@ class AppsScreen extends StatelessWidget {
         ),
         children: [
           Text(
-            'Only the apps you light up. All others are dropped unread, except '
-            'to look for whom you chose under "Wake me for".',
+            'Only the apps you light up. No deadline is looked for in the others. '
+            'They are only read for whom you let wake you, and kept in the '
+            'history if you turned that on.',
             style: Theme.of(context).textTheme.bodyLarge,
           ),
           const SizedBox(height: 16),

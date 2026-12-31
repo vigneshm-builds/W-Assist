@@ -3,97 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../core/apps.dart';
 import '../core/wake.dart';
 import '../data/phone.dart';
-import '../ui/panel.dart';
 import '../ui/scope.dart';
-import '../ui/theme.dart';
 import '../ui/touch.dart';
 import 'alarm_tile.dart';
-import 'apps_screen.dart';
 
-/// Who and what may wake the student.
-class WakeScreen extends StatelessWidget {
-  const WakeScreen({super.key});
-
-  void _edit(BuildContext context, [Wake? wake]) => showModalBottomSheet<void>(
-    context: context,
-    useSafeArea: true,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (_) => WakeSheet(wake),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final radar = RadarScope.of(context);
-    final state = radar.phoneState;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Wake me for')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _edit(context),
-        icon: const Icon(Icons.add),
-        label: const Text('Add someone'),
-      ),
-      body: ListView(
-        padding: EdgeInsets.only(
-          bottom: 104 + MediaQuery.paddingOf(context).bottom,
-        ),
-        children: [
-          const PanelNote(
-            'A message or mail from them rings or vibrates like an alarm, also '
-            'when the phone is silent and you are asleep.',
-          ),
-          if (state != null && !state.canRead)
-            Panel(
-              children: [
-                ListTile(
-                  leading: const Sign(Icons.warning_amber, hue: Hues.coral),
-                  title: const Text('Let the app see notifications'),
-                  subtitle: const Text('Without that nothing can wake you'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => radar.phone?.open(PhonePage.access),
-                ),
-              ],
-            ),
-          if (radar.wakes.isNotEmpty)
-            Panel(
-              indent: 74,
-              children: [
-                for (final w in radar.wakes)
-                  ListTile(
-                    key: ValueKey(w.id),
-                    leading: AppIcon(w.app),
-                    title: Text(w.title),
-                    subtitle: Text(w.says),
-                    trailing: Semantics(
-                      label: 'Wake me for ${w.title}',
-                      child: Switch(
-                        value: w.isOn,
-                        onChanged: (on) {
-                          Touch.pick();
-                          radar.setWake(w.turned(on: on, now: radar.now));
-                        },
-                      ),
-                    ),
-                    onTap: () => _edit(context, w),
-                  ),
-              ],
-            ),
-          const SizedBox(height: 12),
-          const PanelNote(
-            'It stops by itself after a minute and tries once more five minutes '
-            'later. After it called, more messages from the same person stay '
-            'quiet for five minutes.',
-          ),
-          const PanelNote(
-            'The message itself is not kept, and not shown on the lock screen. '
-            'A muted chat gives no notification, so it cannot wake you.',
-          ),
-        ],
-      ),
-    );
-  }
-}
-
+/// Whom to wake the student for, and how.
 class WakeSheet extends StatefulWidget {
   final Wake? wake;
 

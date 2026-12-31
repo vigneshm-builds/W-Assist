@@ -22,6 +22,7 @@ import 'home_list.dart';
 import 'last_look.dart';
 import 'mail.dart';
 import 'notices.dart';
+import 'past.dart';
 import 'reminders.dart';
 import 'style.dart';
 import 'update_service.dart';
@@ -110,6 +111,20 @@ class Radar extends ChangeNotifier {
   });
 
   static bool _always() => true;
+
+  /// The notifications of all apps, when the student wants them kept.
+  late final past = PastBook(phone, clock);
+
+  /// Those swept away unopened since the student last looked at them.
+  Future<List<Past>> missedPast() async {
+    final looked = await store.setting('past-looked') as int?;
+    return past.missed(
+      looked == null ? null : DateTime.fromMillisecondsSinceEpoch(looked),
+    );
+  }
+
+  Future<void> sawPast() =>
+      store.setSetting('past-looked', now.millisecondsSinceEpoch);
 
   /// How the app looks and feels.
   final style = ValueNotifier(const Style());
@@ -761,6 +776,7 @@ class Radar extends ChangeNotifier {
   /// Deletes everything the app knows.
   Future<void> deleteAll() => _inTurn(() async {
     await phone?.forget();
+    await past.show();
     await _synced;
     await store.deleteAll();
     await notices?.forget();

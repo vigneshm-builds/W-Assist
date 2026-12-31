@@ -187,7 +187,8 @@ void main() {
       ...week,
       ('DBMS assignment moved to 12 Jan', at(5, 9), 'Priya'),
     ]);
-    expect(find.text('Needs your answer (1)'), findsOneWidget);
+    final heading = find.text('Needs your answer (1)');
+    await tester.scrollUntilVisible(heading, 200, scrollable: page.first);
     await tapText(tester, 'Choose an answer');
     await tapText(tester, 'DBMS assignment 1');
     expect(find.textContaining('All answered'), findsOneWidget);
@@ -265,9 +266,9 @@ void main() {
       ('Physics assignment due 9 Jan', at(4, 9), 'Arun'),
       ('DS quiz on 8 Jan', at(4, 10), 'Arun'),
     ]);
-    await tester.tap(find.byTooltip('Settings'));
+    await openTab(tester, 'Sources');
+    await tester.tap(find.bySemanticsLabel(RegExp('your subjects')));
     await settle(tester);
-    await tapText(tester, 'Your subjects');
     final [name, short] = find.byType(TextField).evaluate().toList();
     await tester.enterText(find.byWidget(name.widget), 'Data Structures');
     await tester.enterText(find.byWidget(short.widget), 'DS, os');
@@ -373,14 +374,18 @@ void main() {
       await shoot(tester, '$name-5-add');
       await tester.pageBack();
       await settle(tester);
-      await tester.tap(find.byTooltip('Settings'));
+      await openTab(tester, 'Sources');
+      await shoot(tester, '$name-13-sources');
+      final shelf = find.bySemanticsLabel(RegExp('your subjects'));
+      await tester.scrollUntilVisible(shelf, 200, scrollable: page.first);
       await settle(tester);
-      await tapText(tester, 'Your subjects');
+      await tester.tap(shelf);
+      await settle(tester);
       await shoot(tester, '$name-9-subjects');
       await tester.pageBack();
       await settle(tester);
-      await tester.pageBack();
-      await settle(tester);
+      await openTab(tester, 'Alarms');
+      await shoot(tester, '$name-14-alarms');
       await openTab(tester, 'Done');
       await shoot(tester, '$name-10-done');
       await openTab(tester, 'Notices');

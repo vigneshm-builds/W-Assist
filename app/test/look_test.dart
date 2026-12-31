@@ -111,7 +111,7 @@ void main() {
     addTearDown(() => RadarDial.isTurning = false);
     await tester.tap(find.text('Week'));
     await wait();
-    await tester.tap(find.text('Radar'));
+    await tester.tap(find.text('Radar').first);
     await wait();
     expect(await turns(), isTrue);
     await tester.pump(const Duration(minutes: 1));
@@ -148,7 +148,7 @@ void main() {
     await tapText(tester, 'Week');
     await tapText(tester, '11');
     expect(find.text('OS record'), findsNothing);
-    await tester.tap(find.text('Radar'));
+    await tester.tap(find.text('Radar').first);
     await tester.pump();
     expect(shown(), 1);
     await settle(tester);

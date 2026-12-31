@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:deadline_radar/core/buttons.dart';
 import 'package:deadline_radar/core/updates.dart';
+import 'package:deadline_radar/data/alerts.dart';
 import 'package:deadline_radar/data/phone.dart';
 import 'package:deadline_radar/data/releases.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -185,7 +187,7 @@ void main() {
     });
   });
 
-  test('asks once a day, and not when it is turned off', () async {
+  test('asks every two hours, and not when it is turned off', () async {
     final store = await openStore();
     addTearDown(store.close);
     final releases = _Fake()..trouble = 'No connection';
@@ -203,12 +205,12 @@ void main() {
     releases.trouble = null;
     releases.newest = NewVersion.fromJson(info());
     await open().open();
-    now = at(5, 20);
+    now = at(5, 11);
     final later = open();
     await later.open();
     expect(releases.asked, 3);
     expect(later.found!.name, '0.3.0');
-    now = at(6, 10);
+    now = at(5, 12);
     await open().open();
     expect(releases.asked, 4);
     await later.setOn(false);
@@ -219,6 +221,54 @@ void main() {
     releases.newest = NewVersion.fromJson(info(code: 2));
     await later.look();
     expect(later.found, isNull);
+  });
+
+  test('a new version is announced once', () async {
+    final store = await openStore();
+    addTearDown(store.close);
+    final phone = FakePhone();
+    final alerts = FakeAlerts();
+    final releases = _Fake();
+    var now = at(5, 10);
+    Future<void> inBackground() async {
+      now = now.add(const Duration(hours: 2));
+      final updates = Updates(
+        store: store,
+        phone: phone,
+        releases: releases,
+        clock: () => now,
+      );
+      await updates.open();
+      await updates.tell(alerts);
+    }
+
+    await inBackground();
+    expect(alerts.notices, isEmpty);
+    releases.newest = NewVersion.fromJson(info());
+    await inBackground();
+    await inBackground();
+    final notice = alerts.notices.single;
+    expect(notice.title, contains('0.3.0'));
+    expect(notice.body, 'Finds more dates.');
+
+    // The next one is put off before it could be told.
+    releases.newest = NewVersion.fromJson(info(code: 4, name: '0.4.0'));
+    await pressButton(
+      const Tapped(id: 1, action: laterAction, payload: {'update': 4}),
+      store: store,
+      alerts: alerts,
+      now: now,
+    );
+    await inBackground();
+    expect(alerts.notices, hasLength(1));
+    releases.newest = NewVersion.fromJson(info(code: 5, name: '0.5.0'));
+    await inBackground();
+    expect(alerts.notices, hasLength(2));
+
+    await store.setSetting('updates-off', true);
+    releases.newest = NewVersion.fromJson(info(code: 6, name: '0.6.0'));
+    await inBackground();
+    expect(alerts.notices, hasLength(2));
   });
 
   testWidgets('told on the home screen, seen and put off', (tester) async {

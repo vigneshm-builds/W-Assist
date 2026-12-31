@@ -17,6 +17,7 @@ import 'screens/import_screen.dart';
 import 'screens/question_card.dart';
 import 'screens/photo_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/update_screen.dart';
 import 'ui/scope.dart';
 import 'ui/theme.dart';
 import 'ui/touch.dart';
@@ -91,7 +92,12 @@ class _RadarAppState extends State<RadarApp> with WidgetsBindingObserver {
   Future<void> _onChanged() async {
     final radar = widget.radar;
     await radar.refresh();
-    if (!radar.isVisible()) await radar.warnIfStopped();
+    if (radar.isVisible()) return;
+    await radar.warnIfStopped();
+    await widget.updates?.open();
+    if (radar.notices case final notices? when !radar.isVisible()) {
+      await widget.updates?.tell(notices.alerts);
+    }
   }
 
   @override
@@ -142,6 +148,8 @@ class _RadarAppState extends State<RadarApp> with WidgetsBindingObserver {
       navigator.popUntil((route) => route.isFirst);
     } else if (tapped.payload['open'] == 'settings') {
       open(const SettingsScreen());
+    } else if (tapped.payload['open'] == 'update') {
+      if (widget.updates != null) open(const UpdateScreen());
     } else if (id != null) {
       final d = radar.deadline(id);
       open(DetailScreen(d?.id ?? id));

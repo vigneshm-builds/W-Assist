@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
+import '../core/past.dart';
 import '../core/wake.dart';
 
 /// A message that the listener kept until this side has stored it.
@@ -148,6 +149,52 @@ class Phone {
 
   /// The deadline whose line in the widget opened the app, once.
   Future<String?> wanted() => _channel.invokeMethod<String>('wanted');
+
+  /// Whether the notifications of all apps are kept, and for how long.
+  Future<PastChoice> pastChoice() async {
+    final map = (await _channel.invokeMapMethod<String, Object?>(
+      'historyState',
+    ))!;
+    final first = map['first'] as int?;
+    return (
+      isOn: map['on']! as bool,
+      days: map['days']! as int,
+      off: {...(map['off']! as List).cast<String>()},
+      first: first == null ? null : DateTime.fromMillisecondsSinceEpoch(first),
+    );
+  }
+
+  /// Turning it off deletes what was kept.
+  Future<void> setPastChoice({
+    required bool isOn,
+    required int days,
+    required Set<String> off,
+  }) => _channel.invokeMethod<void>('setHistory', {
+    'on': isOn,
+    'days': days,
+    'off': [...off],
+  });
+
+  /// What came from [from] up to [to], the newest first.
+  Future<List<Past>> past(DateTime from, DateTime to) => _past('past', {
+    'from': from.millisecondsSinceEpoch,
+    'to': to.millisecondsSinceEpoch,
+  });
+
+  Future<List<Past>> findPast(String words) => _past('findPast', words);
+
+  Future<List<Past>> _past(String method, Object argument) async => [
+    for (final row
+        in await _channel.invokeListMethod<Map<Object?, Object?>>(
+              method,
+              argument,
+            ) ??
+            const <Map<Object?, Object?>>[])
+      Past.fromMap(row),
+  ];
+
+  Future<void> deletePast(List<int> ids) =>
+      _channel.invokeMethod<void>('deletePast', ids);
 
   /// Deletes what the listener kept.
   Future<void> forget() => _channel.invokeMethod<void>('forget');

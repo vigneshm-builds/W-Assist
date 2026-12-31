@@ -2,6 +2,7 @@ import 'package:deadline_engine/deadline_engine.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/mail.dart';
+import '../core/radar.dart';
 import '../core/wording.dart';
 import '../ui/panel.dart';
 import '../ui/scope.dart';
@@ -84,6 +85,26 @@ class LeftOutScreen extends StatelessWidget {
   }
 }
 
+/// What a rule is about.
+String ruleInWords(Radar radar, LearnedRule r) {
+  // A chat goes by the id of its group.
+  final group = radar.sourceName(r.sender);
+  final from = group.isEmpty ? r.sender : group;
+  return switch (r.kind) {
+    RuleKind.sender => 'All mails from ${r.sender}',
+    RuleKind.similar => 'Like “${r.example.replaceAll('\n', ' ')}” from $from',
+    RuleKind.word => 'Mails about “${r.example}”',
+  };
+}
+
+/// What it does.
+String effectInWords(LearnedRule r) => switch ((r.kind, r.isWanted)) {
+  (RuleKind.word, true) => 'More likely to be listed',
+  (RuleKind.word, false) => 'Put in Not sure',
+  (_, true) => 'Listed as important',
+  (_, false) => 'Left out',
+};
+
 /// The rules the app made from the student's choices.
 class LearnedScreen extends StatefulWidget {
   const LearnedScreen({super.key});
@@ -121,24 +142,6 @@ class _LearnedScreenState extends State<LearnedScreen> {
     final words = radar.words;
     final picked = radar.pickedSenders;
 
-    /// A chat goes by the id of its group.
-    String from(String sender) {
-      final group = radar.sourceName(sender);
-      return group.isEmpty ? sender : group;
-    }
-
-    String title(LearnedRule r) => switch (r.kind) {
-      RuleKind.sender => 'All mails from ${r.sender}',
-      RuleKind.similar =>
-        'Like “${r.example.replaceAll('\n', ' ')}” from ${from(r.sender)}',
-      RuleKind.word => 'Mails about “${r.example}”',
-    };
-    String effect(LearnedRule r) => switch ((r.kind, r.isWanted)) {
-      (RuleKind.word, true) => 'More likely to be listed',
-      (RuleKind.word, false) => 'Put in Not sure',
-      (_, true) => 'Listed as important',
-      (_, false) => 'Left out',
-    };
     return Scaffold(
       appBar: AppBar(title: const Text('What the app learned')),
       body: rules == null
@@ -217,14 +220,14 @@ class _LearnedScreenState extends State<LearnedScreen> {
                                 : Icons.visibility_off_outlined,
                           ),
                           title: Text(
-                            title(rule),
+                            ruleInWords(radar, rule),
                             maxLines: 3,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          subtitle: Text(effect(rule)),
+                          subtitle: Text(effectInWords(rule)),
                           trailing: IconButton(
                             onPressed: () => _forget(rule),
-                            tooltip: 'Forget: ${title(rule)}',
+                            tooltip: 'Forget: ${ruleInWords(radar, rule)}',
                             icon: const Icon(Icons.close),
                           ),
                         ),

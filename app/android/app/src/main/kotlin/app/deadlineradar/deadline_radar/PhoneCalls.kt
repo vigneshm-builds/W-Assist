@@ -119,6 +119,7 @@ object PhoneCalls {
                 NextWidget.forget(context)
                 Alarms.forget(context)
                 Waking.forget(context)
+                History.of(context).forget()
                 result.success(null)
             }
             "setAlarms" -> {
@@ -130,6 +131,27 @@ object PhoneCalls {
             }
             "setWakes" -> {
                 Waking.set(context, call.arguments as String)
+                result.success(null)
+            }
+            "historyState" -> result.success(History.of(context).state())
+            "setHistory" -> {
+                val history = History.of(context)
+                val wasOn = history.isOn
+                history.choose(
+                    call.argument<Boolean>("on")!!, call.argument<Int>("days")!!, call.argument<List<String>>("off")!!.toSet(),
+                )
+                // What is in the status bar now is the start.
+                if (history.isOn && !wasOn) WhatsAppListener.readAgain()
+                result.success(null)
+            }
+            "past" -> {
+                val from = call.argument<Number>("from")!!.toLong()
+                val to = call.argument<Number>("to")!!.toLong()
+                inBackground(result) { History.of(context).between(from, to) }
+            }
+            "findPast" -> inBackground(result) { History.of(context).find(call.arguments as String) }
+            "deletePast" -> {
+                History.of(context).delete((call.arguments as List<*>).map { (it as Number).toLong() })
                 result.success(null)
             }
             "tryAlarm" -> {

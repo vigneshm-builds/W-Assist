@@ -209,9 +209,7 @@ void main() {
         textScale: scale,
         brightness: brightness,
       );
-      await tester.tap(find.byTooltip('Settings'));
-      await settle(tester);
-      await tapText(tester, 'What was listed and left out');
+      await openTab(tester, 'Sources');
       await tapText(tester, 'Choose the apps');
       await tapText(tester, 'Gmail');
       await tester.pageBack();
@@ -241,13 +239,13 @@ void main() {
         );
       await radar.refresh();
       await settle(tester);
+      await tapText(tester, 'Mails and other apps');
       await shoot(tester, '$name-40-mail');
       expect(radar.mailAccounts, hasLength(2));
       if (scale == 1) expect(find.text('me@college.edu'), findsOneWidget);
       await tester.pageBack();
       await settle(tester);
-      await tester.pageBack();
-      await settle(tester);
+      await openTab(tester, 'Radar');
       await shoot(tester, '$name-41-home');
       await openTab(tester, 'Notices');
       await shoot(tester, '$name-45-important');
@@ -288,13 +286,15 @@ void main() {
       await tester.pageBack();
       await settle(tester);
       expect(radar.important.single.title, 'Mega sale');
-      await tester.tap(find.byTooltip('Settings'));
-      await settle(tester);
+      await openTab(tester, 'Sources');
+      await tester.scrollUntilVisible(
+        find.textContaining('Mega sale'),
+        200,
+        scrollable: page.first,
+      );
       await tapText(tester, 'What the app learned');
       await shoot(tester, '$name-47-learned');
       expect(find.textContaining('Mega sale'), findsOneWidget);
-      await tester.pageBack();
-      await settle(tester);
       await tester.pageBack();
       await settle(tester);
       await openTab(tester, 'Week');

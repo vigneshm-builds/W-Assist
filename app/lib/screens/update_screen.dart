@@ -129,8 +129,9 @@ class UpdateScreen extends StatelessWidget {
                   SwitchRow(
                     title: const Text('Look by itself'),
                     subtitle: const Text(
-                      'Once a day when you open the app. It asks GitHub for '
-                      'the newest version and sends nothing about you.',
+                      'Every two hours or so, and tells you when there is a '
+                      'new one. It asks GitHub for the newest version and '
+                      'sends nothing about you.',
                     ),
                     value: updates.isOn,
                     onChanged: updates.setOn,

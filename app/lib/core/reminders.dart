@@ -187,7 +187,7 @@ class Pending {
 }
 
 /// The kinds of notification, kept apart in the top bits of the id.
-enum NoticeKind { reminder, change, question, health, summary }
+enum NoticeKind { reminder, change, question, health, summary, update }
 
 /// The same number for the same [parts] each time, also after a restart.
 int noticeId(NoticeKind kind, String parts) {

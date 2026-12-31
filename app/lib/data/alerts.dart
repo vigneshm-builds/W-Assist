@@ -157,6 +157,7 @@ class PhoneAlerts implements Alerts {
       switch (notice.kind) {
         NoticeKind.question => 'Questions',
         NoticeKind.health => 'Reading has stopped',
+        NoticeKind.update => 'New versions of the app',
         _ => 'Changes in the group',
       },
       styleInformation: const BigTextStyleInformation(''),
@@ -167,6 +168,14 @@ class PhoneAlerts implements Alerts {
             'Undo',
             showsUserInterface: true,
           ),
+        if (notice.kind == NoticeKind.update) ...const [
+          AndroidNotificationAction(
+            'update',
+            'Update',
+            showsUserInterface: true,
+          ),
+          AndroidNotificationAction(laterAction, 'Later'),
+        ],
       ],
     ),
   );

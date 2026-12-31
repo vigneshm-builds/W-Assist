@@ -1,4 +1,6 @@
+import 'package:deadline_radar/core/alarms.dart';
 import 'package:deadline_radar/core/wake.dart';
+import 'package:deadline_radar/screens/detail_screen.dart';
 import 'package:deadline_radar/data/phone.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,9 +20,7 @@ void main() {
       phone: phone,
       alerts: alerts ?? FakeAlerts(),
     );
-    await tester.tap(find.byTooltip('Settings'));
-    await settle(tester);
-    await tapText(tester, 'Wake me for');
+    await openTab(tester, 'Alarms');
     await tapText(tester, 'Add someone');
     return phone;
   }
@@ -124,9 +124,7 @@ void main() {
           ),
         );
       }
-      await tester.tap(find.byTooltip('Settings'));
-      await settle(tester);
-      await tapText(tester, 'Wake me for');
+      await openTab(tester, 'Alarms');
       await shoot(tester, 'wake-$name');
       await tapText(tester, 'Add someone');
       await shoot(tester, 'wake-sheet-$name');
@@ -144,10 +142,31 @@ void main() {
     await openApp(tester, [
       ('OS record submission on 8 Jan 5 pm', at(4, 9), 'Priya'),
     ], phone: phone);
-    await tester.tap(find.byTooltip('Settings'));
-    await settle(tester);
-    await tapText(tester, 'Wake me for');
+    await openTab(tester, 'Alarms');
     await tapText(tester, 'Let the app see notifications');
     expect(phone.opened, [PhonePage.access]);
+  });
+
+  testWidgets('alarms for deadlines are there with their time', (tester) async {
+    final radar = await openApp(
+      tester,
+      [('OS record submission on 8 Jan 5 pm', at(4, 9), 'Priya')],
+      phone: FakePhone(),
+      alerts: FakeAlerts(),
+    );
+    await radar.setAlarm(
+      radar.deadlines.single,
+      const AlarmChoice(how: AlarmHow.vibrate, daysBefore: 1, minute: 20 * 60),
+    );
+    await openTab(tester, 'Alarms');
+    await tester.scrollUntilVisible(
+      find.text('8 pm'),
+      200,
+      scrollable: page.first,
+    );
+    await settle(tester);
+    await shoot(tester, 'alarms-ticket');
+    await tapText(tester, '8 pm');
+    expect(find.byType(DetailScreen), findsOneWidget);
   });
 }

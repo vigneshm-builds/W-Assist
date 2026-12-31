@@ -14,6 +14,7 @@ abstract final class Hues {
   static const coralInk = Color(0xFF2B0A02);
   static const sun = Color(0xFFFFC043);
   static const mint = Color(0xFFA6E3C7);
+  static const night = Color(0xFF04110F);
 
   /// From the middle of the radar outwards.
   static const rings = [

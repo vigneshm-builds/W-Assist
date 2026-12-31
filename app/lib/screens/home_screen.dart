@@ -5,9 +5,11 @@ import '../core/apps.dart';
 import '../core/category.dart';
 import '../core/changes.dart';
 import '../core/home_list.dart';
+import '../core/past.dart';
 import '../core/radar.dart';
 import '../core/wording.dart';
 import '../data/radar_store.dart';
+import '../ui/bar_views.dart';
 import '../ui/category_look.dart';
 import '../ui/panel.dart';
 import '../ui/radar_dial.dart';
@@ -16,18 +18,21 @@ import '../ui/theme.dart';
 import '../ui/touch.dart';
 import '../ui/week_strip.dart';
 import 'alarm_tile.dart';
+import 'alarms_tab.dart';
 import 'backup.dart';
 import 'deadline_row.dart';
 import 'detail_screen.dart';
 import 'due_screen.dart';
 import 'findings.dart';
 import 'import_screen.dart';
+import 'history_tab.dart';
 import 'learned_screen.dart';
 import 'mail_screen.dart';
 import 'question_card.dart';
 import 'settings_screen.dart';
 import 'share_screen.dart';
 import 'setup_screen.dart';
+import 'sources_tab.dart';
 import 'update_screen.dart';
 
 /// After how long a new export is suggested.
@@ -68,6 +73,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   var _tab = 0;
 
+  /// Of the first tab: the radar, the week or what is done.
+  var _view = 0;
+
+  void _go(int tab) {
+    if (tab != _tab) Touch.pick();
+    setState(() {
+      // A tap on the tab one is in leads back to its start.
+      if (tab == 0 && _tab == 0) _view = 0;
+      _tab = tab;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final radar = RadarScope.of(context);
@@ -77,14 +94,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         radar.important.isEmpty &&
         radar.unsure.isEmpty;
     final isFirst = isEmpty && radar.questions.isEmpty;
-    final tab = isFirst || !radar.isReady ? 0 : _tab;
+    final tab = radar.isReady ? _tab : 0;
+    final view = tab == 0 && radar.isReady && !isFirst ? _view : 0;
     final news = radar.important.length + radar.unsure.length;
-    final isRadar = tab == 0 && radar.isReady;
+    final isRadar = tab == 0 && view == 0 && radar.isReady;
+    final ground = isRadar || tab == 2 || tab == 4
+        ? Hues.pine
+        : tab == 3
+        ? Hues.night
+        : null;
     final coming = radar.isReady ? comingUp(radar) : const <Deadline>[];
     return PopScope(
-      canPop: tab == 0,
+      canPop: tab == 0 && view == 0,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) setState(() => _tab = 0);
+        if (!didPop) setState(() => _tab = _view = 0);
       },
       child: Scaffold(
         appBar: AppBar(
@@ -93,23 +116,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             child: Text(
               isRadar && coming.isNotEmpty
                   ? '${coming.length} on your radar'
-                  : const ['Your radar', 'Your week', 'Notices', 'Done'][tab],
+                  : tab == 0
+                  ? const ['Your radar', 'Your week', 'Done'][view]
+                  : const ['Notices', 'History', 'Alarms', 'Sources'][tab - 1],
             ),
           ),
-          backgroundColor: isRadar ? Hues.pine : null,
-          foregroundColor: isRadar ? Colors.white : null,
-          titleTextStyle: isRadar
+          backgroundColor: ground,
+          foregroundColor: ground == null ? null : Colors.white,
+          titleTextStyle: ground != null
               ? Theme.of(context).appBarTheme.titleTextStyle
                     ?.copyWith(color: Colors.white)
               : null,
           actions: [
-            if (tab == 1 && ShareScreen.groupsOf(radar).isNotEmpty)
+            if (view == 1 && ShareScreen.groupsOf(radar).isNotEmpty)
               IconButton(
                 onPressed: () => _open(const ShareScreen()),
                 tooltip: 'Share with class',
                 icon: const Icon(Icons.share_outlined),
               ),
-            if (!isEmpty)
+            if (tab == 2)
+              IconButton(
+                onPressed: () => _open(const PastSearch()),
+                tooltip: 'Search the history',
+                icon: const Icon(Icons.search),
+              ),
+            if (!isEmpty && (tab == 0 || tab == 4))
               IconButton(
                 onPressed: () => _open(const ImportScreen()),
                 tooltip: 'Import chat',
@@ -122,31 +153,37 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
             const SizedBox(width: 4),
           ],
+          bottom: tab > 0 || isFirst || !radar.isReady
+              ? null
+              : PreferredSize(
+                  preferredSize: const Size.fromHeight(62),
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: BarViews(
+                      names: const ['Radar', 'Week', 'Done'],
+                      chosen: view,
+                      isOnPine: isRadar,
+                      onChosen: (i) => setState(() => _view = i),
+                    ),
+                  ),
+                ),
         ),
-        floatingActionButton: isEmpty || tab > 1
+        floatingActionButton: isEmpty || tab > 0 || view > 1
             ? null
             : FloatingActionButton.extended(
                 onPressed: () => _open(const DueScreen()),
                 icon: const Icon(Icons.add),
                 label: const Text('Add'),
               ),
-        bottomNavigationBar: isFirst || !radar.isReady
+        bottomNavigationBar: !radar.isReady
             ? null
             : NavigationBar(
                 selectedIndex: tab,
-                onDestinationSelected: (i) {
-                  if (i != _tab) Touch.pick();
-                  setState(() => _tab = i);
-                },
+                onDestinationSelected: _go,
                 destinations: [
                   const NavigationDestination(
                     icon: Icon(Icons.radar),
                     label: 'Radar',
-                  ),
-                  const NavigationDestination(
-                    icon: Icon(Icons.calendar_view_week_outlined),
-                    selectedIcon: Icon(Icons.calendar_view_week),
-                    label: 'Week',
                   ),
                   NavigationDestination(
                     icon: Badge.count(
@@ -162,15 +199,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     label: 'Notices',
                   ),
                   const NavigationDestination(
-                    icon: Icon(Icons.check_circle_outline),
-                    selectedIcon: Icon(Icons.check_circle),
-                    label: 'Done',
+                    icon: Icon(Icons.history),
+                    label: 'History',
+                  ),
+                  const NavigationDestination(
+                    icon: Icon(Icons.alarm),
+                    label: 'Alarms',
+                  ),
+                  const NavigationDestination(
+                    icon: Icon(Icons.hub_outlined),
+                    selectedIcon: Icon(Icons.hub),
+                    label: 'Sources',
                   ),
                 ],
               ),
         body: !radar.isReady
             ? const _Loading()
-            : isFirst
+            : isFirst && tab == 0
             ? _Empty(
                 notes: _notes(radar),
                 chats: radar.chats,
@@ -180,22 +225,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ? null
                     : () => _open(const SetupScreen()),
               )
-            : switch (tab) {
-                0 => _Home(
+            : switch ((tab, view)) {
+                (0, 0) => _Home(
                   key: const PageStorageKey('radar'),
                   coming: coming,
                   notes: _notes(radar),
                   onQuestions: () => _open(const QuestionsScreen()),
-                  onWeek: () => setState(() => _tab = 1),
+                  onWeek: () => setState(() => _view = 1),
+                  onHistory: () => _go(2),
                 ),
-                1 => const _Due(key: PageStorageKey('due')),
-                2 => NewsList(
+                (0, 1) => const _Due(key: PageStorageKey('due')),
+                (0, _) => const _Past(key: PageStorageKey('past')),
+                (1, _) => NewsList(
                   key: const PageStorageKey('news'),
                   onUnsure: () => _open(const NotSureScreen()),
                   onMail: () => _open(const MailScreen()),
                   onLeftOut: () => _open(const LeftOutScreen()),
                 ),
-                _ => const _Past(key: PageStorageKey('past')),
+                (2, _) => const HistoryTab(),
+                (3, _) => const AlarmsTab(key: PageStorageKey('alarms')),
+                _ => SourcesTab(
+                  key: const PageStorageKey('sources'),
+                  listed: coming.length,
+                ),
               },
       ),
     );
@@ -226,12 +278,14 @@ class _Home extends StatelessWidget {
   final Widget notes;
   final VoidCallback onQuestions;
   final VoidCallback onWeek;
+  final VoidCallback onHistory;
 
   const _Home({
     required this.coming,
     required this.notes,
     required this.onQuestions,
     required this.onWeek,
+    required this.onHistory,
     super.key,
   });
 
@@ -334,6 +388,7 @@ class _Home extends StatelessWidget {
               ),
             ),
         ],
+        _Unopened(onHistory),
         if (missed.isNotEmpty) _Missed(missed),
         const SizedBox(height: 96),
       ],
@@ -612,6 +667,70 @@ class _DueState extends State<_Due> {
           ],
         ],
       ],
+    );
+  }
+}
+
+/// The way to the notifications that were swept away unopened.
+class _Unopened extends StatefulWidget {
+  final VoidCallback onOpen;
+
+  const _Unopened(this.onOpen);
+
+  @override
+  State<_Unopened> createState() => _UnopenedState();
+}
+
+class _UnopenedState extends State<_Unopened> with WidgetsBindingObserver {
+  List<Past> _all = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance
+      ..addObserver(this)
+      ..addPostFrameCallback((_) => _load());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
+  }
+
+  Future<void> _load() async {
+    if (!mounted) return;
+    final all = await RadarScope.of(context).missedPast();
+    if (mounted) setState(() => _all = all);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_all.isEmpty) return const SizedBox.shrink();
+    final names = {for (final p in _all) p.title}.toList();
+    final more = names.length - 2;
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Panel(
+        children: [
+          ListTile(
+            leading: const Sign(Icons.history, hue: Hues.sun),
+            title: Text('${count(_all.length, 'notification')} not opened'),
+            subtitle: Text(
+              more > 0
+                  ? '${names.take(2).join(', ')} and $more more'
+                  : names.join(' and '),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: widget.onOpen,
+          ),
+        ],
+      ),
     );
   }
 }

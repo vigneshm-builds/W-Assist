@@ -1,26 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../core/apps.dart';
-import '../core/mail.dart';
 import '../core/radar.dart';
-import '../core/reminders.dart';
 import '../core/style.dart';
 import '../core/wording.dart';
 import '../data/phone.dart';
-import '../data/radar_store.dart';
 import '../ui/panel.dart';
 import '../ui/scope.dart';
 import '../ui/theme.dart';
 import '../ui/touch.dart';
-import 'apps_screen.dart';
 import 'backup.dart';
 import 'calendar_screen.dart';
-import 'learned_screen.dart';
-import 'mail_screen.dart';
+import 'history_tab.dart';
 import 'setup_screen.dart';
-import 'subjects_screen.dart';
 import 'update_screen.dart';
-import 'wake_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -29,60 +21,16 @@ class SettingsScreen extends StatelessWidget {
       Navigator.of(context)
           .push(MaterialPageRoute<void>(builder: (_) => screen));
 
-  Future<bool> _confirm(
-    BuildContext context, {
-    required String title,
-    required String text,
-    required String action,
-  }) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(title),
-          content: SingleChildScrollView(child: Text(text)),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Keep'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              style: TextButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.error,
-              ),
-              child: Text(action),
-            ),
-          ],
-        ),
-      ) ??
-      false;
-
-  Future<void> _remove(BuildContext context, Group group) async {
-    final radar = RadarScope.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    final isSure = await _confirm(
-      context,
-      title: 'Remove ${group.name}?',
-      text:
-          'Its messages and deadlines are deleted from this app. The chat in '
-          'WhatsApp stays as it is.',
-      action: 'Remove',
-    );
-    if (!isSure) return;
-    await radar.removeGroup(group);
-    showDone(messenger, '${group.name} was removed');
-  }
-
   Future<void> _deleteAll(BuildContext context) async {
     final radar = RadarScope.of(context);
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    final isSure = await _confirm(
+    final isSure = await confirm(
       context,
       title: 'Delete all data?',
       text:
           'Every message, mail, deadline, group, subject and setting in this app is '
-          'deleted, and all reminders with them. This cannot be undone. Your '
+          'deleted, with the reminders and the notification history. This cannot be undone. Your '
           'chats in WhatsApp and the mails in your mail app stay as they are.',
       action: 'Delete all',
     );
@@ -142,104 +90,8 @@ class SettingsScreen extends StatelessWidget {
               ),
             ],
           ),
-          const PanelHeading('Apps to read'),
-          Panel(
-            children: [
-              ListTile(
-                leading: const Sign(Icons.apps),
-                title: const Text('Choose the apps'),
-                subtitle: Text(
-                  radar.readApps.isEmpty
-                      ? 'None'
-                      : {
-                          for (final a in radar.readApps)
-                            isWhatsApp(a) ? 'WhatsApp' : mailAppName(a),
-                        }.join(', '),
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _open(context, const AppsScreen()),
-              ),
-            ],
-          ),
-          const PanelHeading('Important people'),
-          Panel(
-            children: [
-              ListTile(
-                leading: const Sign(Icons.alarm, hue: Hues.coral),
-                title: const Text('Wake me for'),
-                subtitle: Text(
-                  radar.wakes.isEmpty
-                      ? 'Ring or vibrate when they write'
-                      : radar.wakes.map((w) => w.title).join(', '),
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _open(context, const WakeScreen()),
-              ),
-            ],
-          ),
-          const PanelHeading('Groups'),
-          Panel(
-            indent: 74,
-            children: [
-              for (final group in radar.chats)
-                ListTile(
-                  leading: const Sign(Icons.chat_outlined),
-                  title: Text(group.name),
-                  subtitle: Text(
-                    !radar.isAppRead(group)
-                        ? 'Its app is turned off'
-                        : radar.isRead(group)
-                        ? 'New messages are kept'
-                        : 'New messages are not kept',
-                  ),
-                  trailing: IconButton(
-                    onPressed: () => _remove(context, group),
-                    tooltip: 'Remove ${group.name}',
-                    icon: const Icon(Icons.delete_outline),
-                  ),
-                ),
-              ListTile(
-                leading: const Sign(Icons.playlist_add_check, hue: Hues.sun),
-                title: const Text('Choose the groups to read'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _open(context, const GroupsScreen()),
-              ),
-              ListTile(
-                leading: const Sign(Icons.menu_book_outlined, hue: Hues.sun),
-                title: const Text('Your subjects'),
-                subtitle: radar.subjects.isEmpty
-                    ? const Text('None yet')
-                    : Text(radar.subjects.map((s) => s.name).join(', ')),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _open(context, const SubjectsScreen()),
-              ),
-            ],
-          ),
-          const PanelHeading('Mails and other apps'),
-          Panel(
-            indent: 74,
-            children: [
-              ListTile(
-                leading: const Sign(Icons.mail_outline, hue: Hues.coral),
-                title: const Text('What was listed and left out'),
-                subtitle: Text(
-                  radar.mailApps.isEmpty
-                      ? 'Off'
-                      : radar.mailApps.map(mailAppName).join(', '),
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _open(context, const MailScreen()),
-              ),
-              ListTile(
-                leading: const Sign(Icons.school_outlined),
-                title: const Text('What the app learned'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _open(context, const LearnedScreen()),
-              ),
-            ],
-          ),
-          const PanelHeading('When to remind'),
-          const Panel(children: [_Times()]),
+          const PanelHeading('Notification history'),
+          const _History(),
           const PanelHeading('Calendar'),
           Panel(
             indent: 74,
@@ -457,143 +309,77 @@ class _Check extends StatelessWidget {
   }
 }
 
-/// The three reminder times, each of which can be turned off.
-class _Times extends StatelessWidget {
-  const _Times();
+/// Whether the notifications of all apps are kept, how long and of which.
+class _History extends StatefulWidget {
+  const _History();
+
+  @override
+  State<_History> createState() => _HistoryState();
+}
+
+class _HistoryState extends State<_History> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) RadarScope.of(context).past.load();
+    });
+  }
+
+  Future<void> _set(bool isOn) async {
+    final book = RadarScope.of(context).past;
+    if (!isOn) {
+      final isSure = await confirm(
+        context,
+        title: 'Turn the history off?',
+        text: 'All notifications that were kept are deleted from this app.',
+        action: 'Turn off',
+      );
+      if (!isSure) return;
+    }
+    await book.choose(isOn: isOn);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final radar = RadarScope.of(context);
-    final times = radar.times;
-
-    Future<void> pick(int minute, ReminderTimes Function(int) set) async {
-      final time = await showTimePicker(
-        context: context,
-        initialTime: TimeOfDay(hour: minute ~/ 60, minute: minute % 60),
-      );
-      if (time != null) {
-        await radar.setTimes(set(time.hour * 60 + time.minute));
-      }
-    }
-
-    ReminderTimes change({
-      int? Function()? evening,
-      int? Function()? hours,
-      int? Function()? morning,
-      bool? isOneSummary,
-      bool? isEarly,
-    }) => ReminderTimes(
-      evening: evening == null ? times.evening : evening(),
-      hoursBefore: hours == null ? times.hoursBefore : hours(),
-      morning: morning == null ? times.morning : morning(),
-      isOneSummary: isOneSummary ?? times.isOneSummary,
-      isEarly: isEarly ?? times.isEarly,
-    );
-
-    const usual = ReminderTimes();
-    return Column(
-      children: [
-        SwitchRow(
-          title: const Text('Earlier for exams and projects'),
-          subtitle: Text(
-            'Also a week and 3 days before, ${timeInWords(times.early)}. '
-            'Vivas, practicals, seminars and presentations too.',
-          ),
-          value: times.isEarly,
-          onChanged: (on) => radar.setTimes(change(isEarly: on)),
-        ),
-        _Time(
-          title: 'The evening before',
-          value: times.evening == null ? 'Off' : timeInWords(times.evening!),
-          isOn: times.evening != null,
-          onSwitch: (on) =>
-              radar.setTimes(change(evening: () => on ? usual.evening : null)),
-          onTap: () =>
-              pick(times.evening!, (minute) => change(evening: () => minute)),
-        ),
-        if (times.evening != null)
+    final book = RadarScope.of(context).past;
+    return ListenableBuilder(
+      listenable: book,
+      builder: (context, _) => Panel(
+        children: [
           SwitchRow(
-            title: const Text('All of an evening in one'),
-            subtitle: const Text(
-              'What is due tomorrow and the mails to check, in one '
-              'notification.',
+            title: const Text('Keep all notifications'),
+            subtitle: Text(
+              book.isOn
+                  ? 'Deleted by themselves after ${book.choice.days} days'
+                  : 'Off. Only what you chose is read',
             ),
-            value: times.isOneSummary,
-            onChanged: (on) => radar.setTimes(change(isOneSummary: on)),
+            value: book.isOn,
+            onChanged: _set,
           ),
-        _Time(
-          title: 'Before it is due, when there is a time',
-          value: times.hoursBefore == null
-              ? 'Off'
-              : '${count(times.hoursBefore!, 'hour')} before',
-          isOn: times.hoursBefore != null,
-          onSwitch: (on) => radar.setTimes(
-            change(hours: () => on ? usual.hoursBefore : null),
-          ),
-          onTap: () async {
-            final hours = await showDialog<int>(
-              context: context,
-              builder: (context) => SimpleDialog(
-                title: const Text('How long before?'),
-                children: [
-                  for (final hours in const [1, 2, 3, 4, 6, 12])
-                    SimpleDialogOption(
-                      onPressed: () => Navigator.of(context).pop(hours),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 24,
-                        vertical: 14,
-                      ),
-                      child: Text(count(hours, 'hour')),
-                    ),
-                ],
+          if (book.isOn) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+              child: DaysChoice(
+                days: book.choice.days,
+                onChanged: (days) => book.choose(days: days),
               ),
-            );
-            if (hours != null) await radar.setTimes(change(hours: () => hours));
-          },
-        ),
-        _Time(
-          title: 'On the day, when there is no time',
-          value: times.morning == null ? 'Off' : timeInWords(times.morning!),
-          isOn: times.morning != null,
-          onSwitch: (on) =>
-              radar.setTimes(change(morning: () => on ? usual.morning : null)),
-          onTap: () =>
-              pick(times.morning!, (minute) => change(morning: () => minute)),
-        ),
-      ],
+            ),
+            ListTile(
+              title: const Text('Leave some apps out'),
+              subtitle: Text(
+                book.choice.off.isEmpty
+                    ? 'None left out'
+                    : '${count(book.choice.off.length, 'app')} left out',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute<void>(builder: (_) => const PastApps())),
+            ),
+          ],
+        ],
+      ),
     );
   }
-}
-
-class _Time extends StatelessWidget {
-  final String title;
-  final String value;
-  final bool isOn;
-  final ValueChanged<bool> onSwitch;
-  final VoidCallback onTap;
-
-  const _Time({
-    required this.title,
-    required this.value,
-    required this.isOn,
-    required this.onSwitch,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) => ListTile(
-    title: Text(title),
-    subtitle: Text(value),
-    onTap: isOn ? onTap : null,
-    trailing: Semantics(
-      label: title,
-      child: Switch(
-        value: isOn,
-        onChanged: (on) {
-          Touch.pick();
-          onSwitch(on);
-        },
-      ),
-    ),
-  );
 }

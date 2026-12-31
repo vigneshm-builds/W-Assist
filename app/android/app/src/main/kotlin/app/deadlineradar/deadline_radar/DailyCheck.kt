@@ -10,14 +10,23 @@ import android.os.Looper
 
 /**
  * Once a day, and after a restart, an update or a new time zone: sets the next
- * reminders and sees whether reading still works.
+ * reminders and sees whether reading still works. Every two hours it also looks
+ * for a new version of the app, when the phone is awake anyway.
  */
 class DailyCheck : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in actions) return
-        plan(context)
-        Alarms.plan(context)
-        NextWidget.draw(context)
+        if (intent.action != LOOK) {
+            plan(context)
+            Alarms.plan(context)
+            NextWidget.draw(context)
+        }
+        val history = History.of(context)
+        try {
+            if (history.isOn) history.tidy()
+        } catch (_: RuntimeException) {
+            // Tried again in two hours.
+        }
         val pending = goAsync()
         var isOpen = true
         val finish = {
@@ -33,20 +42,24 @@ class DailyCheck : BroadcastReceiver() {
 
     companion object {
         private const val DAILY = "app.deadlineradar.deadline_radar.DAILY"
+        private const val LOOK = "app.deadlineradar.deadline_radar.LOOK"
+        private const val LOOK_EVERY = 2 * AlarmManager.INTERVAL_HOUR
         private val actions = setOf(
-            DAILY, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
+            DAILY, LOOK, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
             Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED,
         )
 
         fun plan(context: Context) {
-            val alarm = PendingIntent.getBroadcast(
-                context, 0, Intent(context, DailyCheck::class.java).setAction(DAILY),
+            fun alarm(action: String) = PendingIntent.getBroadcast(
+                context, 0, Intent(context, DailyCheck::class.java).setAction(action),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).setInexactRepeating(
-                AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + AlarmManager.INTERVAL_HALF_DAY,
-                AlarmManager.INTERVAL_DAY, alarm,
+            val now = System.currentTimeMillis()
+            val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            alarms.setInexactRepeating(
+                AlarmManager.RTC_WAKEUP, now + AlarmManager.INTERVAL_HALF_DAY, AlarmManager.INTERVAL_DAY, alarm(DAILY),
             )
+            alarms.setInexactRepeating(AlarmManager.RTC, now + LOOK_EVERY, LOOK_EVERY, alarm(LOOK))
         }
     }
 }

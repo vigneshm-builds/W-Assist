@@ -15,7 +15,10 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import java.util.concurrent.Executors
 
-/** Keeps what the chosen groups, mail accounts and other apps say. All others are dropped here, unread. */
+/**
+ * Keeps what the chosen groups, mail accounts and other apps say. All others are
+ * dropped here, unread, unless the student turned the history on.
+ */
 class WhatsAppListener : NotificationListenerService() {
     override fun onListenerConnected() {
         running = this
@@ -32,6 +35,13 @@ class WhatsAppListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        history { keep(sbn) }
+        if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) {
+            // Some apps send only the line of a group.
+            later.postDelayed({
+                if (running === this && isAlone(sbn)) history { keep(sbn, isLoneSummary = true) }
+            }, 5000)
+        }
         wake(sbn, isLoneSummary = false)
         if (read(sbn, isSettled = false)) Updater.start(this)
         // The mails of a summary may come after it. Without any it is read itself.
@@ -47,6 +57,21 @@ class WhatsAppListener : NotificationListenerService() {
     }
 
     /** Whatever goes wrong here, the message is still read. */
+    private fun history(work: History.() -> Unit) = try {
+        History.of(this).work()
+    } catch (e: RuntimeException) {
+        Log.i("DeadlineRadar", "history: ${e.javaClass.simpleName}")
+        Unit
+    }
+
+    /** Still there, with no notification beside it. */
+    private fun isAlone(summary: StatusBarNotification): Boolean = try {
+        activeNotifications.orEmpty().any { it.key == summary.key } && !hasMails(summary)
+    } catch (_: SecurityException) {
+        false
+    }
+
+    /** Whatever goes wrong here, the message is still read. */
     private fun wake(sbn: StatusBarNotification, isLoneSummary: Boolean) = try {
         Waking.hear(this, sbn, isLoneSummary)
     } catch (e: RuntimeException) {
@@ -56,6 +81,7 @@ class WhatsAppListener : NotificationListenerService() {
 
     /** "Done" on a reminder is stored without the app. The widget has to learn of it. */
     override fun onNotificationRemoved(sbn: StatusBarNotification, ranking: RankingMap?, reason: Int) {
+        history { removed(sbn, reason) }
         val isReminder = sbn.packageName == packageName && sbn.id ushr 28 == 0
         if (!isReminder || reason != REASON_APP_CANCEL || !NextWidget.isUsed(this)) return
         later.removeCallbacksAndMessages(packageName)
@@ -79,6 +105,10 @@ class WhatsAppListener : NotificationListenerService() {
             activeNotifications.orEmpty()
         } catch (_: SecurityException) {
             return
+        }
+        history {
+            compare(waiting.map { it.key }.toSet())
+            for (sbn in waiting) keep(sbn)
         }
         if (waiting.count { read(it, isSettled = true) } > 0) Updater.start(this)
     }

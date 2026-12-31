@@ -88,6 +88,9 @@ Future<void> updateInBackground() async {
     await radar.load();
     await radar.synced;
     await radar.warnIfStopped();
+    final updates = Updates(store: radar.store, phone: phone);
+    await updates.open();
+    await updates.tell(radar.notices!.alerts);
     await radar.store.close();
   } finally {
     // What failed stays in the inbox or the queue for the next time.

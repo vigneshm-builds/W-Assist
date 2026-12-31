@@ -1,13 +1,16 @@
-/// Finds, loads and installs a new version of this app.
+/// Finds, announces, loads and installs a new version of this app.
 library;
 
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../data/alerts.dart';
 import '../data/phone.dart';
 import '../data/radar_store.dart';
 import '../data/releases.dart';
+import 'notices.dart';
+import 'reminders.dart';
 
 class Updates extends ChangeNotifier {
   final RadarStore _store;
@@ -22,7 +25,8 @@ class Updates extends ChangeNotifier {
     this._clock = DateTime.now,
   }) : _releases = releases ?? Releases();
 
-  static const _pause = Duration(hours: 20);
+  /// A little less than the pause between two looks in the background.
+  static const _pause = Duration(minutes: 100);
 
   /// This version of the app.
   String get name => _own?.name ?? '';
@@ -70,18 +74,48 @@ class Updates extends ChangeNotifier {
     _isLoaded = _found != null && await Releases.isWhole(_found!, _file);
   }
 
-  /// Called when the app is opened. Looks at most once a day.
+  /// Called when the app is opened, and from time to time while it is not.
   Future<void> open() async {
     try {
       await _start();
       if (!_isOn) return;
+      // "Later" may have been pressed on the notification.
+      _putOff = await _store.setting('update-later') as int?;
       final last = await _store.setting('update-asked') as int? ?? 0;
       final since = _clock().millisecondsSinceEpoch - last;
       if (since >= 0 && since < _pause.inMilliseconds) return;
       await look();
     } catch (_) {
-      // Tomorrow is another day. Only who asks is told why.
+      // It tries again next time. Only who asks is told why.
     }
+  }
+
+  static final _noticeId = noticeId(NoticeKind.update, 'update');
+
+  /// Says that a new version is there, once for each.
+  Future<void> tell(Alerts alerts) async {
+    await _start();
+    final told = await _store.setting('update-told') as int?;
+    final version = _found;
+    if (version == null) {
+      if (told == null) return;
+      // It was installed. The notification may still be there.
+      await alerts.cancel(_noticeId);
+      return _store.setSetting('update-told', null);
+    }
+    if (!_isOn || isPutOff || told == version.code) return;
+    if (!await alerts.isAllowed()) return;
+    final news = version.notes.split('\n').first;
+    await alerts.showNotice(
+      Notice(
+        id: _noticeId,
+        kind: NoticeKind.update,
+        title: 'Version ${version.name} of Deadline Radar is here',
+        body: news.isEmpty ? 'Tap to see what is new.' : news,
+        payload: {'open': 'update', 'update': version.code},
+      ),
+    );
+    await _store.setSetting('update-told', version.code);
   }
 
   /// Looks now. Throws an [UpdateException] when it cannot.

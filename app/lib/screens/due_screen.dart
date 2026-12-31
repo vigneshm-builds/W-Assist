@@ -11,14 +11,19 @@ import 'wrong_screens.dart';
 class DueScreen extends StatefulWidget {
   final Deadline? deadline;
 
-  const DueScreen({this.deadline, super.key});
+  /// What a new one is called at first.
+  final String? title;
+
+  const DueScreen({this.deadline, this.title, super.key});
 
   @override
   State<DueScreen> createState() => _DueScreenState();
 }
 
 class _DueScreenState extends State<DueScreen> {
-  late final _title = TextEditingController(text: widget.deadline?.title);
+  late final _title = TextEditingController(
+    text: widget.deadline?.title ?? widget.title,
+  );
   late DateTime? _day = widget.deadline?.due.day;
   late int? _minute = widget.deadline?.due.minuteOfDay;
   String? _groupId;

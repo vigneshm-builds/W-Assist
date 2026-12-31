@@ -1,6 +1,7 @@
 import 'package:deadline_radar/core/alarms.dart';
 import 'package:deadline_radar/core/wake.dart';
 import 'package:deadline_radar/core/notices.dart';
+import 'package:deadline_radar/core/past.dart';
 import 'package:deadline_radar/core/radar.dart';
 import 'package:deadline_radar/core/reminders.dart';
 import 'package:deadline_radar/data/alerts.dart';
@@ -149,6 +150,59 @@ class FakePhone extends Phone {
     read = apps;
     this.off = off;
   }
+
+  PastChoice history = PastBook.nothing;
+  final kept = <Past>[];
+
+  /// A notification that went into the history.
+  void keep(
+    String text,
+    DateTime at, {
+    String app = 'com.whatsapp',
+    String appName = 'WhatsApp',
+    String title = 'CSE-B',
+    PastState state = PastState.swept,
+  }) => kept.add(
+    Past(
+      id: kept.length + 1,
+      tag: '$app $title',
+      app: app,
+      appName: appName,
+      title: title,
+      text: text,
+      at: at,
+      state: state,
+    ),
+  );
+
+  List<Past> _newest(bool Function(Past) isMeant) =>
+      kept.where(isMeant).toList()..sort((a, b) => b.at.compareTo(a.at));
+
+  @override
+  Future<PastChoice> pastChoice() async => history;
+
+  @override
+  Future<void> setPastChoice({
+    required bool isOn,
+    required int days,
+    required Set<String> off,
+  }) async {
+    history = (isOn: isOn, days: days, off: off, first: history.first);
+    if (!isOn) kept.clear();
+  }
+
+  @override
+  Future<List<Past>> past(DateTime from, DateTime to) async =>
+      _newest((p) => !p.at.isBefore(from) && p.at.isBefore(to));
+
+  @override
+  Future<List<Past>> findPast(String words) async => _newest(
+    (p) => '${p.title} ${p.text}'.toLowerCase().contains(words.toLowerCase()),
+  );
+
+  @override
+  Future<void> deletePast(List<int> ids) async =>
+      kept.removeWhere((p) => ids.contains(p.id));
 
   List<Wake> wakes = [];
 

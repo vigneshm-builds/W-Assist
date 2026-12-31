@@ -124,8 +124,9 @@ class _SetupScreenState extends State<SetupScreen> {
             _Step.apps => [
               const _Title('What should it listen to?'),
               const _Text(
-                'Only the apps you light up. All others are dropped unread, '
-                'and you can change this any time in the settings.',
+                'Only the apps you light up. All others are dropped unread. '
+                'You can change this any time under Sources, and turn on '
+                'History to keep the notifications of all apps for a week.',
               ),
               const SizedBox(height: 4),
               AppsGrid(chosen: _picked!, onChanged: _pick),

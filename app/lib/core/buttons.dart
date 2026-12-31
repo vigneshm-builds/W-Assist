@@ -7,13 +7,19 @@ import '../data/alerts.dart';
 import '../data/radar_store.dart';
 import 'reminders.dart';
 
-/// Carries out "Done" or "Remind me in 1 hour".
+/// Carries out "Done", "Remind me in 1 hour" or "Later" for a new version.
 Future<void> pressButton(
   Tapped tapped, {
   required RadarStore store,
   required Alerts alerts,
   required DateTime now,
 }) async {
+  if (tapped.payload['update'] case final int version) {
+    if (tapped.action == laterAction) {
+      await store.setSetting('update-later', version);
+    }
+    return;
+  }
   final deadline = tapped.payload['deadline'] as String?;
   final group = tapped.payload['group'] as String?;
   if (deadline == null || group == null) return;

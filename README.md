@@ -6,9 +6,13 @@ English and Tanglish.
 
 - Reads new messages by itself from the groups you choose, and important mails.
 - You choose the apps it reads: WhatsApp, Instagram, mail, or any other. What is
-  off is dropped unread, except to look for whom you chose to be woken for.
+  off is dropped unread, except to look for whom you chose to be woken for, and
+  to keep the history if you turn it on.
+- History, off until you turn it on: the notifications of all apps, by time and
+  by app, to find what you missed. It stays on the phone and is deleted after 7
+  days, or 30 if you choose so. One-time codes it recognises are not kept.
 - Important people, mails or words can wake you: they ring, vibrate or both.
-  Nothing of such a message is kept or shown on the lock screen.
+  Nothing of such a message is shown on the lock screen.
 - An alarm for a deadline you must not miss, only when you set one: it rings or
   just vibrates until you stop it.
 - Light and dark look.
@@ -53,7 +57,7 @@ flutter build apk --release --target-platform android-arm,android-arm64
 2. Commit and push to `main`.
 3. `bash tool/release.sh "What is new, a line each"`
 
-The script tests, builds and publishes. Every phone is told within a day of
-opening the app. It needs `app/android/key.properties` with the key that every
+The script tests, builds and publishes. Every phone looks about every two
+hours and tells its owner. It needs `app/android/key.properties` with the key that every
 version is signed with. **Keep a copy of the key and its password somewhere
 safe.** Without it no phone can update again. It is never in git.

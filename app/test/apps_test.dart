@@ -50,8 +50,7 @@ void main() {
       ('OS record submission on 8 Jan 5 pm', at(4, 9), 'Priya'),
     ], phone: phone);
     expect(phone.groups, isNotEmpty);
-    await tester.tap(find.byTooltip('Settings'));
-    await settle(tester);
+    await openTab(tester, 'Sources');
     await tapText(tester, 'Choose the apps');
     await tapText(tester, 'Gmail');
     expect(phone.read, {_gmail});
@@ -71,8 +70,7 @@ void main() {
     final radar = await openApp(tester, [
       ('OS record submission on 8 Jan 5 pm', at(4, 9), 'Priya'),
     ], phone: phone);
-    await tester.tap(find.byTooltip('Settings'));
-    await settle(tester);
+    await openTab(tester, 'Sources');
     await tapText(tester, 'Choose the apps');
     expect(find.text('The groups you choose'), findsNWidgets(2));
     await tapText(tester, 'WhatsApp Business');
@@ -125,8 +123,7 @@ void main() {
       ('OS record submission on 8 Jan 5 pm', at(4, 9), 'Priya'),
     ], phone: phone);
     await radar.setApp((id: 'org.b', name: 'Beta'), true);
-    await tester.tap(find.byTooltip('Settings'));
-    await settle(tester);
+    await openTab(tester, 'Sources');
     await tapText(tester, 'Choose the apps');
     expect(find.byType(Image), findsOneWidget);
     await radar.setApp((id: 'org.a', name: 'Alpha'), true);
@@ -145,8 +142,7 @@ void main() {
     final radar = await openApp(tester, [
       ('OS record submission on 8 Jan 5 pm', at(4, 9), 'Priya'),
     ], phone: phone);
-    await tester.tap(find.byTooltip('Settings'));
-    await settle(tester);
+    await openTab(tester, 'Sources');
     await tapText(tester, 'Choose the groups to read');
     expect(find.text('Coding club'), findsNothing);
     await tester.pageBack();
