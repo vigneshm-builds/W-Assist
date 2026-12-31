@@ -158,7 +158,14 @@ class Subject {
 
 enum DeadlineStatus { open, cancelled, dismissed }
 
-enum DeadlineFlag { checkDate, postponedNoDate, sourceDeleted }
+enum DeadlineFlag {
+  checkDate,
+  postponedNoDate,
+  sourceDeleted,
+
+  /// Only talk that names a day: once over, nothing was missed.
+  casual,
+}
 
 /// One thing a message or the student did to a deadline.
 class HistoryEntry {

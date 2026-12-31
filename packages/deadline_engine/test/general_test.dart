@@ -12,6 +12,7 @@ void main() {
     String group = 'g',
     List<String>? from,
     Map<String, SenderRule> senders = const {},
+    Learned learned = Learned.nothing,
   }) => replayAll(
     messages: [
       for (final (i, text) in texts.indexed)
@@ -30,6 +31,7 @@ void main() {
     subjects: const [],
     lexicon: lexicon,
     senders: senders,
+    learned: learned,
   );
 
   String line(Deadline d) => [
@@ -77,23 +79,321 @@ void main() {
     }
   });
 
-  test('talk in a chat is left out', () {
+  test('a question, and what is over or has no day, is no deadline', () {
     for (final text in [
       'When is the interview?',
-      'I have an interview tomorrow',
-      'my bus leaves at 5 pm',
-      'I think there is a workshop on 6 Jan',
-      'Sale ends 31 Jan! 50% off',
-      'See you on Friday',
-      'the meeting was good yesterday',
-      'lets have a meeting tomorrow',
-      'if the trip is on 9 Jan I will come',
-      'good morning everyone',
       'Is tomorrow a holiday',
+      'the meeting was good yesterday',
+      'good morning everyone',
       'interview went well',
+      'Interview went well today',
+      'OA was hard',
+      'Score was 10:30',
+      'See https://x.example/14-01-2027/a',
     ]) {
       expect(list(read([text])), isEmpty, reason: text);
     }
+  });
+
+  test('whatever names a coming day or time is a deadline', () {
+    for (final (text, expected) in [
+      ('See you on Friday', 'See you | 8'),
+      ('Treat on Friday', 'Treat | 8'),
+      ('Ravi birthday on 9 Jan', 'Ravi birthday | 9'),
+      ('Dance practice 14 Jan', 'Dance practice | 14'),
+      ('I have an interview tomorrow', 'I have an interview | 5'),
+      ('Lunch at 1 pm tomorrow', 'Lunch | 5 | 13'),
+      ('Lunch at 1 pm', 'Lunch | 4 | 13'),
+      ('Sale ends 31 Jan! 50% off', 'Sale ends! 50% off | 31'),
+      ('Apply for Nimbus before 14 Jan 5 pm', 'Apply for Nimbus | 14 | 17'),
+      ('Trip photos\n14 Jan', 'Trip photos | 14'),
+    ]) {
+      expect(list(read([text])), [expected], reason: text);
+    }
+  });
+
+  test('a guess, and a time that is over today, ask to check the date', () {
+    for (final (text, day) in [
+      ('I think there is a workshop on 6 Jan', 6),
+      ('Lunch at 8 am', 5),
+    ]) {
+      final d = read([text]).deadlines.single;
+      expect(d.due.day.day, day, reason: text);
+      expect(d.flags, contains(DeadlineFlag.checkDate), reason: text);
+    }
+  });
+
+  test('a notice over several lines is one deadline', () {
+    for (final (text, expected) in [
+      (
+        'Nimbus Controls update\nOA date 14th Jan 2027\n'
+            'Reporting time 9:00 AM sharp\nPlease bring your charger.',
+        'Nimbus Controls OA | 14 | 9',
+      ),
+      (
+        'Nimbus Controls recruitment\nDate: 14 Jan 2027\nTime: 9:30 AM\n'
+            'Venue: Main auditorium',
+        'Nimbus Controls recruitment | 14 | 9',
+      ),
+      (
+        'Placement drive - Nimbus Controls\n\nDate: 14.01.2027\n'
+            'Time: 10 am\nReporting time: 8:30 am\nVenue: Seminar hall',
+        'Placement drive - Nimbus Controls | 14 | 8',
+      ),
+      (
+        'Workshop on robotics\nDate: 14 Jan\nTime: 2 pm\nVenue: Lab 2',
+        'Workshop on robotics | 14 | 14',
+      ),
+      (
+        'Nimbus Controls\nVenue: Block 2\nTime: 9:30 AM\nDate: 14 Jan',
+        'Nimbus Controls | 14 | 9',
+      ),
+      (
+        'Guest lecture by Dr Rao\n14 Jan\n11 am\nSeminar hall',
+        'Guest lecture by Dr Rao | 14 | 11',
+      ),
+      (
+        'Blood donation camp\nWhen: 14 Jan, 10 am\nWhere: Main block',
+        'Blood donation camp | 14 | 10',
+      ),
+      (
+        'Nimbus shortlist\nInterview date 14 Jan\nReport by 8:45 AM',
+        'Nimbus Interview | 14 | 8',
+      ),
+      (
+        'Nimbus Controls\nCTC 6 LPA\nEligibility: 7 CGPA\n'
+            'Apply before 14 Jan 5 pm',
+        'Nimbus Controls: Apply | 14 | 17',
+      ),
+      (
+        'Dear students,\nNimbus Controls is visiting our campus on 14 Jan.\n'
+            'Reporting time 8 am',
+        'Nimbus Controls is visiting our campus | 14 | 8',
+      ),
+      ('Model exam\nDate: 14 Jan\nTime: 10 am', 'exam | 14 | 10'),
+    ]) {
+      final r = read([text]);
+      expect(list(r), [expected], reason: text);
+      expect(r.questions, isEmpty, reason: text);
+    }
+    expect(
+      list(
+        read(['Hackathon\nLast date: 10 Jan\nEvent date: 14 Jan\nTime: 9 am']),
+      ),
+      ['Hackathon: last date | 10', 'Hackathon | 14 | 9'],
+    );
+  });
+
+  test('the notice that was missed', () {
+    final r = replayAll(
+      messages: [
+        ChatMessage(
+          id: 'm',
+          groupId: 'g',
+          sender: 'Ravi',
+          text:
+              'Nimbus Instrumentation update\nOA date 4th Jan 2027\n'
+              'Reporting time 9:00 AM sharp\n'
+              "Please bring your Laptop with charger. Please don't use \n"
+              'Mac model Laptop.',
+          sentAt: DateTime(2026, 12, 31, 16, 16),
+          source: MessageSource.notification,
+          edited: false,
+          deleted: false,
+        ),
+      ],
+      edits: const [],
+      subjects: const [],
+      lexicon: lexicon,
+    );
+    expect(list(r), ['Nimbus Instrumentation OA | 4 | 9']);
+    expect(r.questions, isEmpty);
+  });
+
+  test('only talk is marked as such', () {
+    DeadlineFlag? flag(String text) =>
+        read([text]).deadlines.single.flags.firstOrNull;
+    expect(flag('See you on Friday'), DeadlineFlag.casual);
+    expect(flag('Apply for Nimbus before 14 Jan'), isNull);
+    expect(flag('Nimbus OA on 14 Jan'), isNull);
+    expect(
+      flag(
+        'Dear students,\nNimbus is visiting us on 14 Jan.\nReporting time 8 am',
+      ),
+      isNull,
+    );
+    expect(flag('I have an interview on 14 Jan'), isNull);
+    expect(flag('Workshop on robotics\nDate: 14 Jan\nTime: 2 pm'), isNull);
+    expect(flag('Nimbus Controls\nDate: 14 Jan\nTime: 2 pm'), isNull);
+  });
+
+  test('talk about class work that is listed adds nothing', () {
+    for (final text in [
+      'I think they may postpone DBMS assignment 2 to 15 Jan',
+      'Sir will not extend DBMS assignment 2 to 15 Jan',
+      'Not extended to 15 Jan',
+      'No extension, 15 Jan only',
+      '15 Jan is wrong',
+      'Class is not cancelled tomorrow',
+    ]) {
+      expect(list(read(['DBMS assignment 2 due 12 Jan', text])), [
+        'DBMS assignment 2 | 12',
+      ], reason: text);
+    }
+  });
+
+  test('class work that the student removed stays away', () {
+    const texts = ['DBMS quiz on 12 Jan', 'DBMS quiz on 12 Jan at 9 am'];
+    final id = read(texts).deadlines.single.id;
+    final r = read(
+      texts,
+      edits: [Dismiss(madeAt: DateTime(2027, 1, 4, 12), deadlineId: id)],
+    );
+    expect(r.deadlines.where((d) => d.status == DeadlineStatus.open), isEmpty);
+  });
+
+  test('what is listed for its day moves and goes like the rest', () {
+    for (final (then, day, status, flag) in [
+      ('Dance practice postponed', 9, 'open', DeadlineFlag.postponedNoDate),
+      ('Dance practice moved to 12 Jan', 12, 'open', null),
+      ('Dance practice cancelled', 9, 'cancelled', null),
+    ]) {
+      final d = read(['Dance practice on 9 Jan', then]).deadlines.single;
+      expect((d.due.day.day, d.status.name), (day, status), reason: then);
+      if (flag != null) expect(d.flags, contains(flag), reason: then);
+    }
+    final r = read(['Physics seminar on 9 Jan', 'Physics seminar postponed']);
+    expect(r.deadlines.single.flags, contains(DeadlineFlag.postponedNoDate));
+    expect(r.questions, isEmpty);
+    expect(list(read(['Dance practice postponed'])), isEmpty);
+  });
+
+  test('an online test stays class work', () {
+    final r = read([
+      'DBMS online test on 14 Jan',
+      'DBMS online test postponed',
+    ]);
+    expect(r.deadlines, hasLength(1));
+    expect(r.notices, isEmpty);
+  });
+
+  test('a notice that moves is found again', () {
+    expect(
+      list(
+        read([
+          'Nimbus Controls update\nOA date 14 Jan\nReporting time 9 am',
+          'Nimbus Controls OA rescheduled to 16 Jan',
+        ]),
+      ),
+      ['Nimbus Controls OA | 16 | 9'],
+    );
+    // The first message named a day that no longer counts.
+    expect(list(read(['exam on 12 Jan', 'exam postponed to 15 Jan'])), [
+      'exam | 15',
+    ]);
+  });
+
+  /// What [then] gives once [texts] were decided on as [decide] says.
+  ReplayResult after(
+    List<String> texts,
+    StudentEdit Function(String id) decide,
+    String then, {
+    Map<String, DateTime> forgotten = const {},
+  }) {
+    final said = [
+      for (final (i, t) in texts.indexed)
+        ChatMessage(
+          id: 'old$i',
+          groupId: 'other',
+          sender: 'S',
+          text: t,
+          sentAt: DateTime(2027, 1, 2, 9 + i),
+          source: MessageSource.notification,
+          edited: false,
+          deleted: false,
+        ),
+    ];
+    return read(
+      [then],
+      learned: Learned(
+        lessonsFrom(said, [for (final m in said) decide('general:${m.id}')]),
+        forgotten: forgotten,
+      ),
+    );
+  }
+
+  final decided = DateTime(2027, 1, 3, 12);
+  StudentEdit no(String id) => Dismiss(madeAt: decided, deadlineId: id);
+  StudentEdit yes(String id) => AnswerDeadline(
+    madeAt: decided,
+    questionId: id,
+    deadlineId: null,
+    isNew: true,
+  );
+
+  test('a name removed twice is left out, in every group', () {
+    const treats = ['Treat on Friday', 'Treat at Ravi house tomorrow'];
+    final r = after(treats, no, 'Treat in the canteen on 14 Jan');
+    expect(r.deadlines, isEmpty);
+    expect(r.leftOut.single.title, startsWith('Treat'));
+    // Once is not enough for another group, and other things stay.
+    for (final (texts, then) in [
+      (treats.take(1).toList(), 'Treat in the canteen on 14 Jan'),
+      (treats, 'Nimbus OA on 14 Jan'),
+      (
+        ['Nimbus interview on 5 Jan', 'Zeta interview on 6 Jan'],
+        'Orion interview on 14 Jan',
+      ),
+      (
+        ['Please bring the forms tomorrow', 'Please bring the forms on 5 Jan'],
+        'Please bring your laptop on 14 Jan',
+      ),
+    ]) {
+      expect(after(texts, no, then).deadlines, hasLength(1), reason: then);
+    }
+    // A name inside does not take a fee with it.
+    expect(
+      after(
+        ['Ravi birthday on 9 Jan', 'Ravi treat on Friday'],
+        no,
+        'Pay the exam fee to Ravi before 12 Jan',
+      ).deadlines,
+      hasLength(1),
+    );
+    // A student who got a job wants no more of one company.
+    expect(
+      after(
+        ['Nimbus Controls update\nOA date 5 Jan', 'Nimbus Controls\nPPT 6 Jan'],
+        no,
+        'Nimbus Controls interview on 14 Jan',
+      ).leftOut,
+      hasLength(1),
+    );
+  });
+
+  test('a name that matters is listed without a day too', () {
+    const first = ['Nimbus Controls update\nShortlist is with the office'];
+    expect(list(after(first, yes, 'Nimbus shortlist is with Ravi')), [
+      '! Nimbus shortlist is with Ravi',
+    ]);
+    expect(
+      list(after(first, yes, 'Nimbus update\nOA date 14 Jan\nTime: 9 am')),
+      ['Nimbus OA | 14 | 9'],
+    );
+    expect(list(after(first, yes, 'did Nimbus reply?')), isEmpty);
+    expect(list(after(first, yes, 'Zeta shortlist is with Ravi')), isEmpty);
+    // Forgotten again.
+    expect(
+      list(
+        after(
+          first,
+          yes,
+          'Nimbus shortlist is with Ravi',
+          forgotten: {'name\n\nnimbus': DateTime(2027, 1, 3, 13)},
+        ),
+      ),
+      isEmpty,
+    );
   });
 
   test('class work stays as it was', () {
@@ -216,18 +516,7 @@ void main() {
     ]) {
       expect(list(read([text])), [expected], reason: text);
     }
-    for (final text in [
-      'Ravi birthday on 9 Jan',
-      'I will come on Friday',
-      'My flight is on 12 Jan',
-      'Treat on Friday',
-      'Lunch at 1 pm tomorrow',
-      'Meet me tomorrow',
-      'Upload it in google drive by tomorrow',
-      'Interview went well today',
-      'She has an interview on Friday',
-      'Train is late today',
-    ]) {
+    for (final text in ['Meeting super ah irundhuchu', 'Bus is late']) {
       expect(list(read([text])), isEmpty, reason: text);
     }
   });

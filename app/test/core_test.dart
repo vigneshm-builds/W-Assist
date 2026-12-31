@@ -64,6 +64,8 @@ void main() {
       item('off', jan(9), status: DeadlineStatus.cancelled),
       item('chat', jan(9), status: DeadlineStatus.dismissed),
       item('no date yet', jan(6), flags: {DeadlineFlag.postponedNoDate}),
+      // Nobody missed it, so it is gone once it is over.
+      item('see you', jan(7), flags: {DeadlineFlag.casual}),
     ], now);
     expect(
       sections.map((s, list) => MapEntry(s, [for (final d in list) d.id])),

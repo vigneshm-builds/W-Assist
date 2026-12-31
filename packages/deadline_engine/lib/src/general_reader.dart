@@ -45,7 +45,12 @@ final _dateText = words(
   r'\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm|a\.m\.?|p\.m\.?))',
 );
 
-typedef _Day = ({DueDate due, bool isLast, bool isNew});
+typedef _Day = ({DueDate due, bool isLast, bool isNew, bool isClock});
+
+/// A time without its day.
+final _onlyClock = RegExp(
+  r'^[\s\d:.,()-]*(?:(?:am|pm|at|by|from|to|till|sharp|mani|ku)[\s\d:.,()-]*)*$',
+);
 
 /// Goes on about what an earlier sentence named.
 final _itIs = words(r'(?:it|this|which|that) (?:is|will be|takes place)');
@@ -79,6 +84,64 @@ final _loose = RegExp(
   caseSensitive: false,
 );
 
+final _link = RegExp(r'(?:https?://|www\.)\S+', caseSensitive: false);
+final _wordsOnly = RegExp(r'\p{L}+', unicode: true);
+
+/// What stands beside a date and says nothing about what it is for.
+final _dateLabel = words(
+  '$_dayName|$_monthName|dates?|days?|when|where|time|timings?|schedule|'
+  r'deadline|event|drive|start|starts|end|ends|starting|ending|reporting|'
+  r'report|venue|onwards|sharp|st|nd|rd|th|o|clock|noon|morning|afternoon|'
+  r'evening|closing|closes|mani|ku',
+);
+final _whenLabel = RegExp(r'^\W*when\s*[:–-]', caseSensitive: false);
+final _place = words(
+  r'(?:[\p{L}\d]+ ){0,2}(?:halls?|auditorium|block|room|lab|ground|campus)'
+  r'(?: [\p{L}\d]*\d[\p{L}\d]*)?|online|offline',
+);
+final _placeLine = RegExp(
+  r'^\W*(?:venue|place|location|where|mode|link|contact|ctc|package|stipend|'
+  r'eligibility|note)\b',
+  caseSensitive: false,
+);
+final _timeLine = RegExp(
+  r'^\W*(?:(?:\p{L}+ )?(?:time|timings?)\b|report(?:ing)?\b|'
+  r'\d{1,2}(?:[:.]\d{2})? ?(?:am|pm|a\.m|p\.m|to|-|–|$))',
+  caseSensitive: false,
+  unicode: true,
+);
+final _greeting = RegExp(
+  r'^(?:dear|hi|hello|hey|good (?:morning|afternoon|evening)|greetings|'
+  r'attention|all|everyone|students?|team|guys|friends|sir|madam)\b.{0,24}$',
+  caseSensitive: false,
+);
+
+/// What a heading adds to a name: "Nimbus Controls update".
+final _nameEnding = RegExp(
+  r'(?:[\s:,-]+(?:updates?|recruitment|hiring|drive|schedule|details?|notice|'
+  r'shortlist(?:ed)?|list|info|information|announcement|reminder|registration))+$',
+  caseSensitive: false,
+);
+
+/// Says that a day stays, or that it is wrong. That sets no new day.
+final _denial = RegExp(
+  r"\b(?:no|not|won.?t|never|isn.?t|cannot|can.?t)\b.{0,20}"
+  r'\b(?:exten|cancel|postpon|prepon|resched|mov|shift|chang)|'
+  r'\b(?:is|was) (?:wrong|fake|incorrect)\b',
+  caseSensitive: false,
+);
+
+/// Class work that is off, done or moved.
+final _settled = words(
+  r'no|not|illa|illai|cancell?ed|postponed|preponed|rescheduled|extended|'
+  r'shifted|moved|changed|submitted|finished|completed|done|over|mudinj\p{L}*',
+);
+
+/// "14:30", or "5 mani".
+final _bareClock = RegExp(
+  r'(?<![\d:.])(?:(\d{1,2}):([0-5]\d)(?![\d:])|(1[0-2]|[1-9]) ?mani)',
+);
+
 /// A clock time that stands apart from its day.
 final _clock = RegExp(
   r'(?<![\d:.])(1[0-2]|0?[1-9])(?:[:.]([0-5]\d))? ?(am|pm)\b',
@@ -97,6 +160,15 @@ class _Item {
   final bool isNews;
   final bool isUnclear, isMoved, isCancelled;
 
+  /// Listed only because it names a day or a time.
+  final bool isPlain;
+
+  /// Counts only when it changes something that is listed.
+  final bool isOnlyChange;
+
+  /// Asks for nothing either.
+  final bool isCasual;
+
   /// Whether the class reader asks about this message. It then counts only
   /// for something that is known already, and the question goes.
   bool isAsked = false;
@@ -111,7 +183,37 @@ class _Item {
     this.isUnclear = false,
     this.isMoved = false,
     this.isCancelled = false,
+    this.isPlain = false,
+    this.isCasual = false,
+    this.isOnlyChange = false,
   });
+
+  _Item called(String title, {bool? isCasual}) =>
+      _with(title, due, days, isCasual ?? this.isCasual);
+
+  /// The same at [minute] of its day.
+  _Item at(int minute) => _with(title, _timed(due!, minute), [
+    for (final d in days) d.day == due!.day ? _timed(d, minute) : d,
+  ], isCasual);
+
+  static DueDate _timed(DueDate d, int minute) =>
+      d.minuteOfDay == null ? DueDate(day: d.day, minuteOfDay: minute) : d;
+
+  _Item _with(String title, DueDate? due, List<DueDate> days, bool isCasual) =>
+      _Item(
+        message,
+        kind: kind,
+        title: title,
+        due: due,
+        days: days,
+        isNews: isNews,
+        isUnclear: isUnclear,
+        isMoved: isMoved,
+        isCancelled: isCancelled,
+        isPlain: isPlain,
+        isCasual: isCasual,
+        isOnlyChange: isOnlyChange,
+      );
 }
 
 class _Known {
@@ -143,7 +245,16 @@ ReplayResult replayAll({
   );
   final reader = _GeneralReader(lexicon, edits, senders, learned);
   mails.forEach(reader.addMail);
-  final titled = reader.addChats(chats, work);
+  // Without the edits: what the student removed is no news.
+  late final untouched = edits.isEmpty
+      ? work
+      : replay(
+          messages: chats,
+          edits: const [],
+          subjects: subjects,
+          lexicon: lexicon,
+        );
+  final titled = reader.addChats(chats, work, () => untouched);
   return _renamed(reader.result(titled, work.questions), edits);
 }
 
@@ -329,6 +440,10 @@ class _GeneralReader {
             ),
             isLast: _by.hasMatch(_before(plain, d.start)),
             isNew: _to.hasMatch(_before(plain, d.start)),
+            isClock:
+                _onlyClock.hasMatch(plain.substring(d.start, d.end)) &&
+                !RegExp(r'\d[/.-]\d+[/.-]\d').hasMatch(plain) &&
+                _clock.hasMatch(plain.substring(d.start, d.end)),
           ),
     ];
   }
@@ -429,7 +544,12 @@ class _GeneralReader {
 
   /// Reads what [work] did not, and gives its deadlines better names, such as
   /// "Exam fee" for "fee".
-  List<Deadline> addChats(List<ChatMessage> chats, ReplayResult work) {
+  /// [untouched] is what class work gave before the student changed anything.
+  List<Deadline> addChats(
+    List<ChatMessage> chats,
+    ReplayResult work,
+    ReplayResult Function() untouched,
+  ) {
     final taken = <(String, String), List<Deadline>>{};
     for (final d in work.deadlines) {
       for (final id in d.messageIds) {
@@ -439,17 +559,52 @@ class _GeneralReader {
     final asked = {
       for (final q in work.questions) (q.messageId, q.proposed?.day),
     };
+    final askedAbout = {for (final q in work.questions) q.messageId};
     final names = <Deadline, String>{};
+    final times = <Deadline, int>{};
     for (final m in chats) {
       if (m.deleted || !_seen.add((m.groupId, m.id))) continue;
       final held = taken[(m.groupId, m.id)] ?? const [];
       for (final item in _read(m)) {
-        final same = held.where((d) => d.due.day == item.due?.day);
+        final day = item.due?.day;
+        final same = held.where(
+          (d) =>
+              d.due.day == day ||
+              day != null &&
+                  d.history.any(
+                    (h) =>
+                        h.messageId == m.id &&
+                        (h.to?.day == day || h.from?.day == day),
+                  ),
+        );
         if (same.isEmpty) {
-          _items.add(item..isAsked = asked.contains((m.id, item.due?.day)));
+          if (item.isPlain && _isAboutWork(item, untouched)) continue;
+          _items.add(
+            item
+              ..isAsked =
+                  asked.contains((m.id, day)) ||
+                  item.isPlain && askedAbout.contains(m.id),
+          );
           continue;
         }
         for (final d in same) {
+          if (item.due?.minuteOfDay case final minute?
+              when d.due.day == day &&
+                  d.due.minuteOfDay == null &&
+                  d.history.length == 1 &&
+                  !_edits.containsKey(d.id)) {
+            times[d] ??= minute;
+            // "Time: 10 am" below the date is no second exam today.
+            for (final q in work.questions) {
+              if (q.messageId == m.id && q.proposed?.minuteOfDay == minute) {
+                _answered.add((m.id, q.proposed?.day));
+              }
+            }
+          }
+          if (item.isPlain) {
+            if (!_says(d.title)) names[d] ??= item.title;
+            continue;
+          }
           final Topic(:subject, :unknownSubject, :kind) = d.topic;
           final isNamed =
               unknownSubject == null ||
@@ -470,75 +625,377 @@ class _GeneralReader {
     }
     return [
       for (final d in work.deadlines)
-        names.containsKey(d) ? d.copyWith(title: names[d]) : d,
+        if (times[d] case final minute?)
+          d.copyWith(
+            title: names[d],
+            due: _Item._timed(d.due, minute),
+            reminderDates: [
+              for (final r in d.reminderDates)
+                r.day == d.due.day ? _Item._timed(r, minute) : r,
+            ],
+          )
+        else
+          names.containsKey(d) ? d.copyWith(title: names[d]) : d,
     ];
   }
 
-  Iterable<_Item> _read(ChatMessage m) sync* {
-    for (final sentence in _sentences(m.text)) {
-      final plain = lexicon.normalise(sentence);
-      if (sentence.length > 300 ||
-          sentence.contains('?') ||
-          asking.hasMatch(sentence) ||
-          notNews.hasMatch(plain) ||
-          advertWords.hasMatch(sentence) ||
-          lexicon.has('question', plain) ||
-          lexicon.has('hearsay', plain)) {
-        continue;
+  /// Whether [item] only talks about class work that is known. The reader of
+  /// class work has decided what that changes, and so has the student.
+  bool _isAboutWork(_Item item, ReplayResult Function() untouched) {
+    if (_kindIn(item.title) != GeneralKind.study) return false;
+    final work = untouched();
+    final (:groupId, :id) = (
+      groupId: item.message.groupId,
+      id: item.message.id,
+    );
+    if (!item.isOnlyChange && work.questions.any((q) => q.messageId == id)) {
+      return true;
+    }
+    final said = _names(item.title);
+    return work.deadlines.any((d) {
+      if (d.groupId != groupId) return false;
+      if (d.messageIds.contains(id)) return true;
+      final names = _names(d.title);
+      return names.containsAll(said) ||
+          names.length > 1 && said.containsAll(names);
+    });
+  }
+
+  /// What [m] tells. Whatever names a coming day or time is in it, also when
+  /// no word says what sort of thing it is. The student removes what does not
+  /// matter, and that is learned.
+  List<_Item> _read(ChatMessage m) {
+    final lines = _sentences(m.text.replaceAll(_link, ' '));
+    final days = [for (final l in lines) _days(l, m.sentAt)];
+    final namesDay = days.any((d) => d.any((d) => !d.isClock));
+    if (namesDay) {
+      for (final d in days) {
+        d.removeWhere((d) => d.isClock);
       }
-      final days = _days(sentence, m.sentAt);
-      final moved = _newDay(sentence, days);
-      // The day to act by counts, and the day of the event is reminded for.
-      final last = days.where((d) => d.isLast).firstOrNull;
-      final day = moved ?? (last ?? days.firstOrNull)?.due;
-      final isRange = last == null && _range.hasMatch(sentence);
-      final all = moved != null || isRange
-          ? [?day]
-          : ([for (final d in days) d.due]..sort((a, b) => a.compareTo(b)));
-      final kind = _kindIn(sentence);
-      _Item news() => _Item(
-        m,
-        kind: null,
-        title: _withoutDate(sentence),
-        due: day,
-        days: dayOff.hasMatch(plain) ? all : [?day],
-        isNews: true,
-      );
-      if (dayOff.hasMatch(plain) && day != null ||
-          chatNews.hasMatch(sentence)) {
-        yield news();
-        continue;
+    }
+    final known = <_Item>[], plain = <_Item>[], changes = <_Item>[];
+    for (final (i, line) in lines.indexed) {
+      final told = _told(m, line, days[i]).toList();
+      if (told.isEmpty) {
+        final item = _plain(m, line, days[i], canBeToday: !namesDay);
+        if (item != null) {
+          plain.add(_placed(item, lines, days, i));
+        } else {
+          changes.addAll([?_change(m, line, days[i])]);
+        }
       }
-      if (day != null && _payFor.hasMatch(sentence)) {
-        yield _Item(
-          m,
-          kind: GeneralKind.payment,
-          title: _withoutDate(sentence),
-          due: day,
-          days: all,
-        );
-        continue;
+      for (final item in told) {
+        known.add(item.due == null ? item : _placed(item, lines, days, i));
       }
-      if (kind == null || kind == GeneralKind.study) {
-        if (day != null && datedNews.hasMatch(sentence)) yield news();
-        continue;
-      }
-      final isMoved = movedWords.hasMatch(sentence);
-      final isCancelled = _cancels(sentence, m.text);
-      if (day == null && !isMoved && !isCancelled) continue;
-      final isTold = actionWords.hasMatch(sentence);
-      if (kind == GeneralKind.travel && !isTold) continue;
-      yield _Item(
-        m,
-        kind: kind,
-        title: _name(sentence, kind),
-        due: day,
-        days: all,
-        isUnclear: last == null && {for (final d in all) d.day}.length > 1,
-        isMoved: isMoved,
-        isCancelled: isCancelled,
+    }
+    if (known.isEmpty &&
+        plain.isEmpty &&
+        changes.isEmpty &&
+        learned.isWanted(m)) {
+      // What the student cares about is listed without a day too.
+      final heading = lines
+          .where((l) => !_isTalk(l))
+          .map(_heading)
+          .where((h) => h.isNotEmpty)
+          .firstOrNull;
+      return [
+        if (heading != null)
+          _Item(m, kind: null, title: _short(heading), due: null, isNews: true),
+      ];
+    }
+    final taken = {for (final k in known) ?k.due?.day};
+    return [
+      ...known,
+      for (final p in plain)
+        if (taken.add(p.due!.day)) p,
+      ...changes,
+    ];
+  }
+
+  /// A question, a guess or something about the writer.
+  bool _isTalk(String line) {
+    final plain = lexicon.normalise(line);
+    return line.contains('?') ||
+        asking.hasMatch(line) ||
+        notNews.hasMatch(plain) ||
+        lexicon.has('question', plain) ||
+        lexicon.has('hearsay', plain);
+  }
+
+  /// [item] of line [i], with what the lines around it add: "Workshop", then
+  /// "Date: 14 Jan", then "Time: 2 pm".
+  _Item _placed(_Item item, List<String> lines, List<List<_Day>> days, int i) {
+    var out = item;
+    final isLast = days[i].any((d) => d.isLast);
+    if (!isLast &&
+        item.due!.minuteOfDay == null &&
+        !dayOff.hasMatch(lines[i])) {
+      final minute = _timeNear(lines, days, i);
+      if (minute != null) out = out.at(minute);
+    }
+    if (lines.length == 1 || item.isNews) return out;
+    // A notice goes over several lines, talk does not.
+    if (lines.length > 2) out = out.called(out.title, isCasual: false);
+    final others = [
+      for (final (j, l) in lines.indexed)
+        if (j != i && days[j].isEmpty) (j, _heading(l)),
+    ];
+    final before = [
+      for (final (j, h) in others)
+        if (j < i && h.isNotEmpty) h,
+    ];
+    if (!_says(lines[i])) {
+      // Only a date, so another line says what it is for.
+      final heading =
+          before.reversed.where((h) => _kindIn(h) != null).firstOrNull ??
+          before.firstOrNull ??
+          [
+            for (final (_, h) in others)
+              if (h.isNotEmpty) h,
+          ].firstOrNull;
+      if (heading == null) return out;
+      final kind = _kindIn(heading);
+      final isBare = kind != null && _names(_name(heading, kind)).length == 1;
+      final whose = isBare ? _whose(before, heading) : null;
+      final title = whose == null ? heading : '$whose $heading';
+      return out.called(
+        _short(
+          isLast && kind != GeneralKind.form ? '$title: last date' : title,
+        ),
+        isCasual: out.isCasual && kind == null,
       );
     }
+    if (_names(out.title).length > 1) return out;
+    final whose = _whose(before, out.title);
+    if (whose == null) return out;
+    return out.called(
+      _short(item.isPlain ? '$whose: ${out.title}' : '$whose ${out.title}'),
+    );
+  }
+
+  /// Whether [line] says more than a date, a time and a place.
+  bool _says(String line) => _wordsOnly
+      .allMatches(line.replaceAll(_place, ' ').replaceAll(_dateText, ' '))
+      .any((w) => !_dateLabel.hasMatch(w[0]!) && !notName.hasMatch(w[0]!));
+
+  /// [line] as a title, or nothing when it says nothing by itself.
+  String _heading(String line) {
+    final text = line
+        .replaceAll(RegExp(r'[*_~`#]+'), '')
+        .replaceFirst(_reply, '')
+        .replaceAll(RegExp(r'^[^\p{L}\p{N}]+|[\s,.:;!-]+$', unicode: true), '');
+    final isNothing =
+        _greeting.hasMatch(text) ||
+        _timeLine.hasMatch(text) ||
+        _placeLine.hasMatch(text) ||
+        text.contains('?') ||
+        !_says(text);
+    return isNothing ? '' : text;
+  }
+
+  /// The short name that stands above, such as that of a company.
+  String? _whose(List<String> above, String title) {
+    for (final h in above) {
+      final name = h.replaceFirst(_nameEnding, '').trim();
+      if (h != title &&
+          name.isNotEmpty &&
+          !name.contains(':') &&
+          name.split(RegExp(r'\s+')).length <= 5 &&
+          RegExp(r'^[\p{Lu}\p{N}]', unicode: true).hasMatch(name) &&
+          _kindIn(name) == null &&
+          !notNews.hasMatch(name) &&
+          !title.toLowerCase().contains(name.toLowerCase())) {
+        return name;
+      }
+    }
+    return null;
+  }
+
+  /// The time that a line of its own gives for the day in line [i].
+  int? _timeNear(List<String> lines, List<List<_Day>> days, int i) {
+    int? among(Iterable<int> at) {
+      int? first;
+      for (final j in at) {
+        if (days[j].isNotEmpty) break;
+        final text = _heading(lines[j]).isEmpty
+            ? lines[j].replaceAll(RegExp(r'^[^\p{L}\p{N}]+', unicode: true), '')
+            : lines[j];
+        if (!_timeLine.hasMatch(text)) continue;
+        final minute = _minuteIn(text);
+        if (minute == null) continue;
+        // When to be there comes before when it begins.
+        if (text.toLowerCase().startsWith('report')) return minute;
+        first ??= minute;
+      }
+      return first;
+    }
+
+    return among([for (var j = i + 1; j < lines.length; j++) j]) ??
+        among([for (var j = i - 1; j >= 0; j--) j]);
+  }
+
+  /// The first clock time in [text].
+  int? _minuteIn(String text) {
+    final plain = lexicon.normalise(text);
+    if (_clock.firstMatch(plain) case final c?) {
+      return int.parse(c[1]!) % 12 * 60 +
+          int.parse(c[2] ?? '0') +
+          (c[3] == 'pm' ? 720 : 0);
+    }
+    final c = _bareClock.firstMatch(plain);
+    if (c == null) return null;
+    final hour = int.parse(c[1] ?? c[3]!);
+    if (hour > 23) return null;
+    // Nobody is asked to come at 2:30 in the night.
+    final isAfternoon = hour > 0 && hour < 7 && !(c[1] ?? '').startsWith('0');
+    return (isAfternoon ? hour + 12 : hour) * 60 + int.parse(c[2] ?? '0');
+  }
+
+  /// What names a day or a time, whatever it is about. A question sets
+  /// nothing, and what is over needs no reminder.
+  _Item? _plain(
+    ChatMessage m,
+    String sentence,
+    List<_Day> days, {
+    required bool canBeToday,
+  }) {
+    final plain = lexicon.normalise(sentence);
+    if (sentence.contains('?') ||
+        asking.hasMatch(sentence) && !_whenLabel.hasMatch(sentence) ||
+        lexicon.has('question', plain)) {
+      return null;
+    }
+    if (_denial.hasMatch(plain)) return null;
+    final kind = _kindIn(sentence);
+    // The reader of class work knows when that is over, off or moved.
+    if (kind == GeneralKind.study && _settled.hasMatch(plain)) return null;
+    final sent = m.sentAt;
+    final today = DateTime(sent.year, sent.month, sent.day);
+    var isGuess = guessWords.hasMatch(plain);
+    final last = days.where((d) => d.isLast).firstOrNull;
+    var due = _newDay(sentence, days) ?? (last ?? days.firstOrNull)?.due;
+    if (due == null) {
+      final minute = canBeToday ? _minuteIn(sentence) : null;
+      if (minute == null || overWords.hasMatch(plain)) return null;
+      final isToday = minute > sent.hour * 60 + sent.minute;
+      isGuess |= !isToday;
+      due = DueDate(
+        day: isToday ? today : DateTime(sent.year, sent.month, sent.day + 1),
+        minuteOfDay: minute,
+      );
+    } else if (due.day == today && overWords.hasMatch(plain)) {
+      return null;
+    }
+    final isMoved = movedWords.hasMatch(sentence);
+    return _Item(
+      m,
+      kind: null,
+      title: _withoutDate(sentence),
+      due: due,
+      days: isMoved || days.isEmpty
+          ? [due]
+          : ([for (final d in days) d.due]..sort((a, b) => a.compareTo(b))),
+      isUnclear:
+          isGuess ||
+          !isMoved &&
+              last == null &&
+              {for (final d in days) d.due.day}.length > 1,
+      isMoved: isMoved,
+      isCancelled: _cancels(sentence, m.text),
+      isPlain: true,
+      isCasual:
+          last == null &&
+          kind == null &&
+          !actionWords.hasMatch(sentence) &&
+          !askWords.hasMatch(sentence),
+    );
+  }
+
+  /// "Dance practice postponed", which matters when the practice is listed.
+  _Item? _change(ChatMessage m, String sentence, List<_Day> days) {
+    final isMoved = movedWords.hasMatch(sentence);
+    final isCancelled = _cancels(sentence, m.text);
+    if (!isMoved && !isCancelled ||
+        _isTalk(sentence) ||
+        _denial.hasMatch(lexicon.normalise(sentence))) {
+      return null;
+    }
+    final due = _newDay(sentence, days);
+    return _Item(
+      m,
+      kind: null,
+      title: _withoutDate(sentence),
+      due: due,
+      days: [?due],
+      isMoved: isMoved,
+      isCancelled: isCancelled,
+      isPlain: true,
+      isOnlyChange: true,
+    );
+  }
+
+  /// What [sentence] tells about a sort of thing that is known.
+  Iterable<_Item> _told(ChatMessage m, String sentence, List<_Day> days) sync* {
+    final plain = lexicon.normalise(sentence);
+    if (sentence.length > 300 ||
+        sentence.contains('?') ||
+        asking.hasMatch(sentence) ||
+        notNews.hasMatch(plain) ||
+        advertWords.hasMatch(sentence) ||
+        lexicon.has('question', plain) ||
+        lexicon.has('hearsay', plain)) {
+      return;
+    }
+    final moved = _newDay(sentence, days);
+    // The day to act by counts, and the day of the event is reminded for.
+    final last = days.where((d) => d.isLast).firstOrNull;
+    final day = moved ?? (last ?? days.firstOrNull)?.due;
+    final isRange = last == null && _range.hasMatch(sentence);
+    final all = moved != null || isRange
+        ? [?day]
+        : ([for (final d in days) d.due]..sort((a, b) => a.compareTo(b)));
+    final kind = _kindIn(sentence);
+    _Item news() => _Item(
+      m,
+      kind: null,
+      title: _withoutDate(sentence),
+      due: day,
+      days: dayOff.hasMatch(plain) ? all : [?day],
+      isNews: true,
+    );
+    if (dayOff.hasMatch(plain) && day != null || chatNews.hasMatch(sentence)) {
+      yield news();
+      return;
+    }
+    if (day != null && _payFor.hasMatch(sentence)) {
+      yield _Item(
+        m,
+        kind: GeneralKind.payment,
+        title: _withoutDate(sentence),
+        due: day,
+        days: all,
+      );
+      return;
+    }
+    if (kind == null || kind == GeneralKind.study) {
+      if (day != null && datedNews.hasMatch(sentence)) yield news();
+      return;
+    }
+    final isMoved = movedWords.hasMatch(sentence);
+    final isCancelled = _cancels(sentence, m.text);
+    if (day == null && !isMoved && !isCancelled) return;
+    final isTold = actionWords.hasMatch(sentence);
+    if (kind == GeneralKind.travel && !isTold) return;
+    yield _Item(
+      m,
+      kind: kind,
+      title: _name(sentence, kind),
+      due: day,
+      days: all,
+      isUnclear: last == null && {for (final d in all) d.day}.length > 1,
+      isMoved: isMoved,
+      isCancelled: isCancelled,
+    );
   }
 
   /// "TCS interview" or "Workshop on robotics".
@@ -583,6 +1040,7 @@ class _GeneralReader {
         : sentence.replaceAll(_dateText, ' ');
     final cut = undated
         .replaceAll(RegExp(r'\s+'), ' ')
+        .replaceAll(RegExp(r' (?=[!,;:.](?:\s|$))'), '')
         .replaceAll(RegExp(r'^[\s,.:;!-]+|[\s,.:;!-]+$'), '')
         .replaceFirst(_loose, '')
         .replaceFirst(
@@ -719,6 +1177,7 @@ class _GeneralReader {
     final m = item.message;
     final known = _match(item);
     final id = _idOf(m, n);
+    if (item.isOnlyChange && known == null) return;
     if (item.isAsked) {
       // Which fee or form it is only the student knows. An interview or a
       // workshop is no class work, so it is new.
@@ -764,7 +1223,10 @@ class _GeneralReader {
                 ? DeadlineStatus.cancelled
                 : DeadlineStatus.open,
             ticked: false,
-            flags: {if (item.isUnclear) DeadlineFlag.checkDate},
+            flags: {
+              if (item.isUnclear) DeadlineFlag.checkDate,
+              if (item.isCasual) DeadlineFlag.casual,
+            },
             reminderDates: item.days.isEmpty ? [due] : item.days,
             history: [
               HistoryEntry(
@@ -797,6 +1259,7 @@ class _GeneralReader {
       flags: {
         if (item.isMoved && item.due == null) DeadlineFlag.postponedNoDate,
         if (item.isUnclear) DeadlineFlag.checkDate,
+        if (item.isCasual) DeadlineFlag.casual,
       },
       reminderDates: item.days.isEmpty || to == null
           ? [to ?? d.due]

@@ -4,6 +4,7 @@
 /// and the edits, so an edit that is taken back is forgotten by itself.
 library;
 
+import 'everyday_words.dart';
 import 'general_words.dart';
 import 'mail_sorter.dart';
 import 'model.dart';
@@ -21,16 +22,21 @@ class Lesson {
   /// Whether it was a mail, not something said in a chat.
   final bool isMail;
 
+  /// Whether the student said that it matters, not only that it is done.
+  final bool isPicked;
+
   const Lesson({
     required this.sender,
     required this.title,
     required this.isWanted,
     required this.at,
     this.isMail = true,
+    this.isPicked = false,
   });
 }
 
-enum RuleKind { sender, similar, word }
+/// A [name] is what chats are about, such as a company or "treat".
+enum RuleKind { sender, similar, word, name }
 
 /// What the lessons add up to, for the student to read and to forget.
 class LearnedRule {
@@ -90,6 +96,7 @@ List<Lesson> lessonsFrom(List<ChatMessage> messages, List<StudentEdit> edits) {
       isWanted: isWanted,
       at: e.madeAt,
       isMail: isMailGroup(m.groupId),
+      isPicked: e is AnswerDeadline,
     );
   }
   return lessons.values.toList();
@@ -111,6 +118,52 @@ Set<String> _wordsOf(String title) => {
     if (!_empty.hasMatch(w[0]!)) w[0]!,
 };
 
+/// Opens a chat message without saying what it is about.
+final _greeting = RegExp(
+  r'^\W*(?:dear|hi|hello|hey|good (?:morning|afternoon|evening)|greetings|'
+  r'attention|everyone|students?|guys|friends)\b.{0,24}$',
+  caseSensitive: false,
+);
+
+/// Never what a message is about.
+final _noName = words(
+  r'see|meet|come|comes|going|give|take|need|needs|have|having|there|here|'
+  r'some|someone|people|room|hall|block|campus|venue|time|timings?|reporting|'
+  r'report|updates?|updated|details?|info|information|schedule|list|link|'
+  r'links|message|group|batch|years?|months?|weeks?|days?|hours?|minutes?|'
+  r'office|sale|think|know|tell|said|says|send|sent|share|check|everybody|'
+  r'morning|evening|afternoon|night|noon|visiting|visit|company|companies|'
+  r'interested|eligible|round|drive|event|shortlist|good|great|best|happy|'
+  r'thanks|thank|okay|sorry|sir|mam|madam|bro|machi|mani|can|could|should|'
+  r'would|must|may|might|who|what|when|where|why|how|which|its|also|then|'
+  r'than|them|they|she|him|her|his|out|off|over|under|into|more|most|very|'
+  r'just|only|still|yet|too|let|lets|get|got|going|been|being|did|does|done',
+);
+
+/// The first line of what was said in a chat that says something.
+String _headOf(String text) => text
+    .split(RegExp(r'\n+'))
+    .firstWhere(
+      (l) => !_greeting.hasMatch(l) && _wordsOf(l).isNotEmpty,
+      orElse: () => '',
+    );
+
+/// The names in what was said in a chat: "Nimbus Controls update" is about
+/// Nimbus and Controls, "Treat on Friday" about a treat. An interview or a
+/// fee is a sort of thing and no name.
+Set<String> _namesOf(String text) => {
+  for (final w in _wordsOf(_headOf(text)))
+    if (!_noName.hasMatch(w) &&
+        !notName.hasMatch(w) &&
+        !describingWords.contains(w) &&
+        !actionWords.hasMatch(w) &&
+        !movedWords.hasMatch(w) &&
+        !cancelWords.hasMatch(w) &&
+        !classWork.hasMatch(w) &&
+        !kindWords.values.any((k) => k.hasMatch(w)))
+      w,
+};
+
 /// Whether two titles share most of their words.
 bool _isAlike(Set<String> a, Set<String> b) {
   if (a.isEmpty || b.isEmpty) return false;
@@ -128,11 +181,19 @@ class Learned {
 
   /// The latest first.
   final List<({Lesson lesson, Set<String> words})> _lessons;
-  final Map<String, DateTime> _forgottenWords;
+  final Map<String, DateTime> _forgottenWords, _forgottenNames;
 
-  const Learned._(this._lessons, this._forgottenWords);
+  /// The names each chat lesson is about.
+  final List<({Lesson lesson, Set<String> names})> _named;
 
-  static const nothing = Learned._([], {});
+  const Learned._(
+    this._lessons,
+    this._forgottenWords,
+    this._forgottenNames,
+    this._named,
+  );
+
+  static const nothing = Learned._([], {}, {}, []);
 
   /// [forgotten] holds the keys of rules the student took away, and when.
   factory Learned(
@@ -156,10 +217,21 @@ class Learned {
             ))
           it,
     ]..sort((a, b) => b.lesson.at.compareTo(a.lesson.at));
-    return Learned._(kept, {
-      for (final g in gone)
-        if (g.parts[0] == RuleKind.word.name) g.parts[2]: g.at,
-    });
+    return Learned._(
+      kept,
+      {
+        for (final g in gone)
+          if (g.parts[0] == RuleKind.word.name) g.parts[2]: g.at,
+      },
+      {
+        for (final g in gone)
+          if (g.parts[0] == RuleKind.name.name) g.parts[2]: g.at,
+      },
+      [
+        for (final (:lesson, words: _) in kept)
+          if (!lesson.isMail) (lesson: lesson, names: _namesOf(lesson.title)),
+      ],
+    );
   }
 
   /// The place of [mail] after what was learned, when its words alone gave
@@ -189,10 +261,59 @@ class Learned {
 
   /// Whether something general said in a chat is of a sort the student
   /// removed before.
-  bool isUnwanted(ChatMessage said) =>
-      !isDearMail(said.text) &&
-      !chatNews.hasMatch(said.text) &&
-      _similar(_before(said), said) == false;
+  bool isUnwanted(ChatMessage said) {
+    if (chatNews.hasMatch(said.text)) return false;
+    if (isWanted(said)) return false;
+    final similar = _similar(_before(said), said);
+    if (similar == true) return false;
+    return _isUnwantedName(said) || similar == false && !isDearMail(said.text);
+  }
+
+  /// Whether the student removed what [said] is named after. A fee, a form or
+  /// class work stays whatever it is named after, and an interview or an event
+  /// goes only when nothing else is named with it.
+  bool _isUnwantedName(ChatMessage said) {
+    final kinds = {
+      for (final MapEntry(key: kind, value: names) in kindWords.entries)
+        if (names.hasMatch(said.text)) kind,
+    };
+    if (dayOff.hasMatch(said.text) ||
+        kinds.contains(GeneralKind.payment) ||
+        kinds.contains(GeneralKind.form) ||
+        kinds.contains(GeneralKind.study)) {
+      return false;
+    }
+    final votes = [
+      for (final name in _namesOf(said.text))
+        _ofName(name, before: said.sentAt),
+    ];
+    return kinds.isEmpty
+        ? votes.contains(false)
+        : votes.isNotEmpty && votes.every((v) => v == false);
+  }
+
+  /// Whether something said in a chat names what the student cares about.
+  /// It counts whichever group the name was learned in.
+  bool isWanted(ChatMessage said) =>
+      _named.isNotEmpty &&
+      _wordsOf(said.text).any((w) => _ofName(w, before: said.sentAt) == true);
+
+  /// One word of the student that a name matters is enough, or two that are
+  /// done. Two that were removed say that it does not. The latest count.
+  bool? _ofName(String name, {DateTime? before}) {
+    final gone = _forgottenNames[name];
+    final all = [
+      for (final (:lesson, :names) in _named)
+        if (names.contains(name) &&
+            (before == null || lesson.at.isBefore(before)) &&
+            (gone == null || lesson.at.isAfter(gone)))
+          lesson,
+    ];
+    if (all.isEmpty) return null;
+    final isWanted = all.first.isWanted;
+    if (isWanted && all.first.isPicked) return true;
+    return all.length > 1 && all[1].isWanted == isWanted ? isWanted : null;
+  }
 
   /// The rules in force now.
   List<LearnedRule> get rules {
@@ -241,6 +362,19 @@ class Learned {
           example: word,
           isWanted: isWanted,
           key: [RuleKind.word.name, '', word].join('\n'),
+        ),
+      );
+    }
+    for (final name in {for (final l in _named) ...l.names}) {
+      final isWanted = _ofName(name);
+      if (isWanted == null) continue;
+      rules.add(
+        LearnedRule(
+          kind: RuleKind.name,
+          sender: '',
+          example: name,
+          isWanted: isWanted,
+          key: [RuleKind.name.name, '', name].join('\n'),
         ),
       );
     }

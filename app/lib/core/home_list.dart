@@ -30,6 +30,8 @@ Section? sectionOf(Deadline d, DateTime now) {
     return daysBetween(d.due.day, now) > 60 ? Section.earlier : Section.later;
   }
   if (isPast(d.due, now)) {
+    // Nobody missed "See you on Friday".
+    if (d.flags.contains(DeadlineFlag.casual)) return null;
     return daysBetween(d.due.day, now) > keptDays
         ? Section.earlier
         : Section.overdue;

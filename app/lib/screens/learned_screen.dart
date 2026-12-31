@@ -94,6 +94,7 @@ String ruleInWords(Radar radar, LearnedRule r) {
     RuleKind.sender => 'All mails from ${r.sender}',
     RuleKind.similar => 'Like “${r.example.replaceAll('\n', ' ')}” from $from',
     RuleKind.word => 'Mails about “${r.example}”',
+    RuleKind.name => 'Messages about “${r.example}”, in every group',
   };
 }
 

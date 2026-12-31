@@ -18,7 +18,11 @@ English and Tanglish.
 - Light and dark look.
 - Moves a date when the group moves it, shows who said so, and can undo it.
 - Reads the text in photos of notices.
-- Learns what matters to you from your own choices.
+- Lists everything in a chat that names a coming day or time, also when the
+  notice goes over several lines.
+- Learns from what you remove and keep, also names: remove two messages about
+  one company or event and later ones are left out, tap Important on one and it
+  counts in every group. You can read and forget each thing it learned.
 - Shows the next deadlines on the home screen, and what changed while you were
   away.
 - Writes what is due as one message for the class, which you check and send.

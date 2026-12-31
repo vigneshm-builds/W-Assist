@@ -297,7 +297,7 @@ class Radar extends ChangeNotifier {
             service.sorter.sort(
               _messageOf(h),
               rule: _senders[h.sender],
-              learned: await service.learned(id),
+              learned: await service.learned(),
             ),
           );
     final seen = _mailSeen[id];

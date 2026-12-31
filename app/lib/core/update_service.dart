@@ -77,14 +77,11 @@ class UpdateService {
     this.clock = DateTime.now,
   });
 
-  /// What the student's choices teach: those about every mail account, and
-  /// those about [groupId] when it is a chat.
-  Future<Learned> learned([String? groupId]) async {
+  /// What the student's choices teach. A name learned in one group counts in
+  /// all of them.
+  Future<Learned> learned() async {
     final lessons = <Lesson>[];
     for (final group in await store.groups()) {
-      if (!isMailGroup(group.id) && groupId != null && group.id != groupId) {
-        continue;
-      }
       final edits = await store.edits(group.id);
       if (edits.isEmpty) continue;
       lessons.addAll(lessonsFrom(await store.messages(group.id), edits));
@@ -115,7 +112,7 @@ class UpdateService {
       lexicon: lexicon,
       words: await store.words(),
       senders: await store.senders(),
-      learned: await learned(groupId),
+      learned: await learned(),
     ));
     // A mail nobody decided on is not kept for ever.
     final limit = clock().subtract(const Duration(days: keptFindingDays));

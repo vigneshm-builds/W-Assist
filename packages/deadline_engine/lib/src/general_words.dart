@@ -46,7 +46,9 @@ final kindWords = {
     r'passport size photos?|library (?:books?|dues)|declaration|undertaking',
   ),
   GeneralKind.interview: words(
-    r'placement training|interviews?|online assessment|aptitude (?:test|round)|'
+    r'placement training|interviews?|online assessment|oa|assessment (?:test|link)|'
+    r'online coding (?:test|exam)|coding (?:test|challenge|contest)|'
+    r'(?:hiring|skill) (?:test|challenge)|recruitment|walk-?in|aptitude (?:test|round)|'
     r'(?:technical|hr|coding|final|first|second) round|placement drive|'
     r'campus drive|placements?|recruitment drive|pre-?placement talk|group discussion|'
     r'(?!(?:google|one|the|in|to|my|your|our|shared|this|that|blood|vaccination|'
@@ -225,6 +227,18 @@ final notNews = words(
   r'maybe|may be|might|think|guess|heard|probably|perhaps|planning|suppose|'
   r'imagine|would be|was|were|had|yesterday|last (?:week|month|year)|'
   r'went|got over|is over|(?:she|he) (?:has|is|got)|rumou?rs?|fake|lol|haha|not sure|anyone|anybody|shall|can we|could we',
+);
+
+/// Says that what a chat tells is not certain.
+final guessWords = words(
+  r'maybe|may be|might|think|guess|heard|probably|perhaps|rumou?rs?|not sure|'
+  r'fake|hope|suppose',
+);
+
+/// Tells of what is over.
+final overWords = words(
+  r'was|were|had|went|got over|is over|over|yesterday|started|ended|came|'
+  r'reached|finished|completed|done|mudinj\p{L}*',
 );
 
 /// Words that cannot be part of a name such as "TCS interview".
