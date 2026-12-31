@@ -195,41 +195,49 @@ void main() {
     });
   });
 
-  test('asks every two hours, and not when it is turned off', () async {
-    final store = await openStore();
-    addTearDown(store.close);
-    final releases = _Fake()..trouble = 'No connection';
-    var now = at(5, 10);
-    Updates open() => Updates(
-      store: store,
-      phone: FakePhone(),
-      releases: releases,
-      clock: () => now,
-    );
-    // Without a connection it says nothing and tries again next time.
-    await open().open();
-    await open().open();
-    expect(releases.asked, 2);
-    releases.trouble = null;
-    releases.newest = NewVersion.fromJson(info());
-    await open().open();
-    now = at(5, 11);
-    final later = open();
-    await later.open();
-    expect(releases.asked, 3);
-    expect(later.found!.name, '0.3.0');
-    now = at(5, 12);
-    await open().open();
-    expect(releases.asked, 4);
-    await later.setOn(false);
-    now = at(9, 10);
-    await open().open();
-    expect(releases.asked, 4);
-    // An older version than this one is none.
-    releases.newest = NewVersion.fromJson(info(code: 2));
-    await later.look();
-    expect(later.found, isNull);
-  });
+  test(
+    'asks every half hour, at each opening, and not when it is off',
+    () async {
+      final store = await openStore();
+      addTearDown(store.close);
+      final releases = _Fake()..trouble = 'No connection';
+      var now = at(5, 10);
+      Updates open() => Updates(
+        store: store,
+        phone: FakePhone(),
+        releases: releases,
+        clock: () => now,
+      );
+      // Without a connection it says nothing and tries again next time.
+      await open().open();
+      await open().open();
+      expect(releases.asked, 2);
+      releases.trouble = null;
+      releases.newest = NewVersion.fromJson(info());
+      await open().open();
+      now = at(5, 10, 20);
+      final later = open();
+      await later.open();
+      expect(releases.asked, 3);
+      expect(later.found!.name, '0.3.0');
+      now = at(5, 10, 30);
+      await open().open();
+      expect(releases.asked, 4);
+      // Opening the app asks sooner, but not twice in a minute.
+      now = at(5, 10, 32);
+      await open().open(isOpened: true);
+      await open().open(isOpened: true);
+      expect(releases.asked, 5);
+      await later.setOn(false);
+      now = at(9, 10);
+      await open().open(isOpened: true);
+      expect(releases.asked, 5);
+      // An older version than this one is none.
+      releases.newest = NewVersion.fromJson(info(code: 2));
+      await later.look();
+      expect(later.found, isNull);
+    },
+  );
 
   test('a new version is announced once', () async {
     final store = await openStore();

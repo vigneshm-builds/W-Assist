@@ -78,7 +78,7 @@ class _RadarAppState extends State<RadarApp> with WidgetsBindingObserver {
     widget.radar
       ..load()
       ..check();
-    widget.updates?.open();
+    widget.updates?.open(isOpened: true);
     WidgetsBinding.instance
       ..addObserver(this)
       ..addPostFrameCallback((_) {
@@ -112,7 +112,7 @@ class _RadarAppState extends State<RadarApp> with WidgetsBindingObserver {
     widget.radar
       ..refresh()
       ..check();
-    widget.updates?.open();
+    widget.updates?.open(isOpened: true);
     _openWanted();
   }
 

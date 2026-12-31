@@ -26,7 +26,10 @@ class Updates extends ChangeNotifier {
   }) : _releases = releases ?? Releases();
 
   /// A little less than the pause between two looks in the background.
-  static const _pause = Duration(minutes: 100);
+  static const _pause = Duration(minutes: 25);
+
+  /// So that coming back from another page of the phone does not ask again.
+  static const _shortPause = Duration(minutes: 1);
 
   /// This version of the app.
   String get name => _own?.name ?? '';
@@ -74,8 +77,9 @@ class Updates extends ChangeNotifier {
     _isLoaded = _found != null && await Releases.isWhole(_found!, _file);
   }
 
-  /// Called when the app is opened, and from time to time while it is not.
-  Future<void> open() async {
+  /// Looks each time the student [isOpened] the app, and from time to time
+  /// while it is closed.
+  Future<void> open({bool isOpened = false}) async {
     try {
       await _start();
       if (!_isOn) return;
@@ -83,7 +87,8 @@ class Updates extends ChangeNotifier {
       _putOff = await _store.setting('update-later') as int?;
       final last = await _store.setting('update-asked') as int? ?? 0;
       final since = _clock().millisecondsSinceEpoch - last;
-      if (since >= 0 && since < _pause.inMilliseconds) return;
+      final pause = isOpened ? _shortPause : _pause;
+      if (since >= 0 && since < pause.inMilliseconds) return;
       await look();
     } catch (_) {
       // It tries again next time. Only who asks is told why.

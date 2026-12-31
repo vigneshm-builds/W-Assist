@@ -10,7 +10,7 @@ import android.os.Looper
 
 /**
  * Once a day, and after a restart, an update or a new time zone: sets the next
- * reminders and sees whether reading still works. Every two hours it also looks
+ * reminders and sees whether reading still works. Every half hour it also looks
  * for a new version of the app, when the phone is awake anyway.
  */
 class DailyCheck : BroadcastReceiver() {
@@ -25,7 +25,7 @@ class DailyCheck : BroadcastReceiver() {
         try {
             if (history.isOn) history.tidy()
         } catch (_: RuntimeException) {
-            // Tried again in two hours.
+            // Tried again in half an hour.
         }
         val pending = goAsync()
         var isOpen = true
@@ -43,7 +43,7 @@ class DailyCheck : BroadcastReceiver() {
     companion object {
         private const val DAILY = "app.deadlineradar.deadline_radar.DAILY"
         private const val LOOK = "app.deadlineradar.deadline_radar.LOOK"
-        private const val LOOK_EVERY = 2 * AlarmManager.INTERVAL_HOUR
+        private const val LOOK_EVERY = AlarmManager.INTERVAL_HALF_HOUR
         private val actions = setOf(
             DAILY, LOOK, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
             Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED,

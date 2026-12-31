@@ -57,7 +57,7 @@ flutter build apk --release --target-platform android-arm,android-arm64
 2. Commit and push to `main`.
 3. `bash tool/release.sh "What is new, a line each"`
 
-The script tests, builds and publishes. Every phone looks about every two
-hours and tells its owner. It needs `app/android/key.properties` with the key that every
+The script tests, builds and publishes. Every phone looks when the app is
+opened and about every 30 minutes, and tells its owner. It needs `app/android/key.properties` with the key that every
 version is signed with. **Keep a copy of the key and its password somewhere
 safe.** Without it no phone can update again. It is never in git.
