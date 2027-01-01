@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:deadline_engine/deadline_engine.dart';
@@ -429,4 +430,48 @@ void main() {
     ];
     expect(users, ['releases.dart']);
   });
+
+  testWidgets('what is like the removed is marked, one tap corrects it', (
+    tester,
+  ) async {
+    const marked = 'Zeta group\nCricket practice trials on 28 Jan';
+    final radar = await openApp(tester, [
+      for (var i = 0; i < 22; i++) (choiceText(i), at(1, 1 + i), 'Arun'),
+      (marked, at(4, 9), 'Priya'),
+    ]);
+    Deadline item() => radar.deadlines.singleWhere(
+      (d) => radar.message(d.groupId, d.messageIds.first)?.text == marked,
+    );
+    Future<void> choose(int from, int to) async {
+      for (var i = from; i < to; i++) {
+        final d = radar.deadlines.singleWhere(
+          (d) => d.messageIds.contains(
+            messageId('cse', at(1, 1 + i), choiceText(i)),
+          ),
+        );
+        // As a tap does, which waits for nothing.
+        unawaited(i.isEven ? radar.dismiss(d) : radar.tick(d, true));
+        await settle(tester);
+      }
+    }
+
+    await choose(0, 19);
+    expect(find.text('Probably not for you'), findsNothing);
+    await choose(19, 22);
+    expect(item().flags, contains(DeadlineFlag.unlikely));
+    expect(find.text('Probably not for you'), findsWidgets);
+    await shoot(tester, 'unlikely_home');
+    await tapText(tester, 'Cricket practice trials');
+    expect(find.text('Probably not for you'), findsOneWidget);
+    await shoot(tester, 'unlikely_detail');
+    await tapText(tester, 'This matters to me');
+    expect(find.text('Probably not for you'), findsNothing);
+    expect(item().flags, isNot(contains(DeadlineFlag.unlikely)));
+    expect(item().status, DeadlineStatus.open);
+  });
 }
+
+/// What was said as number [i] in the test of the mark.
+String choiceText(int i) =>
+    '${i.isEven ? 'Cricket practice trials' : 'Placement talk'} '
+    '${String.fromCharCode(97 + i) * 4} on ${7 + i} Jan';

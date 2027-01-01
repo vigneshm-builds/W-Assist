@@ -464,6 +464,7 @@ class _Closest extends StatelessWidget {
                             warning,
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
+                        if (isUnlikely(deadline, now)) const Text(unlikelyText),
                       ],
                     ),
                   ),

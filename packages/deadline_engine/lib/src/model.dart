@@ -165,6 +165,9 @@ enum DeadlineFlag {
 
   /// Only talk that names a day: once over, nothing was missed.
   casual,
+
+  /// The student mostly removed what is like it. A guess, so it only says so.
+  unlikely,
 }
 
 /// One thing a message or the student did to a deadline.

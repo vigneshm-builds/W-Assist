@@ -1226,6 +1226,8 @@ class _GeneralReader {
             flags: {
               if (item.isUnclear) DeadlineFlag.checkDate,
               if (item.isCasual) DeadlineFlag.casual,
+              if (!_isPicked(id) && learned.isUnlikely(m))
+                DeadlineFlag.unlikely,
             },
             reminderDates: item.days.isEmpty ? [due] : item.days,
             history: [
@@ -1260,6 +1262,9 @@ class _GeneralReader {
         if (item.isMoved && item.due == null) DeadlineFlag.postponedNoDate,
         if (item.isUnclear) DeadlineFlag.checkDate,
         if (item.isCasual) DeadlineFlag.casual,
+        if (d.flags.contains(DeadlineFlag.unlikely) &&
+            !learned.isNeverUnlikely(m))
+          DeadlineFlag.unlikely,
       },
       reminderDates: item.days.isEmpty || to == null
           ? [to ?? d.due]

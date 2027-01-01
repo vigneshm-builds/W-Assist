@@ -78,6 +78,41 @@ String? warningFor(Deadline d, DateTime now) {
   return null;
 }
 
+/// Whether [d] is still ahead and only guessed to be nothing for the student.
+bool isUnlikely(Deadline d, DateTime now) =>
+    d.flags.contains(DeadlineFlag.unlikely) &&
+    d.status == DeadlineStatus.open &&
+    !d.ticked &&
+    !isOver(d, now);
+
+const unlikelyText = 'Probably not for you';
+
+/// Says so quietly, for it is a guess and no warning.
+class UnlikelyLine extends StatelessWidget {
+  const UnlikelyLine({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onSurfaceVariant;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 2, right: 6),
+          child: Icon(Icons.filter_list, size: 16, color: color),
+        ),
+        Expanded(
+          child: Text(
+            unlikelyText,
+            style: theme.textTheme.bodyMedium?.copyWith(color: color),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class WarningLine extends StatelessWidget {
   final String text;
 
@@ -338,6 +373,10 @@ class DeadlineRow extends StatelessWidget {
                         if (warning != null) ...[
                           const SizedBox(height: 3),
                           WarningLine(warning),
+                        ],
+                        if (isUnlikely(d, now)) ...[
+                          const SizedBox(height: 3),
+                          const UnlikelyLine(),
                         ],
                         _Source(
                           d,

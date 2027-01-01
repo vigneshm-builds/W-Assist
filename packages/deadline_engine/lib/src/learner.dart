@@ -8,6 +8,8 @@ import 'everyday_words.dart';
 import 'general_words.dart';
 import 'mail_sorter.dart';
 import 'model.dart';
+import 'tanglish.dart';
+import 'word_model.dart';
 
 /// One decision of the student about one message.
 class Lesson {
@@ -115,8 +117,12 @@ final _empty = words(
 
 Set<String> _wordsOf(String title) => {
   for (final w in _word.allMatches(title.toLowerCase()))
-    if (!_empty.hasMatch(w[0]!)) w[0]!,
+    if (_isTelling[w[0]!] ??= !_empty.hasMatch(w[0]!) && !isTamilFiller(w[0]!))
+      w[0]!,
 };
+
+/// Whether a word says what a message is about, for the words met so far.
+final _isTelling = <String, bool>{};
 
 /// Opens a chat message without saying what it is about.
 final _greeting = RegExp(
@@ -137,6 +143,7 @@ final _noName = words(
   r'thanks|thank|okay|sorry|sir|mam|madam|bro|machi|mani|can|could|should|'
   r'would|must|may|might|who|what|when|where|why|how|which|its|also|then|'
   r'than|them|they|she|him|her|his|out|off|over|under|into|more|most|very|'
+  r'everyone|anyone|anybody|nobody|'
   r'just|only|still|yet|too|let|lets|get|got|going|been|being|did|does|done',
 );
 
@@ -153,16 +160,21 @@ String _headOf(String text) => text
 /// fee is a sort of thing and no name.
 Set<String> _namesOf(String text) => {
   for (final w in _wordsOf(_headOf(text)))
-    if (!_noName.hasMatch(w) &&
-        !notName.hasMatch(w) &&
-        !describingWords.contains(w) &&
-        !actionWords.hasMatch(w) &&
-        !movedWords.hasMatch(w) &&
-        !cancelWords.hasMatch(w) &&
-        !classWork.hasMatch(w) &&
-        !kindWords.values.any((k) => k.hasMatch(w)))
-      w,
+    if (_isName[w] ??= _canBeName(w)) w,
 };
+
+/// The answers of [_canBeName], for the same words come again and again.
+final _isName = <String, bool>{};
+
+bool _canBeName(String w) =>
+    !_noName.hasMatch(w) &&
+    !notName.hasMatch(w) &&
+    !describingWords.contains(w) &&
+    !actionWords.hasMatch(w) &&
+    !movedWords.hasMatch(w) &&
+    !cancelWords.hasMatch(w) &&
+    !classWork.hasMatch(w) &&
+    !kindWords.values.any((k) => k.hasMatch(w));
 
 /// Whether two titles share most of their words.
 bool _isAlike(Set<String> a, Set<String> b) {
@@ -186,14 +198,28 @@ class Learned {
   /// The names each chat lesson is about.
   final List<({Lesson lesson, Set<String> names})> _named;
 
+  /// How many choices about chats the model needs, and how many of the latest
+  /// it learns from.
+  static const _modelCount = 20, _modelLatest = 200;
+
+  /// Below this chance a message is probably not for the student.
+  static const _unlikely = 0.2;
+
+  /// What its words alone must stay below for that.
+  static const _unlikelyWords = 0.35;
+
+  /// Guesses where no rule speaks. Null when there is too little to learn.
+  final WordModel? _model;
+
   const Learned._(
     this._lessons,
     this._forgottenWords,
     this._forgottenNames,
     this._named,
+    this._model,
   );
 
-  static const nothing = Learned._([], {}, {}, []);
+  static const nothing = Learned._([], {}, {}, [], null);
 
   /// [forgotten] holds the keys of rules the student took away, and when.
   factory Learned(
@@ -213,25 +239,53 @@ class Learned {
                   g.parts[1] == l.sender &&
                   (g.parts[0] == RuleKind.sender.name ||
                       g.parts[0] == RuleKind.similar.name &&
-                          _isAlike(g.parts[2].split(' ').toSet(), it.words)),
+                          _isAlike(_wordsOf(g.parts[2]), it.words)),
             ))
           it,
     ]..sort((a, b) => b.lesson.at.compareTo(a.lesson.at));
+    final forgottenNames = {
+      for (final g in gone)
+        if (g.parts[0] == RuleKind.name.name) g.parts[2]: g.at,
+    };
     return Learned._(
       kept,
       {
         for (final g in gone)
           if (g.parts[0] == RuleKind.word.name) g.parts[2]: g.at,
       },
-      {
-        for (final g in gone)
-          if (g.parts[0] == RuleKind.name.name) g.parts[2]: g.at,
-      },
+      forgottenNames,
       [
         for (final (:lesson, words: _) in kept)
           if (!lesson.isMail) (lesson: lesson, names: _namesOf(lesson.title)),
       ],
+      _modelOf([
+        for (final (:lesson, words: _) in kept)
+          if (!lesson.isMail) lesson,
+      ], forgottenNames),
     );
+  }
+
+  /// Learns from [lessons], the latest first. A name that was forgotten
+  /// teaches nothing any more.
+  static WordModel? _modelOf(
+    List<Lesson> lessons,
+    Map<String, DateTime> forgotten,
+  ) {
+    final latest = lessons.take(_modelLatest).toList();
+    if (latest.length < _modelCount ||
+        {for (final l in latest) l.isWanted}.length < 2) {
+      return null;
+    }
+    return WordModel.train([
+      for (final l in latest.reversed)
+        (
+          text: l.title.replaceAllMapped(_word, (w) {
+            final gone = forgotten[w[0]!.toLowerCase()];
+            return gone != null && !l.at.isAfter(gone) ? '' : w[0]!;
+          }),
+          isWanted: l.isWanted,
+        ),
+    ]);
   }
 
   /// The place of [mail] after what was learned, when its words alone gave
@@ -269,14 +323,49 @@ class Learned {
     return _isUnwantedName(said) || similar == false && !isDearMail(said.text);
   }
 
+  /// Whether [said] is probably not for the student, as far as the model can
+  /// tell. It is only marked for this, never left out: the model guesses.
+  bool isUnlikely(ChatMessage said) {
+    final model = _model;
+    return model != null &&
+        !isNeverUnlikely(said) &&
+        model.chance(said.text) < _unlikely &&
+        model.chanceOfWords(said.text) < _unlikelyWords;
+  }
+
+  /// Whether [said] must not be marked whatever the model says: what can be
+  /// lost for good, and what the student chose. The mark is a hint about what
+  /// is listed already, so a choice made after the message counts too.
+  bool isNeverUnlikely(ChatMessage said) =>
+      isMailGroup(said.groupId) ||
+      _isKeptAlways(said.text) ||
+      chatNews.hasMatch(said.text) ||
+      isDearMail(said.text) ||
+      _wordsOf(said.text).any((w) => _ofName(w) == true) ||
+      _similar(_lessons, said) == true;
+
+  Set<GeneralKind> _kindsOf(String text) => {
+    for (final MapEntry(key: kind, value: names) in kindWords.entries)
+      if (names.hasMatch(text)) kind,
+  };
+
+  /// A fee, a form, class work or a day off.
+  bool _isKeptAlways(String text) =>
+      dayOff.hasMatch(text) ||
+      classWork.hasMatch(text) ||
+      _kindsOf(text).any(
+        const {
+          GeneralKind.payment,
+          GeneralKind.form,
+          GeneralKind.study,
+        }.contains,
+      );
+
   /// Whether the student removed what [said] is named after. A fee, a form or
   /// class work stays whatever it is named after, and an interview or an event
   /// goes only when nothing else is named with it.
   bool _isUnwantedName(ChatMessage said) {
-    final kinds = {
-      for (final MapEntry(key: kind, value: names) in kindWords.entries)
-        if (names.hasMatch(said.text)) kind,
-    };
+    final kinds = _kindsOf(said.text);
     if (dayOff.hasMatch(said.text) ||
         kinds.contains(GeneralKind.payment) ||
         kinds.contains(GeneralKind.form) ||

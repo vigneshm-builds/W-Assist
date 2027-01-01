@@ -126,6 +126,22 @@ class DetailScreen extends StatelessWidget {
                     margin: EdgeInsets.zero,
                     indent: 56,
                     children: [
+                      if (isUnlikely(d, now))
+                        ListTile(
+                          leading: const Icon(Icons.star_outline),
+                          title: const Text('This matters to me'),
+                          subtitle: const Text(
+                            'Marked from what you removed before. Your answer '
+                            'teaches the app.',
+                          ),
+                          onTap: () => _do(
+                            context,
+                            radar,
+                            d,
+                            'Noted, it matters to you',
+                            () => radar.keep(d),
+                          ),
+                        ),
                       if (isOpen)
                         ListTile(
                           leading: const Icon(Icons.event_outlined),
@@ -292,6 +308,10 @@ class _Top extends StatelessWidget {
                         if (warning case final warning?) ...[
                           const SizedBox(height: 6),
                           WarningLine(warning),
+                        ],
+                        if (isUnlikely(d, now)) ...[
+                          const SizedBox(height: 6),
+                          const UnlikelyLine(),
                         ],
                         const SizedBox(height: 10),
                         Text(

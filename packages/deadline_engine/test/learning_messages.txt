@@ -1,0 +1,183 @@
+# Made-up messages for comparing ways of learning. Nobody sent them.
+# topic | style | text. A "\n" starts a new line. A "!" in front of the topic
+# locks a message away: it is used for the last check only, never to choose.
+placement | short | Nimbus Controls placement OA on 4th Jan, reporting 9 am
+placement | short | Vertex Systems recruitment drive, register by Monday
+placement | short | Aptitude test for Orbit Labs shortlisted candidates at 10 am
+placement | short | Interview slots for Quanta are out, report by 8:30
+placement | short | Pre-placement talk by Helix Motors in the main auditorium Friday
+placement | short | Upload your resume for the Zenith hiring process before 6 pm
+placement | short | Coding round of Pioneer Tech starts at 2 pm tomorrow
+placement | short | Internship offer from Solstice, CTC details session on Tuesday
+placement | short | HR interview for Kestrel candidates moved to Thursday
+placement | short | Placement cell meeting for all eligible students at 4 pm
+placement | short | Group discussion for Argon Power recruitment on 12 Jan
+placement | short | Off campus drive by Lumen Software on Saturday, carry your resume
+sport | short | Cricket trials for the department team on Friday 4 pm
+sport | short | Inter college football match on Saturday, come and support
+sport | short | Badminton tournament entries close on Wednesday
+sport | short | Sports day practice from 5 pm at the ground
+sport | short | Volleyball finals tomorrow evening
+sport | short | Cricket final against Mech on Sunday 7 am
+sport | short | Football team selection on 9 Jan at the ground
+sport | short | Chess tournament in the sports room Thursday
+sport | short | Jersey size for the cricket team by tonight
+sport | short | Basketball court booked from 6 pm Tuesday for practice
+sport | short | Marathon on 17 Jan, runners assemble at 5 am
+sport | short | Table tennis match rescheduled to Monday evening
+club | short | Photography club walk on Sunday 6 am
+club | short | Auditions for the drama club on Thursday at 3 pm
+club | short | Dance team practice for the cultural fest at 5 pm
+club | short | Music club jam session Friday evening
+club | short | Culturals registration closes on 10 Jan
+club | short | Short film screening by the film club on Saturday
+club | short | Volunteers for the fest meet at 1 pm tomorrow
+club | short | Singing competition prelims on 8 Jan
+club | short | Painting contest by the arts club Wednesday 2 pm
+club | short | Drama rehearsal shifted to Tuesday evening
+club | short | Fest stage decoration team assemble at 4 pm
+club | short | Dance competition entries by Monday
+social | short | Treat on Friday at 8 pm, everyone come
+social | short | Birthday celebration in the canteen tomorrow 1 pm
+social | short | Movie plan for Saturday night, who is in
+social | short | Trip to the beach on Sunday, leaving 6 am
+social | short | Lunch together on Wednesday at 12:30
+social | short | Farewell party on 20 Jan, dress code black
+social | short | Class photo on Thursday 11 am, wear white
+social | short | Dinner treat from Ravi on Tuesday
+social | short | Trip money to be given by Monday
+social | short | Birthday cake cutting at 12 tonight
+social | short | Movie tickets booked for Friday 7 pm
+social | short | Beach plan moved to next Sunday
+college | short | Exam fee last date is 15 Jan
+college | short | Hall tickets will be issued on Monday from 10 am
+college | short | Bus pass renewal form to be submitted by Friday
+college | short | Attendance shortage list signature before Thursday 3 pm
+college | short | Tuition fee payment closes on 11 Jan
+college | short | Scholarship form submission by Wednesday
+college | short | Semester registration opens tomorrow 9 am
+college | short | Collect your ID cards from the office on Tuesday
+college | short | Hostel fee due by 14 Jan
+college | short | Revaluation application closes on Saturday
+college | short | Mentor meeting on Friday, bring the attendance form
+college | short | Exam registration last date extended to 18 Jan
+learning | short | Guest lecture on power electronics, Thursday 2 pm
+learning | short | Workshop on PCB design, register before Tuesday
+learning | short | Webinar on renewable energy tomorrow at 6 pm
+learning | short | Hackathon on 23 Jan, teams of four
+learning | short | Paper presentation abstract due on 13 Jan
+learning | short | IEEE symposium registration closes Friday
+learning | short | Seminar on electric vehicles in hall 2 on Monday
+learning | short | Hands on workshop about embedded systems Saturday 9 am
+learning | short | Hackathon team names to be given by Wednesday
+learning | short | NPTEL course enrolment ends on 25 Jan
+learning | short | Guest lecture by an industry expert on 7 Jan
+learning | short | Technical symposium volunteers meet Thursday
+placement | tanglish | Machi Nimbus OA naalaiku 9 maniku, laptop eduthutu vaa
+placement | tanglish | Vertex drive ku register pannitiya, innaiku last date
+!placement | tanglish | Orbit Labs interview velli kizhamai nu solranga
+placement | tanglish | Aptitude test nalaiku kaalaila 10 ku start aagum da
+placement | tanglish | Resume ah 5 maniku munnadi upload pannidunga pa
+!placement | tanglish | Placement cell la irundhu mail vandhuruku, monday ellarum varanum
+placement | tanglish | Helix PPT ku formals la vaanga, 8:30 ku hall la irukanum
+placement | tanglish | Zenith coding round naalanniku, hackerrank link anupuvanga
+!placement | tanglish | Quanta la shortlist aanavanga 2 maniku report pannanum
+placement | tanglish | Company HR nalaikku varanga, resume 2 copy kondu vaanga
+placement | tanglish | Internship ku apply panna friday varaikum time iruku
+!placement | tanglish | Pioneer recruitment next week ku thalli vechutanga, 11 Jan
+sport | tanglish | Dei nalaiku match iruku, 6 maniku ground ku vandhurunga
+sport | tanglish | Cricket vilayada sunday kaalaila varingala, 7 am start
+!sport | tanglish | Football team select pandranga, thursday evening varanum
+sport | tanglish | Jersey ku size sollunga, naalaiku order podanum
+sport | tanglish | Volleyball final innaiku 5 maniku, support panna vaanga
+!sport | tanglish | Badminton court book pannirukom, sani kizhamai 6 pm
+sport | tanglish | Nalaiku practice iruku da, shoe podutu vaa
+sport | tanglish | Mech kooda cricket match next monday nu fix pannirukom
+!sport | tanglish | Sports day ku running la peru kudukanum, wednesday kulla
+sport | tanglish | Kabaddi team ku 2 per venum, naalaiku trial
+sport | tanglish | Chess tournament 9 Jan ku maathitanga
+!sport | tanglish | Gym la competition iruku, friday 4 ku varanum
+club | tanglish | Dance practice innaiku 5 maniku, ellarum varanum pa
+club | tanglish | Drama la nadikka aal venum, thursday audition
+!club | tanglish | Fest ku stage decoration panna naalaiku 4 ku vaanga
+club | tanglish | Paatu competition ku peru kudunga, monday last
+club | tanglish | Photography club sunday kaalaila walk poromm
+!club | tanglish | Music club la jam iruku velli kizhamai evening
+club | tanglish | Culturals ku volunteer venum, naalaiku 1 maniku meeting
+club | tanglish | Short film shoot saturday ku vechurukom, costume eduthutu vaanga
+!club | tanglish | Dance team costume ku measurement naalanniku kudukanum
+club | tanglish | Fest la namma skit iruku, rehearsal tuesday 6 pm
+club | tanglish | Mime ku practice innaiku night 7 ku
+!club | tanglish | Drawing competition 8 Jan, color pencil kondu vaanga
+social | tanglish | Machi naalaiku treat da, 8 maniku vandhuru
+social | tanglish | Padam pogalam sunday, ticket book pannatuma
+!social | tanglish | Birthday ku cake vettrom, innaiku 12 maniku
+social | tanglish | Beach ku pogalam sani kizhamai, 5 ku kelambalam
+social | tanglish | Biriyani saapda polama friday lunch ku
+!social | tanglish | Trip ku kaasu naalaiku kulla anupidunga
+social | tanglish | Farewell ku ellarum black dress, 20 Jan
+social | tanglish | Veetla function iruku, sunday kandipa varanum
+!social | tanglish | Tea kudika 4 maniku canteen vaanga da
+social | tanglish | Ooty trip next week plan pannirukom, peru sollunga
+social | tanglish | Party naalanniku, gift ku 200 kudunga
+!social | tanglish | Class photo thursday edukaranga, white shirt podunga
+college | tanglish | Exam fees katta naalaiku last date da
+college | tanglish | Hall ticket monday la irundhu kudupanga, id card kondu vaanga
+!college | tanglish | Bus pass form velli kizhamai kulla kudukanum
+college | tanglish | Attendance kammiya irukavanga thursday kulla HOD ah paakanum
+college | tanglish | Hostel fees 14 Jan kulla kattidunga
+!college | tanglish | Scholarship form la sign vaanga naalaiku 3 ku varanum
+college | tanglish | Semester registration innaiku night 12 varaikum thaan
+college | tanglish | ID card vaanga office ku tuesday vaanga
+!college | tanglish | Tuition fees kattalana fine podranga, 11 Jan last
+college | tanglish | Revaluation ku apply panna saturday varaikum time
+college | tanglish | Mentor naalaiku ellarayum paakanum nu sollirukar, 11 ku
+!college | tanglish | Library book ah monday kulla return pannanum
+learning | tanglish | Naalaiku guest lecture iruku, 2 maniku hall 2 ku vaanga
+learning | tanglish | PCB workshop ku peru kudukanum, tuesday kulla
+!learning | tanglish | Hackathon ku team venum da, 23 Jan
+learning | tanglish | Symposium ku paper anupa 13 Jan last date
+learning | tanglish | Webinar innaiku 6 maniku, link group la iruku
+!learning | tanglish | NPTEL course ku register pannunga, 25 Jan varaikum
+learning | tanglish | Workshop la certificate kudupanga, saturday 9 ku varanum
+learning | tanglish | IEEE event ku volunteer venum, thursday meet pannalam
+!learning | tanglish | EV seminar monday ku maathitanga, hall 3
+learning | tanglish | Hackathon problem statement naalanniku release pannuvanga
+learning | tanglish | Robotics workshop free thaan, friday kulla register pannunga
+!learning | tanglish | Industry expert pesa varanga 7 Jan, ellarum attend pannunga
+placement | long | Dear all,\nGreetings from the placement cell.\nKestrel Power is visiting our campus.\nDate: 12 Jan\nReporting time: 8:30 am\nVenue: Seminar hall 1
+placement | long | Update regarding Argon\nThe online assessment is on 9 Jan\nBring your college ID and a charged laptop
+!placement | long | *Solstice Energy*\nRole: Graduate engineer trainee\nCTC: 6 LPA\nApply before 10 Jan 5 pm\nLink below
+placement | long | Final selects of Lumen, kindly collect your offer letter on Monday 10 am from the training office
+placement | long | Those who cleared round 1 must attend the technical round on Thursday. Carry two copies of your resume.
+!placement | long | Students without standing arrears can apply for the Pioneer opening till Wednesday evening
+sport | long | Hi everyone,\nThe department league starts this week.\nFirst game: Friday 5 pm\nPlace: main ground\nPlayers must wear shoes
+sport | long | Anyone who can bowl, please join us on Saturday morning at 6, we are two players short
+!sport | long | *Annual athletics meet*\nEvents: 100 m, 400 m, relay, long jump\nDate: 22 Jan\nGive your names to the captain
+sport | long | We lost the toss slot, so our semi final against Civil is now on Tuesday at 4 pm
+sport | long | Yoga and fitness session at the indoor stadium from Monday, 6 am sharp
+!sport | long | Final list of the throwball squad goes to the physical director by Wednesday
+club | long | Hello all,\nThe arts club is back with its yearly show.\nAuditions: 8 Jan, 3 pm\nSinging, dance, mimicry and drama
+club | long | Anyone who plays guitar or keyboard, meet near the open stage on Friday after class
+!club | long | *Cultural night*\nDate: 24 Jan\nTime: 6 pm\nPasses from the student council
+club | long | Costumes for the group dance arrive on Thursday, come and try them by 4 pm
+club | long | We need ten people to hold lights during the short film shoot on Sunday
+!club | long | Poster designing for the fest must be finished by Tuesday, designers please stay back
+social | long | Hey guys,\nIt is my birthday on Friday.\nDinner at 7:30 pm\nAll of you have to come
+social | long | Shall we all go for a movie after the exams, maybe the 19th Jan evening show
+!social | long | For the trip we need 1500 each by Wednesday, the van is booked for Saturday
+social | long | Group photo for the year book is on Monday at noon, please be there in white
+social | long | Lunch is on me tomorrow, meet at the canteen at 1
+!social | long | Planning a surprise for her on Thursday evening, do not tell anyone
+college | long | Circular\nAll third year students must pay the exam fee.\nLast date: 15 Jan\nFine after that: 200 per day
+college | long | Those with attendance below 75 percent should meet the class advisor on Tuesday with a letter
+!college | long | *Hostel notice*\nRoom change requests are taken till Friday 4 pm\nSubmit the form to the warden
+college | long | Kindly verify your name and date of birth in the mark sheet list before Thursday
+college | long | Income certificate and community certificate copies are due in the office by 13 Jan
+!college | long | The bus will leave at 6:45 from Monday because of road work
+learning | long | Greetings,\nThe IEEE student branch invites you to a talk.\nTopic: Smart grids\nDate: 7 Jan, 2 pm\nVenue: Hall 3
+learning | long | Two day training on MATLAB, Friday and Saturday, seats are limited
+!learning | long | *Call for papers*\nNational conference on power systems\nAbstract due: 13 Jan\nFull paper due: 30 Jan
+learning | long | Anyone interested in the robotics challenge, we are forming a team by Wednesday
+learning | long | The course on machine learning begins on Monday at 7 pm, certificates are given at the end
+!learning | long | Industrial visit to the wind farm is on 21 Jan, give your names by Friday

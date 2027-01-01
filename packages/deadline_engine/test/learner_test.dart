@@ -200,4 +200,238 @@ void main() {
     expect(lessonsFrom([m], [tick(10, true)]).single.isWanted, isTrue);
     expect(lessonsFrom([m], [tick(10, true), tick(11, false)]), isEmpty);
   });
+
+  group('Tamil filler', () {
+    const group = 'class';
+    final removed = [
+      say(1, 'A', 'Cricket 6 maniku, ellarum venum', group: group),
+      say(2, 'B', 'Padam 8 maniku, ellarum venum', group: group),
+    ];
+
+    test('is no name, so it hides nothing', () {
+      for (final text in [
+        'Hackathon ku team venum da, 23 Jan',
+        'Quanta la shortlist aanavanga 2 maniku report pannanum 9 Jan',
+        'Industry expert pesa varanga 7 Jan, ellarum attend pannunga',
+      ]) {
+        final all = [...removed, say(4, 'C', text, group: group)];
+        expect(place(all, [no(1), no(2)]), 'important', reason: text);
+      }
+    });
+
+    test('a real name that was removed twice is still left out', () {
+      final all = [
+        say(1, 'A', 'Cricket 6 Jan ku iruku, vaanga', group: group),
+        say(2, 'B', 'Cricket practice 7 Jan, ellarum varanum', group: group),
+        say(4, 'C', 'Cricket pakka polam 9 Jan', group: group),
+      ];
+      expect(place(all, [no(1), no(2)]), 'left out');
+      expect(
+        learn(all, [
+          no(1),
+          no(2),
+        ]).rules.where((r) => r.kind == RuleKind.name).map((r) => r.example),
+        ['cricket'],
+      );
+    });
+
+    test('a rule forgotten before filler was known stays forgotten', () {
+      final all = [
+        removed.first,
+        say(4, 'C', 'Cricket 7 maniku, ellarum venum', group: group),
+      ];
+      final learned = learn(
+        all,
+        [no(1)],
+        {'similar\n$group\ncricket maniku ellarum venum': DateTime(2027, 1, 3)},
+      );
+      expect(learned.rules, isEmpty);
+    });
+  });
+
+  group('probably not for you', () {
+    const group = 'class';
+    const sports = ['Cricket match', 'Football trials', 'Cricket practice'];
+    const jobs = ['Placement talk', 'Nimbus placement OA', 'Placement drive'];
+
+    /// Eleven removed about sport and eleven wanted about jobs, each in its
+    /// own words.
+    final said = [
+      for (var i = 0; i < 22; i++)
+        ChatMessage(
+          id: 'd$i',
+          groupId: group,
+          sender: 'A',
+          text:
+              '${(i.isEven ? sports : jobs)[i ~/ 2 % 3]} '
+              '${String.fromCharCode(97 + i) * 4} on 28 Jan',
+          sentAt: DateTime(2027, 1, 1, i),
+          source: MessageSource.notification,
+          edited: false,
+          deleted: false,
+        ),
+    ];
+    final taps = [
+      for (var i = 0; i < 22; i++)
+        if (i.isEven)
+          Dismiss(madeAt: DateTime(2027, 1, 2, i), deadlineId: 'general:d$i')
+        else
+          Tick(
+            madeAt: DateTime(2027, 1, 2, i),
+            deadlineId: 'general:d$i',
+            ticked: true,
+          ),
+    ];
+
+    /// What the list holds of [more], said after the lessons.
+    List<Deadline> listed(
+      List<String> more, [
+      List<StudentEdit> own = const [],
+    ]) {
+      final all = [
+        ...said,
+        for (final (i, text) in more.indexed)
+          ChatMessage(
+            id: 'new$i',
+            groupId: group,
+            sender: 'Z',
+            text: text,
+            sentAt: DateTime(2027, 1, 5, i),
+            source: MessageSource.notification,
+            edited: false,
+            deleted: false,
+          ),
+      ];
+      final edits = [...taps, ...own];
+      return replayAll(
+        messages: all,
+        edits: edits,
+        subjects: const [],
+        lexicon: lexicon,
+        senders: const {},
+        learned: learn(all, edits),
+      ).deadlines.where((d) => d.id.startsWith('general:new')).toList();
+    }
+
+    test('a marked item stays listed, and one tap takes the mark away', () {
+      // The heading names nothing that was removed, so no rule speaks.
+      const text = 'Zeta group\nCricket practice trials on 9 Jan';
+      final marked = listed([text]).single;
+      expect(marked.flags, contains(DeadlineFlag.unlikely));
+      expect(marked.status, DeadlineStatus.open);
+      expect(marked.reminderDates, isNotEmpty);
+      final kept = listed(
+        [text],
+        [
+          AnswerDeadline(
+            madeAt: DateTime(2027, 1, 6),
+            questionId: marked.id,
+            deadlineId: null,
+            isNew: true,
+          ),
+        ],
+      ).single;
+      expect(kept.flags, isNot(contains(DeadlineFlag.unlikely)));
+    });
+
+    bool isUnlikely(String text, List<StudentEdit> edits) =>
+        learn(said, edits).isUnlikely(say(5, 'Z', text, group: group));
+
+    test('what is like the removed is marked, the rest is not', () {
+      expect(isUnlikely('Trials and practice, 9 Jan', taps), isTrue);
+      expect(isUnlikely('Placement OA on 9 Jan', taps), isFalse);
+      expect(isUnlikely('Something else on 9 Jan', taps), isFalse);
+    });
+
+    test('keeping one takes the mark off others like it, sent before', () {
+      const texts = [
+        'Zeta group\nCricket practice trials on 9 Jan',
+        'Zeta group\nCricket practice trials on 28 Jan',
+      ];
+      final marked = listed(texts);
+      expect(marked, hasLength(2));
+      for (final d in marked) {
+        expect(d.flags, contains(DeadlineFlag.unlikely));
+      }
+      final kept = listed(texts, [
+        AnswerDeadline(
+          madeAt: DateTime(2027, 1, 6),
+          questionId: marked.first.id,
+          deadlineId: null,
+          isNew: true,
+        ),
+      ]);
+      expect(kept, hasLength(2));
+      for (final d in kept) {
+        expect(d.flags, isNot(contains(DeadlineFlag.unlikely)));
+      }
+    });
+
+    test('a later message moves a marked item, and a day off unmarks it', () {
+      const first = 'Zeta group\nCricket practice trials on 9 Jan';
+      final moved = listed([first, 'Cricket practice trials moved to 12 Jan']);
+      expect(moved.single.due.day, DateTime(2027, 1, 12));
+      expect(moved.single.flags, contains(DeadlineFlag.unlikely));
+      final off = listed([
+        first,
+        'Cricket practice trials moved to 12 Jan. It is a holiday',
+      ]);
+      expect(off.single.due.day, DateTime(2027, 1, 12));
+      expect(off.single.flags, isNot(contains(DeadlineFlag.unlikely)));
+    });
+
+    test('a name kept later counts for what was sent before', () {
+      // All else in it speaks against it.
+      const text = 'Zeta group\nCricket match, football trials, practice';
+      final kept = say(5, 'Z', 'Zeta visit on 9 Jan', group: group);
+      final before = say(4, 'Z', text, group: group);
+      Learned after(List<StudentEdit> own) =>
+          learn([...said, kept], [...taps, ...own]);
+      expect(after(const []).isUnlikely(before), isTrue);
+      expect(after([yes(5)]).isUnlikely(before), isFalse);
+    });
+
+    test('not before twenty choices, nor from one sort of choice', () {
+      const text = 'Trials and practice, 9 Jan';
+      expect(isUnlikely(text, taps.take(19).toList()), isFalse);
+      expect(isUnlikely(text, taps.whereType<Dismiss>().toList()), isFalse);
+      expect(isUnlikely(text, const []), isFalse);
+    });
+
+    test('who removes nearly all does not get the unknown marked', () {
+      // Everything about sport, and only two about jobs.
+      final mostly = [...taps.whereType<Dismiss>(), ...taps.whereType<Tick>()];
+      final removed = [
+        for (final (i, e) in mostly.indexed)
+          i < 20
+              ? Dismiss(
+                  madeAt: e.madeAt,
+                  deadlineId: e is Tick
+                      ? e.deadlineId
+                      : (e as Dismiss).deadlineId,
+                )
+              : e,
+      ];
+      expect(isUnlikely('Library tour on 9 Jan', removed), isFalse);
+      expect(isUnlikely('Cricket trials on 9 Jan', removed), isTrue);
+    });
+
+    test('never a fee, a form, class work or a day off', () {
+      for (final text in [
+        'Cricket trials fee to be paid by 9 Jan',
+        'Football trials practice form by 9 Jan',
+        'Practice exam on 9 Jan',
+        'Trials practice, holiday on 9 Jan',
+      ]) {
+        expect(isUnlikely(text, taps), isFalse, reason: text);
+      }
+    });
+
+    test('a mail is never marked', () {
+      expect(
+        learn(said, taps).isUnlikely(say(5, 'Z', 'Trials and practice')),
+        isFalse,
+      );
+    });
+  });
 }

@@ -90,3 +90,22 @@ String spellTanglish(String text) {
   }
   return text;
 }
+
+/// Tamil words that only hold a sentence together: small words, times of the
+/// day, and verbs by how they end, such as "pannanum", "vaanga" and "irukku".
+final _filler = RegExp(
+  '^(?:ku|la|da|di|pa|ma|nu|ah|dei|dai|machi|machan|thaan|than|um|oda|kooda|'
+  'kulla|munnadi|varaikum|namma|enga|unga|naan|nee|ellar[a-z]*|ella[a-z]*|'
+  'n[ae]+l+a[a-z]*k[uie]+|inn[a-z]*k[uie]+|mani(?:k+u?|yil|la)?|kaalaila|'
+  'ki[zl]ha?mai|vel+i|sani|irun?[dk][a-z]*|illa(?:ma|i)?|ven[ua]m|kandipa|'
+  // Not Malayalam, nor a place such as Arunachalam.
+  '[a-z]{2,}(?:anum|[au]nga|angha|(?<!ay|ch)alam|arom|irom|(?<!gl)[iu]ten|'
+  'uvan?ga|achu|iruku))\$',
+);
+
+/// Whether [word] says nothing about what a message is about. It is in small
+/// letters.
+bool isTamilFiller(String word) => _isFiller[word] ??= _filler.hasMatch(word);
+
+/// The answers so far, for the same words come again and again.
+final _isFiller = <String, bool>{};

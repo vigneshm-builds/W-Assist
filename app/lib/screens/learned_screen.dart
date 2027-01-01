@@ -207,7 +207,8 @@ class _LearnedScreenState extends State<LearnedScreen> {
                   const PanelNote(
                     'From your own choices, on this phone only. Mails about '
                     'exams, fees, interviews and forms are never left out for '
-                    'this.',
+                    'this. After 20 choices about chats the app also marks what is '
+                    'probably not for you. That stays listed and reminds you.',
                   ),
                   Panel(
                     indent: 56,

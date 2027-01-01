@@ -384,6 +384,17 @@ class Radar extends ChangeNotifier {
     ),
   );
 
+  /// Says that [d], which looked like nothing for the student, matters.
+  Future<void> keep(Deadline d) => _edit(
+    d.groupId,
+    AnswerDeadline(
+      madeAt: _editTime(),
+      questionId: d.id,
+      deadlineId: null,
+      isNew: true,
+    ),
+  );
+
   /// The name of the group or account that [groupId] stands for.
   String sourceName(String groupId) =>
       _groups.where((g) => g.id == groupId).firstOrNull?.name ?? '';

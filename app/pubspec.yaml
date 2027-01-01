@@ -1,7 +1,7 @@
 name: deadline_radar
 description: "Finds the deadlines in a WhatsApp class group and reminds you of them."
 publish_to: 'none'
-version: 0.5.2+8
+version: 0.5.3+9
 
 environment:
   sdk: ^3.14.2

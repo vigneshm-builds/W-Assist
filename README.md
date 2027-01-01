@@ -23,6 +23,8 @@ English and Tanglish.
 - Learns from what you remove and keep, also names: remove two messages about
   one company or event and later ones are left out, tap Important on one and it
   counts in every group. You can read and forget each thing it learned.
+- After 20 choices a small model on the phone marks what is probably not for
+  you. It stays listed and reminds you, and one tap puts a wrong mark right.
 - Shows the next deadlines on the home screen, and what changed while you were
   away.
 - Writes what is due as one message for the class, which you check and send.
